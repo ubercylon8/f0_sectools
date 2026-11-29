@@ -46,6 +46,9 @@ evals/.cache/
 # ── Local SOC/platform data pulled at runtime (privacy: never source) ─────────
 findings-output/
 audit-logs/
+# Model-written triage reports from live tenants. Anchored to the repo root on
+# purpose: core/f0_sectools_core/reports/ and skills/reports/ are source.
+/reports/
 *.log
 
 # ── IDE / editor ─────────────────────────────────────────────────────────────
