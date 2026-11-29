@@ -186,3 +186,132 @@ async def test_collectors_degrade_to_a_note_instead_of_raising():
         records, note = await collect(client)
         assert records == []
         assert "403" in note
+
+
+# --- Entra Agent ID (agent identities, blueprints, sponsors, agent users) ---
+
+MS_TENANT = "f8cdef31-a31e-4b4a-93e4-5f571e91255a"
+
+
+def test_blueprint_label_never_exposes_a_tenant_owned_name():
+    studio = {"displayName": "Microsoft Copilot Studio agent identity blueprint",
+              "appOwnerOrganizationId": MS_TENANT}
+    builtin = {"displayName": "Conditional Access Agent", "appOwnerOrganizationId": MS_TENANT}
+    ours = {"displayName": "Corp payroll blueprint", "appOwnerOrganizationId": "tenant-1"}
+    assert inv.blueprint_label(studio) == "CopilotStudio"
+    assert inv.blueprint_label(builtin) == "Conditional Access Agent"
+    assert inv.blueprint_label(ours) == "tenant blueprint"
+    assert inv.blueprint_label(None) == "unknown blueprint"
+
+
+def test_accountable_party_counts_a_sponsor_and_marks_it():
+    assert inv.accountable_party([], []) == "unowned"
+    assert inv.accountable_party(["o@corp.local"], []) == "o@corp.local"
+    assert inv.accountable_party([], ["s@corp.local"]) == "sponsor:s@corp.local"
+
+
+def test_parse_entra_agents_includes_untagged_agent_identities():
+    sps = [{"id": "sp-9", "appId": "app-9", "displayName": "Leave bot", "tags": [],
+            "agentIdentityBlueprintId": "bp-1", "accountEnabled": False,
+            "createdDateTime": "2026-06-01T00:00:00Z"}]
+    [rec] = inv.parse_entra_agents(
+        sps, {}, {}, {},
+        sponsors_by_sp={"sp-9": ["sponsor@corp.local"]},
+        delegated_by_sp={"sp-9": ["Runtime.All"]},
+        agent_user_roles_by_sp={"sp-9": ["Some Reader"]},
+        blueprints={"bp-1": {"displayName": "Microsoft Copilot Studio agent identity blueprint",
+                             "appOwnerOrganizationId": MS_TENANT}},
+    )
+    assert rec.platform == "CopilotStudio"
+    assert rec.owner == "sponsor:sponsor@corp.local"
+    assert rec.status == "disabled"
+    assert rec.reach == "delegated:Runtime.All; agent-user; agent-user-role:Some Reader"
+    assert rec.reach_count == 3
+
+
+def test_parse_entra_agents_keeps_tenant_blueprint_name_in_notes_only():
+    sps = [{"id": "sp-1", "displayName": "Bot", "agentIdentityBlueprintId": "bp-2",
+            "accountEnabled": True}]
+    [rec] = inv.parse_entra_agents(
+        sps, {}, {}, {},
+        blueprints={"bp-2": {"displayName": "Corp payroll blueprint",
+                             "appOwnerOrganizationId": "tenant-1"}})
+    assert rec.platform == "tenant blueprint"
+    assert "Corp payroll blueprint" in rec.notes
+    assert rec.status == "active"
+    assert "Corp payroll" not in json.dumps(inv.summarize([rec]))
+
+
+def test_summarize_reports_cloud_reach_and_disabled_counts():
+    sps = [
+        {"id": "a", "agentIdentityBlueprintId": "bp", "accountEnabled": False},
+        {"id": "b", "agentIdentityBlueprintId": "bp", "accountEnabled": True},
+    ]
+    recs = inv.parse_entra_agents(sps, {}, {}, {"b": ["o@corp.local"]},
+                                  delegated_by_sp={"a": ["Runtime.All"], "b": ["Runtime.All"]})
+    summary = inv.summarize(recs)
+    assert summary["cloud_disabled"] == 1
+    assert summary["cloud_unowned"] == 1
+    assert summary["cloud_reach"] == {"delegated:Runtime.All": 2}
+
+
+class _EntraFake:
+    """Routes by path. ``deny`` lists path fragments that answer 403."""
+
+    def __init__(self, deny=()):
+        self.deny = tuple(deny)
+
+    def _check(self, path):
+        if any(d in path for d in self.deny):
+            raise GraphError(403, "Insufficient privileges")
+
+    async def get_all(self, path, params=None):
+        self._check(path)
+        if path == "/servicePrincipals":
+            return [
+                {"id": "sp-tag", "appId": "app-tag", "displayName": "Old bot",
+                 "tags": ["power-virtual-agents-1"], "accountEnabled": True},
+                {"id": "sp-agent", "appId": "app-agent", "displayName": "New bot", "tags": [],
+                 "accountEnabled": True},
+                {"id": "sp-bp", "appId": "bp-1", "appOwnerOrganizationId": MS_TENANT,
+                 "displayName": "Microsoft Copilot Studio agent identity blueprint", "tags": []},
+                {"id": "sp-other", "appId": "app-x", "displayName": "Payroll API", "tags": []},
+            ]
+        if path.endswith("microsoft.graph.agentIdentity"):
+            return [{"id": "sp-agent", "displayName": "New bot", "accountEnabled": True,
+                     "agentIdentityBlueprintId": "bp-1", "tags": []}]
+        if path.endswith("microsoft.graph.agentUser"):
+            return [{"id": "user-1", "identityParentId": "sp-agent"}]
+        if path.endswith("/roleDefinitions"):
+            return [{"id": "rd-1", "displayName": "Some Reader"}]
+        if path.endswith("/roleAssignments"):
+            return [{"principalId": "user-1", "roleDefinitionId": "rd-1"}]
+        if path == "/oauth2PermissionGrants":
+            return [{"clientId": "sp-agent", "scope": "Runtime.All"}]
+        return []
+
+    async def get(self, path, params=None):
+        self._check(path)
+        if path.endswith("/sponsors"):
+            return {"value": [{"userPrincipalName": "sponsor@corp.local"}]}
+        return {"value": []}
+
+
+async def test_collect_entra_agents_merges_agent_identities_with_tagged_principals():
+    records, note = await inv.collect_entra_agents(_EntraFake())
+    assert note == ""
+    by_id = {r.agent_id: r for r in records}
+    assert set(by_id) == {"sp-tag", "sp-agent"}
+    agent = by_id["sp-agent"]
+    assert agent.platform == "CopilotStudio"
+    assert agent.identity == "app-agent"
+    assert agent.owner == "sponsor:sponsor@corp.local"
+    assert "delegated:Runtime.All" in agent.reach
+    assert "agent-user-role:Some Reader" in agent.reach
+    assert by_id["sp-tag"].owner == "unowned"
+
+
+async def test_collect_entra_agents_keeps_tagged_results_when_agent_id_is_denied():
+    records, note = await inv.collect_entra_agents(_EntraFake(deny=("agentIdentity", "agentUser")))
+    assert [r.agent_id for r in records] == ["sp-tag"]
+    assert "403" in note and "AgentIdentity.Read.All" in note

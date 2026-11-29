@@ -8,9 +8,11 @@ Read-only. Three sources, each of which degrades to a note if it is unavailable:
   * defender_agents   Defender advanced hunting ``AgentsInfo`` — agents discovered
                       on endpoints (coding agents, chat apps, model runners), with
                       their configured tool (MCP) servers and auto-approve setting.
-  * entra             Service principals tagged as agents by Copilot Studio,
-                      Foundry or Entra Agent ID, with the directory roles and
-                      Microsoft Graph application permissions they hold.
+  * entra             Entra Agent ID agent identities (needs
+                      ``AgentIdentity.Read.All``) merged with service principals
+                      that carry the older agent tags, with owners, sponsors,
+                      directory roles, Graph application permissions, delegated
+                      grants and any attached agent user account.
   * endpoint_process  Deployed automation the agent table does not model
                       (n8n, agent frameworks, standalone MCP servers).
 
@@ -38,6 +40,13 @@ from f0_sectools_core.auth.graph import GraphClient
 from f0_sectools_core.redaction.redact import redact_text
 
 GRAPH_APP_ID = "00000003-0000-0000-c000-000000000000"
+AGENT_IDENTITY_PATH = "/servicePrincipals/microsoft.graph.agentIdentity"
+AGENT_USER_PATH = "/users/microsoft.graph.agentUser"
+# Tenants that publish Microsoft's own first-party applications. A blueprint
+# owned by one of them has a product name; any other blueprint name is tenant data.
+MICROSOFT_TENANT_IDS = frozenset({
+    "f8cdef31-a31e-4b4a-93e4-5f571e91255a", "72f988bf-86f1-41af-91ab-2d7cd011db47",
+})
 
 # Substrings (lower-case) of the tags the Microsoft agent platforms stamp on a
 # service principal. Deliberately NOT a bare "agent": that would match unrelated
@@ -107,6 +116,7 @@ class AgentRecord:
     reach_count: int
     last_seen: str
     notes: str = ""
+    status: str = "active"
 
 
 def classify_product(name: str) -> str:
@@ -185,28 +195,87 @@ def _platform_from_tags(tags: list[str]) -> str:
     return "EntraAgentID"
 
 
+def blueprint_label(blueprint: dict[str, Any] | None) -> str:
+    """Printable platform label for an agent blueprint.
+
+    Only a Microsoft-published blueprint has a product name. A blueprint the
+    tenant (or a third party) registered is named by its owner, so its name is
+    kept out of the label and goes to the register's notes instead.
+    """
+    if not blueprint:
+        return "unknown blueprint"
+    if blueprint.get("appOwnerOrganizationId") not in MICROSOFT_TENANT_IDS:
+        return "tenant blueprint"
+    name = str(blueprint.get("displayName") or "")
+    if "copilot studio" in name.lower():
+        return "CopilotStudio"
+    return name or "Microsoft blueprint"
+
+
+def accountable_party(owners: list[str], sponsors: list[str]) -> str:
+    """Who answers for a cloud agent, or "unowned".
+
+    POLICY DECISION (control 14, "every agent has a named owner"): an Entra
+    *owner* administers the identity; a *sponsor* is the person accountable for
+    the agent's purpose. This default accepts either one and marks sponsors so
+    the register shows which it was. Tighten it here if only an owner, or only
+    a sponsor, should count.
+    """
+    people = list(owners) + [f"sponsor:{s}" for s in sponsors]
+    return "; ".join(people) if people else "unowned"
+
+
+def _status(account_enabled: Any) -> str:
+    if account_enabled is None:
+        return "unknown"
+    return "active" if account_enabled else "disabled"
+
+
 def parse_entra_agents(
     sps: list[dict[str, Any]],
     roles_by_sp: dict[str, list[str]],
     perms_by_sp: dict[str, list[str]],
     owners_by_sp: dict[str, list[str]],
+    *,
+    sponsors_by_sp: dict[str, list[str]] | None = None,
+    delegated_by_sp: dict[str, list[str]] | None = None,
+    agent_user_roles_by_sp: dict[str, list[str]] | None = None,
+    blueprints: dict[str, dict[str, Any]] | None = None,
 ) -> list[AgentRecord]:
+    """Keep principals that are agents: an Entra agent identity, or agent-tagged."""
+    sponsors_by_sp = sponsors_by_sp or {}
+    delegated_by_sp = delegated_by_sp or {}
+    agent_user_roles_by_sp = agent_user_roles_by_sp or {}
+    blueprints = blueprints or {}
     out: list[AgentRecord] = []
     for sp in sps:
         tags = sp.get("tags") or []
-        if not is_agent_tagged(tags):
+        blueprint_id = sp.get("agentIdentityBlueprintId")
+        if not (blueprint_id or is_agent_tagged(tags)):
             continue
         sid = str(sp.get("id") or "")
         reach = [f"role:{r}" for r in sorted(roles_by_sp.get(sid, []))]
         reach += [f"permission:{p}" for p in sorted(perms_by_sp.get(sid, []))]
-        owners = owners_by_sp.get(sid) or []
+        reach += [f"delegated:{s}" for s in sorted(set(delegated_by_sp.get(sid, [])))]
+        if sid in agent_user_roles_by_sp:
+            # An agent user is a real user account the agent signs in as.
+            reach.append("agent-user")
+            reach += [f"agent-user-role:{r}" for r in sorted(agent_user_roles_by_sp[sid])]
+        notes = ["created date shown; sign-in activity not collected"]
+        if blueprint_id:
+            blueprint = blueprints.get(str(blueprint_id))
+            platform = blueprint_label(blueprint)
+            if platform == "tenant blueprint" and blueprint:
+                notes.append(f"blueprint: {blueprint.get('displayName')}")
+        else:
+            platform = _platform_from_tags(tags)
         out.append(AgentRecord(
             source="entra",
             kind="cloud_agent",
             product=str(sp.get("displayName") or ""),
-            platform=_platform_from_tags(tags),
+            platform=platform,
             agent_id=sid,
-            owner="; ".join(owners) if owners else "unowned",
+            owner=accountable_party(owners_by_sp.get(sid) or [], sponsors_by_sp.get(sid) or []),
             device="",
             device_type="Cloud",
             identity=str(sp.get("appId") or ""),
@@ -214,7 +283,8 @@ def parse_entra_agents(
             reach="; ".join(reach),
             reach_count=len(reach),
             last_seen=str(sp.get("createdDateTime") or ""),
-            notes="created date shown; sign-in activity not collected",
+            notes="; ".join(notes),
+            status=_status(sp.get("accountEnabled")),
         ))
     return out
 
@@ -244,18 +314,25 @@ def parse_process_signals(rows: list[dict[str, Any]]) -> list[AgentRecord]:
 def summarize(records: list[AgentRecord]) -> dict[str, Any]:
     """Counts and product names only — never an owner, device or agent name."""
     local = [r for r in records if r.source != "entra"]
+    cloud = [r for r in records if r.source == "entra"]
     return {
         "total": len(records),
         "by_source": dict(Counter(r.source for r in records)),
         "by_kind": dict(Counter(r.kind for r in records)),
         "local_products": dict(Counter(r.product for r in local).most_common(25)),
-        "cloud_platforms": dict(Counter(r.platform for r in records if r.source == "entra")),
+        "cloud_platforms": dict(Counter(r.platform for r in cloud)),
         "auto_approve_true": sum(r.auto_approve == "true" for r in records),
         "with_tool_servers": sum(1 for r in local if r.reach_count),
         "on_servers": sum(r.device_type == "Server" for r in records),
-        "cloud_unowned": sum(r.source == "entra" and r.owner == "unowned" for r in records),
-        "cloud_with_roles_or_permissions": sum(
-            r.source == "entra" and r.reach_count > 0 for r in records),
+        "cloud_unowned": sum(r.owner == "unowned" for r in cloud),
+        "cloud_sponsor_only": sum(
+            r.owner != "unowned" and all(p.startswith("sponsor:") for p in r.owner.split("; "))
+            for r in cloud),
+        "cloud_disabled": sum(r.status == "disabled" for r in cloud),
+        "cloud_with_roles_or_permissions": sum(r.reach_count > 0 for r in cloud),
+        # Role, permission and scope names are product vocabulary, not tenant names.
+        "cloud_reach": dict(Counter(
+            item for r in cloud for item in r.reach.split("; ") if item).most_common(25)),
         "distinct_owners": len({r.owner for r in local if r.owner != "unknown"}),
         "distinct_devices": len({r.device for r in local if r.device}),
     }
@@ -303,17 +380,64 @@ async def collect_process_signals(gc: Any, days: int = 7) -> tuple[list[AgentRec
         return [], _note("endpoint process signals", e)
 
 
+def _people(page: dict[str, Any]) -> list[str]:
+    return [str(o.get("userPrincipalName") or o.get("displayName"))
+            for o in page.get("value") or []]
+
+
+async def _related_people(gc: Any, ids: list[str], template: str) -> dict[str, list[str]]:
+    """One small call per agent, a few at a time, for owners or sponsors."""
+    gate = asyncio.Semaphore(6)
+
+    async def one(sid: str) -> tuple[str, list[str]]:
+        async with gate:
+            page = await gc.get(template.format(id=sid),
+                                params={"$select": "userPrincipalName,displayName"})
+        return sid, _people(page)
+
+    return dict(await asyncio.gather(*(one(s) for s in ids)))
+
+
 async def collect_entra_agents(gc: Any) -> tuple[list[AgentRecord], str]:
+    """Agent identities plus agent-tagged principals.
+
+    Losing the base principal list, roles or owners fails the source. The newer
+    Agent ID pieces (identity list, sponsors, agent users, delegated grants) each
+    degrade to a note, so a tenant without ``AgentIdentity.Read.All`` still gets
+    the tag-based result.
+    """
+    notes: list[str] = []
+
+    async def optional(label: str, call: Any, default: Any) -> Any:
+        try:
+            return await call
+        except Exception as e:  # noqa: BLE001 — optional enrichment degrades to a note
+            notes.append(_note(label, e))
+            return default
+
     try:
         sps = await gc.get_all("/servicePrincipals", params={
-            "$select": "id,appId,displayName,tags,createdDateTime", "$top": 999})
-        tagged = [s for s in sps if is_agent_tagged(s.get("tags"))]
-        ids = {s["id"] for s in tagged}
+            "$select": "id,appId,displayName,tags,createdDateTime,accountEnabled,"
+                       "appOwnerOrganizationId",
+            "$top": 999})
+        by_id = {s["id"]: s for s in sps}
+        by_app = {s.get("appId"): s for s in sps if s.get("appId")}
+        agents = {s["id"]: s for s in sps if is_agent_tagged(s.get("tags"))}
+
+        identities = await optional(
+            "entra agent identity list (needs AgentIdentity.Read.All)",
+            gc.get_all(AGENT_IDENTITY_PATH), [])
+        for a in identities:
+            # The cast endpoint omits appId; the plain principal row supplies it.
+            agents[a["id"]] = {**by_id.get(a["id"], {}), **a}
+        ids = set(agents)
+        identity_ids = [a["id"] for a in identities]
 
         role_names = {d["id"]: d.get("displayName", "role") for d in
                       await gc.get_all("/roleManagement/directory/roleDefinitions")}
+        assignments = await gc.get_all("/roleManagement/directory/roleAssignments")
         roles: dict[str, list[str]] = {}
-        for a in await gc.get_all("/roleManagement/directory/roleAssignments"):
+        for a in assignments:
             if a.get("principalId") in ids:
                 roles.setdefault(a["principalId"], []).append(
                     role_names.get(a.get("roleDefinitionId"), "role"))
@@ -329,13 +453,38 @@ async def collect_entra_agents(gc: Any) -> tuple[list[AgentRecord], str]:
                     perms.setdefault(a["principalId"], []).append(
                         str(values.get(a.get("appRoleId"), "unknown")))
 
-        owners: dict[str, list[str]] = {}
-        for sid in ids:
-            page = await gc.get(f"/servicePrincipals/{sid}/owners",
-                                params={"$select": "userPrincipalName,displayName"})
-            owners[sid] = [str(o.get("userPrincipalName") or o.get("displayName"))
-                           for o in page.get("value") or []]
-        return parse_entra_agents(tagged, roles, perms, owners), ""
+        owners = await _related_people(gc, sorted(ids), "/servicePrincipals/{id}/owners")
+        sponsors = await optional(
+            "entra agent sponsors",
+            _related_people(gc, identity_ids,
+                            "/servicePrincipals/{id}/microsoft.graph.agentIdentity/sponsors"),
+            {})
+
+        delegated: dict[str, list[str]] = {}
+        for g in await optional("entra delegated grants",
+                                gc.get_all("/oauth2PermissionGrants"), []):
+            if g.get("clientId") in ids:
+                delegated.setdefault(g["clientId"], []).extend(str(g.get("scope") or "").split())
+
+        agent_user_roles: dict[str, list[str]] = {}
+        users = await optional(
+            "entra agent users", gc.get_all(AGENT_USER_PATH, params={
+                "$select": "id,identityParentId"}), [])
+        parent_of = {u["id"]: u.get("identityParentId") for u in users}
+        for parent in parent_of.values():
+            if parent in ids:
+                agent_user_roles.setdefault(parent, [])
+        for a in assignments:
+            parent = parent_of.get(a.get("principalId"))
+            if parent in ids:
+                agent_user_roles[parent].append(
+                    role_names.get(a.get("roleDefinitionId"), "role"))
+
+        records = parse_entra_agents(
+            list(agents.values()), roles, perms, owners,
+            sponsors_by_sp=sponsors, delegated_by_sp=delegated,
+            agent_user_roles_by_sp=agent_user_roles, blueprints=by_app)
+        return records, "; ".join(notes)
     except Exception as e:  # noqa: BLE001
         return [], _note("entra agent identities", e)
 
