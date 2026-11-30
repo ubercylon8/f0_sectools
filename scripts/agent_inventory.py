@@ -338,6 +338,20 @@ def summarize(records: list[AgentRecord]) -> dict[str, Any]:
     }
 
 
+_FORMULA_LEADS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_cell(value: Any) -> Any:
+    """Stop a spreadsheet from running a cell as a formula (CWE-1236).
+
+    Agent, device and account names are set by tenant users, and the CSV register
+    is meant to be opened by an analyst. A leading apostrophe makes the cell text.
+    """
+    if isinstance(value, str) and value.startswith(_FORMULA_LEADS):
+        return "'" + value
+    return value
+
+
 def write_register(records: list[AgentRecord], out_dir: Path, date: str) -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     rows = [{k: redact_text(str(v)) if isinstance(v, str) else v for k, v in asdict(r).items()}
@@ -351,7 +365,7 @@ def write_register(records: list[AgentRecord], out_dir: Path, date: str) -> tupl
     with csv_path.open("w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=[f.name for f in fields(AgentRecord)])
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows({k: _csv_cell(v) for k, v in row.items()} for row in rows)
     json_path.write_text(json.dumps(rows, indent=1), encoding="utf-8")
     return csv_path, json_path
 

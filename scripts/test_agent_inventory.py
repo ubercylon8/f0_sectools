@@ -13,7 +13,8 @@ from f0_sectools_core.auth.graph import GraphError
 
 from scripts import agent_inventory as inv
 
-SECRET_ARG = "sk-live-0123456789abcdef0123456789abcdef"
+# Deliberately low-entropy: a realistic-looking value here trips the secret scanner.
+SECRET_ARG = "sk-live-" + "x" * 32
 
 
 def _defender_row(**over):
@@ -164,6 +165,20 @@ def test_write_register_writes_private_csv_and_redacts(tmp_path):
     assert "abcdefghijklmnopqrstuvwxyz012345" not in csv_path.read_text(encoding="utf-8")
     assert json.loads(json_path.read_text(encoding="utf-8"))[0]["agent_id"] == "agent-1"
     assert (csv_path.stat().st_mode & 0o077) == 0
+
+
+def test_write_register_neutralises_spreadsheet_formulas_in_csv_only(tmp_path):
+    [rec] = inv.parse_defender_agents([_defender_row()])
+    hostile = inv.AgentRecord(**{
+        **rec.__dict__, "product": '=HYPERLINK("http://x.invalid/","open")', "notes": "@SUM(1)",
+    })
+    csv_path, json_path = inv.write_register([hostile], tmp_path, "2026-11-29")
+    [row] = list(csv.DictReader(csv_path.open(encoding="utf-8")))
+    assert row["product"].startswith("'=")
+    assert row["notes"].startswith("'@")
+    assert row["owner"] == "jsmith@corp.local"
+    # The JSON register is read by programs, not spreadsheets, so it keeps the true value.
+    assert json.loads(json_path.read_text(encoding="utf-8"))[0]["product"].startswith("=")
 
 
 class _DeniedClient:

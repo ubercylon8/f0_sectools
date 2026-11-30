@@ -17,3 +17,9 @@ c63fb2b6d3c1de0ab5ee62b5ce60051889282021:examples/transcripts/gated-run-test.md:
 # ".aaaaaa") so the pattern cannot recur; this entry only clears the historical
 # commit, which gitleaks re-scans on every PR containing it.
 99a23dde3863fba96479fb6e1d5cd59c5ac08e56:core/tests/test_reports_emit.py:generic-api-key:314
+
+# Synthetic fixture in the agent-inventory tests: a made-up "sk-live-" value used
+# to prove that MCP command arguments are never stored. Not a credential. The live
+# file now builds a low-entropy value so the pattern can't recur; this entry only
+# clears the historical commit, which gitleaks re-scans on every PR containing it.
+f77a9ab4359d9c914603e43229990518cdaf218a:scripts/test_agent_inventory.py:generic-api-key:16
