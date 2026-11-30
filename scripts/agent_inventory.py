@@ -186,13 +186,22 @@ def parse_defender_agents(rows: list[dict[str, Any]]) -> list[AgentRecord]:
     return out
 
 
-def _platform_from_tags(tags: list[str]) -> str:
+# Values the Microsoft agent platforms write after "AgentCreatedBy:". A tag is
+# set by whoever owns the service principal, so any other value is free text
+# and must not reach standard output.
+_KNOWN_CREATORS = {"copilotstudio": "CopilotStudio", "foundry": "Foundry"}
+
+
+def _platform_from_tags(tags: list[str]) -> tuple[str, str]:
+    """Return (printable platform label, raw creator tag to keep in the notes)."""
     for t in tags:
         if str(t).lower().startswith("agentcreatedby:"):
-            return str(t).split(":", 1)[1]
+            raw = str(t).split(":", 1)[1]
+            known = _KNOWN_CREATORS.get(raw.strip().lower())
+            return (known, "") if known else ("tagged agent", raw)
     if any("power-virtual-agents" in str(t).lower() for t in tags):
-        return "CopilotStudio"
-    return "EntraAgentID"
+        return "CopilotStudio", ""
+    return "EntraAgentID", ""
 
 
 def blueprint_label(blueprint: dict[str, Any] | None) -> str:
@@ -268,7 +277,9 @@ def parse_entra_agents(
             if platform == "tenant blueprint" and blueprint:
                 notes.append(f"blueprint: {blueprint.get('displayName')}")
         else:
-            platform = _platform_from_tags(tags)
+            platform, creator = _platform_from_tags(tags)
+            if creator:
+                notes.append(f"creator tag: {creator}")
         out.append(AgentRecord(
             source="entra",
             kind="cloud_agent",
