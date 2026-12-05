@@ -113,8 +113,6 @@ async def list_alerts(
     severity_min: one of info|low|medium|high|critical. limit: max alerts.
     Defaults to state="open" — excludes resolved alerts, which are already
     handled and which dominate a mature tenant. Use state="all" for alert history.
-    Tenant-wide: it does not say which incident an alert belongs to. For one
-    incident's alerts use get_incident.
     """
     cfg = PlatformConfig.from_env("DEFENDER")
     async with GraphClient(cfg) as gc:
