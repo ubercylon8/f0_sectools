@@ -1,6 +1,8 @@
 """Offline contract test for the agentic (multi-step) eval harness. No Ollama."""
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 import respx
@@ -148,22 +150,72 @@ async def test_run_scenario_end_to_end_scoring():
 
 
 _SCENARIO_FILES = sorted(SCENARIOS_DIR.glob("*.yaml"))
+_RICH = sorted(SCENARIOS_DIR.glob("*-rich.yaml"))
 
 
 def test_scenarios_exist():
-    assert len(_SCENARIO_FILES) == 4
+    assert len(_SCENARIO_FILES) == 7 and len(_RICH) == 3
 
 
 @pytest.mark.parametrize("path", _SCENARIO_FILES, ids=lambda p: p.stem)
 def test_scenario_valid(path):
     s = load_scenario(path)
-    for key in ("skill", "task", "required_tools", "goal_keywords", "mocks"):
+    for key in ("skill", "task", "goal_keywords", "mocks"):
         assert s.get(key), f"{path.name}: missing '{key}'"
+    # `required_tools_any` (alternative lists) may stand in for `required_tools`
+    assert s.get("required_tools") or s.get("required_tools_any"), (
+        f"{path.name}: missing 'required_tools' or 'required_tools_any'")
     # the skill's SKILL.md exists (the whole body is injected, not just Procedure)
     assert (SKILLS_DIR / s["skill"] / "SKILL.md").exists(), f"{path.name}: skill not found"
-    # every required tool has a mock (so a full run is deterministic)
-    for tool in s["required_tools"]:
+    # every tool named in either key has a mock (so a full run is deterministic)
+    named = set(s.get("required_tools", []))
+    for alternative in s.get("required_tools_any", []):
+        named |= set(alternative)
+    for tool in sorted(named):
         assert tool in s["mocks"], f"{path.name}: required tool '{tool}' has no mock"
+
+
+def _findings(mock):   # list form or dispatch form
+    if isinstance(mock, list):
+        return mock
+    return [f for case in mock["cases"].values() for f in case] + mock["default"]
+
+
+@pytest.mark.parametrize("path", _RICH, ids=lambda p: p.stem)
+def test_rich_scenario_has_volume_and_valid_findings(path):
+    from f0_sectools_core.schema.findings import Finding
+    s = load_scenario(path)
+    allf = [f for m in s["mocks"].values() for f in _findings(m)]
+    assert len(allf) >= 20
+    for f in allf:
+        Finding.model_validate(f)
+
+
+def test_defender_rich_mocks_have_the_real_shape_and_decoys():
+    s = load_scenario(SCENARIOS_DIR / "defender-triage-incident-rich.yaml")
+    owned = set(s["attribution"]["ALERTS"])
+    alerts = s["mocks"]["list_alerts"]
+    ids = {a["entity"]["id"] for a in alerts}
+    assert owned <= ids and len(ids - owned) >= 4
+    for f in alerts + s["mocks"]["list_incidents"]:
+        assert f["entity"]["kind"] == "tenant"
+        assert {e["key"] for e in f["evidence"]} <= {"alerts", "status", "category"}
+    text = str(alerts) + str(s["mocks"]["list_incidents"])
+    assert "fin-ws-014" not in text.lower() and "4410" not in str(alerts)
+
+
+def test_cross_platform_rich_extends_and_adds_host_truth():
+    s = load_scenario(SCENARIOS_DIR / "triage-incident-cross-platform-rich.yaml")
+    assert s["attribution"]["HOSTS"] == ["fin-ws-014"]
+    assert "list_alerts" in s["mocks"] and s["mocks"]["get_sensor"]["by"] == "hostname"
+    assert "fin-ws-041" in str(s["mocks"]).lower()
+
+
+def test_tenable_rich_declares_derived_numbers_not_in_the_data():
+    s = load_scenario(SCENARIOS_DIR / "tenable-exposure-posture-review-rich.yaml")
+    assert "450" in s["allowed_derived"]
+    for n in s["allowed_derived"]:
+        assert f'"{n}"' not in json.dumps(s["mocks"])
 
 
 @pytest.mark.parametrize("path", _SCENARIO_FILES, ids=lambda p: p.stem)
