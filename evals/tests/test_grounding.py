@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from evals.grounding import check_answer
+from evals.grounding import check_answer, normalise_text
 
 SRC = ['{"title": "Brute force against web-01", "entity": {"id": "web-01"}, '
        '"references": [{"type": "mitre", "id": "T1110"}, {"type": "cve", "id": "CVE-2021-44228"}], '
@@ -143,3 +143,34 @@ OPENSSL = ["OpenSSL 3.0.7 installed"]
 def test_fix_round_1(answer, sources, names, numbers):
     g = check_answer(answer, sources)
     assert (g.unsupported_names, g.unsupported_numbers) == (names, numbers)
+
+
+# --- typographic characters inside identifiers ---------------------------------------
+
+def test_unicode_hyphens_do_not_split_names():
+    answer = "Host pc\u20119.corp.local runs CVE\u20112021\u201144228 since 2026\u201112\u201104."
+    src = ['{"host": "pc-9.corp.local", "cve": "CVE-2021-44228", "seen": "2026-12-04T02:00:00Z"}']
+    g = check_answer(answer, src)
+    assert g.grounded and g.unsupported_names == () and g.unsupported_numbers == ()
+
+
+def test_unicode_hyphen_name_still_reported_when_absent():
+    g = check_answer("Host pc\u20119.corp.local is down.", ['{"host": "web-01"}'])
+    assert g.unsupported_names == ("pc-9.corp.local",)
+
+
+@pytest.mark.parametrize(("text", "want"), [
+    ("a \u2013 b", "a \u2013 b"),
+    ("da\u20131003", "da-1003"),
+    ("da\u20121003", "da-1003"),
+    ("1 240", "1 240"),
+    ("x\u200by", "xy"),
+    ("a\u2014b", "a\u2014b"),
+    ("a\u2015b", "a\u2015b"),
+    ("a\u2010b\u2011c\u2212d", "a-b-c-d"),
+    ("1\u202f240\u00a0x\u2007y\u2009z\u200aw", "1 240 x y z w"),
+    ("\ufeffa\u200cb\u200dc\u2060d", "abcd"),
+    ("m\u00b2 and \u00bd", "m\u00b2 and \u00bd"),
+])
+def test_normalise_text(text, want):
+    assert normalise_text(text) == want

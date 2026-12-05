@@ -169,13 +169,16 @@ class ModelClient:
     # reads like the model or endpoint is broken rather than the clock being wrong.
     def __init__(self, base_url: str, model: str, api_key: str | None = None,
                  timeout: float = 180.0, reasoning_effort: str = "",
-                 max_tokens: int | None = None) -> None:
+                 max_tokens: int | None = None,
+                 temperature: float | None = 0.0) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key or "not-needed"
         self.timeout = timeout
         self.reasoning_effort = reasoning_effort
         self.max_tokens = max_tokens
+        # None leaves the key out, so the serving side's sampler settings apply.
+        self.temperature = temperature
         # Set by _post_chat; None until a turn reports them.
         self.last_usage: dict | None = None
         self.last_finish_reason: str | None = None
@@ -187,21 +190,26 @@ class ModelClient:
     async def __aexit__(self, *exc: object) -> None:
         await self._client.aclose()
 
-    async def _post_chat(self, messages: list[dict], tools: list[dict]) -> dict:
-        """POST one chat turn and return the assistant `message` dict. Retries
-        transient blips (connection drops, read timeouts, 5xx) so a single hiccup
-        over a long sequential sweep doesn't crash the run; a 4xx raises at once."""
-        body = {
+    def _chat_body(self, messages: list[dict], tools: list[dict]) -> dict:
+        body: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "tools": tools,
             "tool_choice": "auto",
-            "temperature": 0,
         }
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
         if self.reasoning_effort:
             body["reasoning_effort"] = self.reasoning_effort
         if self.max_tokens is not None:
             body["max_tokens"] = self.max_tokens
+        return body
+
+    async def _post_chat(self, messages: list[dict], tools: list[dict]) -> dict:
+        """POST one chat turn and return the assistant `message` dict. Retries
+        transient blips (connection drops, read timeouts, 5xx) so a single hiccup
+        over a long sequential sweep doesn't crash the run; a 4xx raises at once."""
+        body = self._chat_body(messages, tools)
         headers = {"Authorization": f"Bearer {self.api_key}"}
         url = f"{self.base_url}/chat/completions"
         last_exc: BaseException | None = None

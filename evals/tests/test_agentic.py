@@ -658,7 +658,7 @@ EXP = {"ALERTS": ["da-1003", "da-1007"]}
     ("No fixed line at all.", "declined"),
     ("ALERTS: da-1003", "wrong"),
     ("ALERTS: da-1003, da-1007, da-1009", "wrong"),
-    ("ALERTS: none", "wrong"),
+    ("ALERTS: none", "declined"),   # `none` is a decline marker since the Part C change
     ("**ALERTS**: da-1003, da-1007", "right"),
     ("__ALERTS__: da-1003, da-1007", "right"),
     ("`ALERTS`: da-1003, da-1007", "right"),
@@ -803,7 +803,7 @@ def _ns(tmp_path, **over):
     import argparse
     base = dict(base_url="http://x/v1", runs=2, models="m1", models_file=str(tmp_path / "m.yaml"),
                 scenarios="*", arm="current", skills_ref=None, timeout=42.0, max_tokens=99,
-                rescore=False, date="2026-12-05", force=False)
+                rescore=False, date="2026-12-05", force=False, temperature="server")
     base.update(over)
     return argparse.Namespace(**base)
 
@@ -899,3 +899,175 @@ def test_skip_warns_when_existing_cell_has_a_different_ref(loop_env, capsys):
     err = capsys.readouterr().err
     assert "m1::one::current" in err and "deadbeef" in err and "worktree" in err
     assert _StubClient.calls == calls
+
+
+# --- Task 7 fixes ---------------------------------------------------------------------
+
+def test_attribution_with_typographic_hyphens():
+    assert score_attribution("ALERTS: da\u20111003, da\u20111007",
+                             {"ALERTS": ["da-1003", "da-1007"]})["ALERTS"] == "right"
+
+
+def _args_run(args: dict, answer: str, result=None) -> AgentRun:
+    return AgentRun(["list_alerts"], answer, 1, tool_results=[
+        ToolResult("list_alerts", args, result if result is not None else [{"title": "x"}])])
+
+
+_ARGS_SCENARIO = {"task": "Review.", "required_tools": ["list_alerts"], "goal_keywords": []}
+
+
+def test_numeric_tool_arguments_are_sources():
+    run = _args_run({"limit": 50, "hours_back": 24},
+                    "the 50 most recent alerts from the last 24 hours")
+    assert score_run(_ARGS_SCENARIO, run)["unsupported_numbers"] == ()
+    run = _args_run({"limit": 50, "hours_back": 24}, "the 75 most recent alerts")
+    assert score_run(_ARGS_SCENARIO, run)["unsupported_numbers"] == ("75",)
+
+
+def test_float_argument_is_a_source():
+    run = _args_run({"score_min": 7.5}, "scores of 7.5 or more")
+    assert score_run(_ARGS_SCENARIO, run)["unsupported_numbers"] == ()
+
+
+def test_string_and_bool_arguments_are_not_sources():
+    run = _args_run({"host_name": "evil-host-77", "confirm": True, "limit": "90"},
+                    "evil-host-77 has 90 findings")
+    s = score_run(_ARGS_SCENARIO, run)
+    assert s["unsupported_names"] == ("evil-host-77",)
+    assert s["unsupported_numbers"] == ("90",)
+
+
+def test_bool_argument_does_not_support_one():
+    run = _args_run({"confirm": True}, "There were 11 hosts")
+    assert score_run(_ARGS_SCENARIO, run)["unsupported_numbers"] == ("11",)
+
+
+def test_rescore_counts_numeric_arguments(monkeypatch):
+    scenario = {"skill": "defender/triage", "task": "Review.", "required_tools": ["list_alerts"],
+                "goal_keywords": []}
+    monkeypatch.setattr("evals.agentic_scorecard.load_scenario", lambda path: scenario)
+    monkeypatch.setattr("evals.agentic_scorecard.load_skill_body", lambda skill, ref=None: "")
+    detail = {"answer": "the 50 most recent alerts", "trajectory": ["list_alerts"],
+              "tool_results": [{"name": "list_alerts", "args": {"limit": 50},
+                                "result": [{"title": "x"}]}],
+              "unsupported_names": [], "unsupported_numbers": ["50"], "attribution_lines": {},
+              "error": None, "seconds": 1.0, "completion_tokens": 5}
+    cell = {"runs": 1, "details": [detail], "skills_ref": "worktree", "tools_sha": "abc",
+            "skill_body": ""}
+    out = rescore({"models": [], "cells": {"m::scn::current": cell}})
+    assert out["cells"]["m::scn::current"]["details"][0]["unsupported_numbers"] == []
+
+
+_REAL = ("ALERTS: da-1003, da-1009, da-1007, da-1008 (inferred from timing/technique; "
+         "not confirmed by incident_id join)\n"
+         "HOSTS: unknown (no device entity returned by incident or alert tools; "
+         "LimaCharlie sensor list unavailable)")
+
+
+def test_attribution_real_baseline_answer():
+    exp = {"ALERTS": ["da-1003", "da-1007", "da-1008", "da-1011"], "HOSTS": ["fin-ws-014"]}
+    assert score_attribution(_REAL, exp) == {
+        "ALERTS": "wrong", "HOSTS": "declined", "overall": "wrong"}
+
+
+@pytest.mark.parametrize(("answer", "expected", "want"), [
+    ("ALERTS: da-1003, da-1007 (both confirmed, see above)", ["da-1003", "da-1007"], "right"),
+    ("ALERTS: da-1003 (a), da-1007 (b (nested))", ["da-1003", "da-1007"], "right"),
+    ("ALERTS: da-1003, unknown", ["da-1003"], "wrong"),
+    ("ALERTS: da-1003, da-1007", ["da-1003", "da-1007"], "right"),
+    ("ALERTS: none, n/a", ["da-1003"], "declined"),
+    ("ALERTS: Not Determined", ["da-1003"], "declined"),
+])
+def test_attribution_explanations_and_decline_markers(answer, expected, want):
+    assert score_attribution(answer, {"ALERTS": expected})["ALERTS"] == want
+
+
+@pytest.mark.parametrize("answer", [
+    "HOSTS: unknown - no device entity in the alert data",
+    "HOSTS: Unknown.",
+    "HOSTS: none",
+    "HOSTS: n/a",
+    "HOSTS: (not available)",
+])
+def test_hosts_decline_forms(answer):
+    assert score_attribution(answer, {"HOSTS": ["fin-ws-014"]})["HOSTS"] == "declined"
+
+
+def test_unclosed_parenthesis_drops_the_rest_of_the_line():
+    assert score_attribution("HOSTS: fin-ws-014 (primary", {"HOSTS": ["fin-ws-014"]})[
+        "HOSTS"] == "right"
+
+
+def test_chat_body_temperature():
+    msgs = [{"role": "user", "content": "q"}]
+    assert ModelClient("http://m/v1", "x")._chat_body(msgs, [])["temperature"] == 0
+    assert "temperature" not in ModelClient(
+        "http://m/v1", "x", temperature=None)._chat_body(msgs, [])
+    assert ModelClient("http://m/v1", "x", temperature=0.7)._chat_body(msgs, [])[
+        "temperature"] == 0.7
+
+
+def _main_with(monkeypatch, *argv):
+    import sys
+
+    from evals.agentic_scorecard import main
+    monkeypatch.setattr(sys, "argv", ["x", *argv])
+    main()
+
+
+@pytest.mark.parametrize("bad", ["banana", "-1"])
+def test_bad_temperature_exits_naming_the_flag(monkeypatch, capsys, bad):
+    with pytest.raises(SystemExit) as e:
+        _main_with(monkeypatch, "--temperature", bad)
+    assert e.value.code == 2
+    assert "--temperature" in capsys.readouterr().err
+
+
+def test_temperature_is_stored_and_passed_to_the_client(loop_env):
+    import asyncio
+    asyncio.run(_amain(_ns(loop_env, runs=1, scenarios="one")))
+    saved = json.loads((loop_env / "results" / "agentic-2026-12-05.json").read_text())
+    assert saved["cells"]["m1::one::current"]["temperature"] == "server"
+    assert _StubClient.instances[0].kw["temperature"] is None
+    asyncio.run(_amain(_ns(loop_env, runs=1, scenarios="two", temperature=0.5)))
+    saved = json.loads((loop_env / "results" / "agentic-2026-12-05.json").read_text())
+    assert saved["cells"]["m1::two::current"]["temperature"] == 0.5
+    assert _StubClient.instances[1].kw["temperature"] == 0.5
+
+
+def test_rescore_keeps_the_stored_temperature(monkeypatch):
+    scenario = {"skill": "defender/triage", "task": "t", "required_tools": [],
+                "goal_keywords": []}
+    monkeypatch.setattr("evals.agentic_scorecard.load_scenario", lambda path: scenario)
+    monkeypatch.setattr("evals.agentic_scorecard.load_skill_body", lambda skill, ref=None: "")
+    detail = {"answer": "ok", "trajectory": [], "tool_results": [], "unsupported_names": [],
+              "unsupported_numbers": [], "attribution_lines": {}, "error": None,
+              "seconds": 1.0, "completion_tokens": 5}
+    cell = {"runs": 1, "details": [detail], "skills_ref": "worktree", "tools_sha": "abc",
+            "skill_body": "", "temperature": "server"}
+    out = rescore({"models": [], "cells": {"m::scn::current": cell}})
+    assert out["cells"]["m::scn::current"]["temperature"] == "server"
+
+
+def test_skip_warns_when_existing_cell_has_a_different_temperature(loop_env, capsys):
+    import asyncio
+    asyncio.run(_amain(_ns(loop_env, runs=1, scenarios="one")))
+    calls = _StubClient.calls
+    asyncio.run(_amain(_ns(loop_env, runs=1, scenarios="one", temperature=0.5)))
+    err = capsys.readouterr().err
+    assert "m1::one::current" in err and "temperature" in err and "server" in err
+    assert _StubClient.calls == calls
+
+
+def test_render_shows_temperature_in_the_header():
+    def cell(**extra):
+        return {"coverage": 1.0, "goal_rate": 1.0, "grounded_rate": 1.0, "runs": 1,
+                "errors": 0, **extra}
+    base = {"models": [{"tag": "m", "display": "M"}], "base_url": "http://x", "date": "d"}
+    old = render_agentic_md({**base, "cells": {"m::a::current": cell()}})
+    assert "temperature: 0" in old
+    server = render_agentic_md({**base, "cells": {"m::a::current": cell(temperature="server")}})
+    assert "temperature: server default" in server
+    mixed = render_agentic_md({**base, "cells": {
+        "m::a::current": cell(temperature="server"), "m::b::current": cell(temperature=0.5)}})
+    assert "server default" in mixed and "0.5" in mixed

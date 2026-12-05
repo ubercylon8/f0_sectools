@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from .grounding import check_answer
+from .grounding import check_answer, normalise_text
 from .run import AgentRun, ModelClient, combined_tool_schemas
 
 EVALS = Path(__file__).resolve().parent
@@ -140,7 +140,7 @@ _MARKUP = " \t*`_[]()<>\"'"
 def _attribution_value(answer: str, key: str) -> set[str] | None:
     """The set on the last `<key>:` line of the answer, or None when there is none."""
     value = None
-    for line in answer.splitlines():
+    for line in normalise_text(answer).splitlines():
         text = line.lstrip(" \t*`_-+\u2022>")
         text = re.sub(r"^\d+[.)]\s+", "", text).lstrip(" \t*`_")
         m = re.match(rf"{re.escape(key)}[\s*`_]*:(.*)", text, re.IGNORECASE)
@@ -148,8 +148,27 @@ def _attribution_value(answer: str, key: str) -> set[str] | None:
             value = m.group(1)
     if value is None:
         return None
+    value = _drop_parentheses(value)
     items = (i.strip(_MARKUP).rstrip(".").strip(_MARKUP).lower() for i in value.split(","))
     return {i for i in items if i}
+
+
+_PAREN = re.compile(r"\([^()]*\)")
+
+
+def _drop_parentheses(value: str) -> str:
+    """Remove every parenthesised span (innermost first, until none is left); an
+    unclosed `(` removes everything from it to the end of the line."""
+    while True:
+        value, n = _PAREN.subn(" ", value)
+        if not n:
+            break
+    return value.split("(", 1)[0]
+
+
+def _is_decline(item: str) -> bool:
+    words = item.split()
+    return bool(words) and (words[0] == "unknown" or item in {"none", "n/a", "not determined"})
 
 
 _HOST_KEYS = frozenset({"HOSTS"})
@@ -176,7 +195,7 @@ def score_attribution(answer: str, expected: Mapping[str, Sequence[str]]) -> dic
     out: dict[str, str] = {}
     for key, want in expected.items():
         got = _attribution_value(answer, key)
-        if not got or got == {"unknown"}:
+        if not got or all(_is_decline(i) for i in got):
             out[key] = "declined"
         else:
             out[key] = ("right" if _same_set(key, got, {w.lower() for w in want})
@@ -208,8 +227,13 @@ def score_run(scenario: dict, run: AgentRun, skill_body: str = "") -> dict:
     attribution: str | None = None
     attribution_lines: dict[str, str] = {}
     if run.error is None:
+        # The model's own numeric arguments (`limit=50`) are sources: an answer may
+        # report its own parameters. String and boolean arguments are not.
+        arguments = [str(v) for r in run.tool_results for v in r.args.values()
+                     if isinstance(v, int | float) and not isinstance(v, bool)]
         sources = [task_as_sent(scenario), IDENTITY, skill_body] + [
-            json.dumps(r.result, ensure_ascii=False, default=str) for r in run.tool_results]
+            json.dumps(r.result, ensure_ascii=False, default=str) for r in run.tool_results
+        ] + arguments
         g = check_answer(
             answer, sources,
             finding_counts=[len(r.result) for r in run.tool_results

@@ -61,6 +61,25 @@ _FINDINGS_MARKER = (
 _DASH = "–"
 
 
+def parse_temperature(text: str) -> str | float:
+    """`server` (leave the key out of the request) or a number >= 0."""
+    if text.strip().lower() == "server":
+        return "server"
+    try:
+        value = float(text)
+    except ValueError:
+        value = -1.0
+    if not value >= 0:  # also rejects nan
+        raise argparse.ArgumentTypeError(
+            f"must be 'server' or a number >= 0, got {text!r}")
+    return value
+
+
+def _temperature_label(value: object) -> str:
+    return "server default" if value == "server" else f"{value:g}" if isinstance(
+        value, int | float) else str(value)
+
+
 def cell_key(tag: str, scenario: str, arm: str = DEFAULT_ARM) -> str:
     return f"{tag}::{scenario}::{arm}"
 
@@ -231,6 +250,12 @@ def _row_values(cell: dict | None) -> list[str]:
 def render_agentic_md(results: dict) -> str:
     cells = results.get("cells", {})
     keys = [_split_key(k) for k in cells]
+    # A cell written before temperature was stored ran at 0.
+    temperatures: list[str] = []
+    for c in cells.values():
+        label = _temperature_label(c.get("temperature", 0) if c else 0)
+        if label not in temperatures:
+            temperatures.append(label)
     scenarios = sorted({scn for _, scn, _ in keys})
     models = list(results.get("models", []))
     known = {m["tag"] for m in models}
@@ -245,7 +270,8 @@ def render_agentic_md(results: dict) -> str:
         "The July 2026 table (older models, pre-grounding scoring) is kept in "
         "[AGENTIC-2026-07.md](AGENTIC-2026-07.md).",
         "",
-        f"Endpoint `{results.get('base_url', '')}` · generated {results.get('date', '')}",
+        f"Endpoint `{results.get('base_url', '')}` · generated {results.get('date', '')}"
+        + (f" · temperature: {', '.join(temperatures)}" if temperatures else ""),
         "",
         "One table per scenario, one row per model and arm (an arm is the skill text the run "
         "used). Columns: **coverage** and **goal** over all runs; **grounded** (the answer "
@@ -350,6 +376,7 @@ async def _amain(args: argparse.Namespace) -> None:
     for m in models:
         async with ModelClient(
             args.base_url, m["tag"], timeout=args.timeout, max_tokens=args.max_tokens,
+            temperature=None if args.temperature == "server" else args.temperature,
             **({"reasoning_effort": m["reasoning_effort"]} if "reasoning_effort" in m else {}),
         ) as client:
             for name, scenario in scenarios:
@@ -359,12 +386,17 @@ async def _amain(args: argparse.Namespace) -> None:
                         print(f"warning: {key} already exists with skills_ref "
                               f"{cells[key].get('skills_ref')}, this command uses {stored_ref}; "
                               "skipped (use --force to re-run)", file=sys.stderr)
+                    if cells[key].get("temperature", 0) != args.temperature:
+                        print(f"warning: {key} already exists with temperature "
+                              f"{cells[key].get('temperature', 0)}, this command uses "
+                              f"{args.temperature}; skipped (use --force to re-run)",
+                              file=sys.stderr)
                     continue
                 skill_body = load_skill_body(scenario["skill"], ref_sha)
                 scored = [await run_scenario(client, scenario, skills_ref=ref_sha)
                           for _ in range(args.runs)]
                 cells[key] = {**summarise(scored), "skills_ref": stored_ref, "tools_sha": sha,
-                              "skill_body": skill_body}
+                              "skill_body": skill_body, "temperature": args.temperature}
                 merge_models(results, file_models)
                 save_results(results, results_path)
                 write_agentic_md(results)
@@ -415,6 +447,9 @@ def main() -> None:
                    help="git ref to read skill text from; default the working tree")
     p.add_argument("--timeout", type=float, default=180.0, help="seconds per model call")
     p.add_argument("--max-tokens", type=int, default=None, help="answer limit per call")
+    p.add_argument("--temperature", type=parse_temperature, default="server",
+                   help="'server' (default: leave it out, so the serving side's sampler "
+                        "settings apply) or a number >= 0")
     p.add_argument("--rescore", action="store_true",
                    help="recompute scores from stored details; makes no model call")
     p.add_argument("--date", default=None, help="date stamp; default today (UTC)")

@@ -29,7 +29,7 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-__all__ = ["Grounding", "check_answer"]
+__all__ = ["Grounding", "check_answer", "normalise_text"]
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,22 @@ _GENERIC_TERMS = frozenset({
     "ipv4", "ipv6", "sha1", "sha256", "sha512", "md5", "m365", "o365", "oauth2",
     "ntlmv1", "ntlmv2", "smbv1", "smbv2", "smbv3", "http2",
 })
+
+
+_ALWAYS_HYPHEN = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2212": "-"})
+_SPACES = str.maketrans({c: " " for c in "\u00a0\u2007\u2009\u200a\u202f"})
+_INVISIBLE = str.maketrans({c: None for c in "\u200b\u200c\u200d\u2060\ufeff"})
+# A figure or en dash between two alphanumerics is a hyphen typed by a model
+# (`da\u20131003`); with spaces around it, it is punctuation and stays.
+_INNER_DASH = re.compile(r"(?<=[^\W_])[\u2012\u2013](?=[^\W_])")
+
+
+def normalise_text(text: str) -> str:
+    """Undo typographic characters models write inside identifiers: Unicode
+    hyphens become `-`, no-break and thin spaces become a space, zero-width
+    characters go. Not `unicodedata.normalize`: that turns `\u00b2` and `\u00bd` into digits."""
+    text = text.translate(_ALWAYS_HYPHEN).translate(_SPACES).translate(_INVISIBLE)
+    return _INNER_DASH.sub("-", text)
 
 
 def _defang_and_strip(text: str) -> str:
@@ -374,6 +390,8 @@ def check_answer(answer: str, sources: Sequence[str], *,
     lists) and `allowed_derived` (sums or shares a scenario expects); a name by
     `allowed_names`. Names compare case-insensitively, numbers as whole values.
     """
+    answer = normalise_text(answer)
+    sources = [normalise_text(s) for s in sources]
     source_names, source_numbers = _source_support(sources)
     source_names |= _allowed_name_keys(allowed_names) | _GENERIC_TERMS
     source_numbers |= _allowed_number_keys(finding_counts, allowed_derived)
