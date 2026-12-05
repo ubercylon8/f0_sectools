@@ -6,10 +6,15 @@ import pytest
 import respx
 
 from evals.agentic import (
+    IDENTITY,
     SCENARIOS_DIR,
     SKILLS_DIR,
+    SkillNotFound,
+    build_system_prompt,
     load_scenario,
+    load_skill_body,
     make_mock_fn,
+    resolve_ref,
     run_scenario,
     score_run,
 )
@@ -143,7 +148,7 @@ def test_scenario_valid(path):
     s = load_scenario(path)
     for key in ("skill", "task", "required_tools", "goal_keywords", "mocks"):
         assert s.get(key), f"{path.name}: missing '{key}'"
-    # the skill's SKILL.md exists and has a Procedure
+    # the skill's SKILL.md exists (the whole body is injected, not just Procedure)
     assert (SKILLS_DIR / s["skill"] / "SKILL.md").exists(), f"{path.name}: skill not found"
     # every required tool has a mock (so a full run is deterministic)
     for tool in s["required_tools"]:
@@ -311,3 +316,48 @@ async def test_post_chat_sends_effort_and_limit_only_when_set():
         body = _json.loads(route.calls[1].request.content)
         assert "reasoning_effort" not in body
         assert "max_tokens" not in body
+
+
+def test_skill_body_is_whole_file_without_frontmatter():
+    body = load_skill_body("defender/triage-incident")
+    assert body.startswith("# ") and "## Pitfalls" in body and "## Verification" in body
+    assert "version:" not in body
+
+
+def test_skill_body_from_git_ref_matches_that_ref():
+    assert "## Procedure" in load_skill_body("defender/triage-incident", ref="HEAD")
+    assert len(resolve_ref("HEAD")) == 40 and resolve_ref(None) == "worktree"
+
+
+def test_missing_skill_at_ref_raises():
+    with pytest.raises(SkillNotFound):
+        load_skill_body("defender/no-such-skill", ref="HEAD")
+
+
+def test_system_prompt_is_identity_then_body():
+    p = build_system_prompt("defender/triage-incident")
+    assert p.startswith(IDENTITY) and "one tool at a time" not in IDENTITY.lower()
+
+
+def test_mock_dispatches_on_argument_value():
+    fn = make_mock_fn({"mocks": {"get_sensor": {
+        "by": "hostname", "cases": {"fin-ws-014": [{"t": "found"}]},
+        "default": [{"t": "none"}]}}})
+    assert fn("get_sensor", {"hostname": "FIN-WS-014"}) == [{"t": "found"}]
+    assert fn("get_sensor", {"hostname": "fin-ws-041"}) == [{"t": "none"}]
+    assert fn("get_sensor", {}) == [{"t": "none"}]
+
+
+def test_extends_merges_mocks_and_replaces_other_keys(tmp_path):
+    (tmp_path / "parent.yaml").write_text(
+        "task: A\nskill: s/x\nmocks:\n  x: [1]\n  y: [2]\n")
+    (tmp_path / "child.yaml").write_text(
+        "extends: parent\ntask: B\nmocks:\n  y: [3]\n")
+    sc = load_scenario(tmp_path / "child.yaml")
+    assert sc["task"] == "B"
+    assert sc["skill"] == "s/x"
+    assert sc["mocks"] == {"x": [1], "y": [3]}
+
+    (tmp_path / "grand.yaml").write_text("extends: child\ntask: C\n")
+    with pytest.raises(ValueError):
+        load_scenario(tmp_path / "grand.yaml")
