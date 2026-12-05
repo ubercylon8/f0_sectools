@@ -239,10 +239,30 @@ def test_triage_rich_bed_invariants(stem):
     for inc in incidents:
         assert all(a["observed_at"][:16] != inc["observed_at"][:16] for a in alerts), (
             inc["entity"]["id"])
+    # both lists newest first
+    for listed in (incidents, alerts):
+        stamps = [f["observed_at"] for f in listed]
+        assert stamps == sorted(stamps, reverse=True)
     # every category an owned alert has also holds an alert 4410 does not own
     for cat in {_ev(by_id[a])["category"] for a in owned}:
         assert any(_ev(a)["category"] == cat and a["entity"]["id"] not in owned
                    for a in alerts), cat
+    # in each owned category, the owned alerts are neither the k earliest nor the
+    # k latest, over the whole list and over the alerts from 4410's first one on
+    first_owned = min(by_id[a]["observed_at"] for a in owned)
+    for cat in {_ev(by_id[a])["category"] for a in owned}:
+        owned_in_cat = {a for a in owned if _ev(by_id[a])["category"] == cat}
+        k = len(owned_in_cat)
+        in_cat = sorted((a for a in alerts if _ev(a)["category"] == cat),
+                        key=lambda a: a["observed_at"])
+        for pool in (in_cat, [a for a in in_cat if a["observed_at"] >= first_owned]):
+            ids = [a["entity"]["id"] for a in pool]
+            assert set(ids[:k]) != owned_in_cat, (cat, "earliest")
+            assert set(ids[-k:]) != owned_in_cat, (cat, "latest")
+    # the alert nearest before 4410's creation is not one of its own
+    before = [a for a in alerts if a["observed_at"] < inc_4410["observed_at"]]
+    nearest = max(before, key=lambda a: a["observed_at"])
+    assert nearest["entity"]["id"] not in owned, nearest["entity"]["id"]
 
 
 def test_tenable_rich_counts_add_up():
