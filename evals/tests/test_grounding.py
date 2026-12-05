@@ -39,9 +39,28 @@ def test_check_answer(answer, names, numbers):
 
 
 def test_counts_and_allowed_lists_support_values():
-    assert check_answer("3 alerts, 450 in total; Log4j.", SRC, finding_counts={3},
+    assert check_answer("13 alerts, 450 in total; Log4j.", SRC, finding_counts={13},
                         allowed_derived={"450"}, allowed_names={"log4j"}).grounded
-    assert check_answer("3 alerts.", SRC).unsupported_numbers == ("3",)
+    assert check_answer("13 alerts.", SRC).unsupported_numbers == ("13",)
+
+
+@pytest.mark.parametrize(("answer", "names", "numbers"), [
+    # a bare integer from 0 to 10 is the model's own enumeration, like a number word
+    ("Top 3 actions; step 2 of 10.", (), ()),
+    # ... but not with a percent sign, a unit, a decimal part, or above 10
+    ("3% blocked.", (), ("3",)),
+    ("11 hosts.", (), ("11",)),
+    # generic technical terms are not claims about the environment
+    ("SHA256 over IPv4 with OAuth2 to M365.", (), ()),
+    # product versions are deliberately not in that vocabulary
+    ("Windows 11 host.", (), ("11",)),
+    # only heading numbering (`## 3.`, `## 3)`) is exempt, not a figure in a heading
+    ("## 450 hosts", (), ("450",)),
+    ("## 38 critical findings", (), ()),
+])
+def test_review_rulings(answer, names, numbers):
+    g = check_answer(answer, SRC)
+    assert (g.unsupported_names, g.unsupported_numbers) == (names, numbers)
 
 
 def test_repeats_are_reported_once_in_first_seen_order():
@@ -52,7 +71,7 @@ def test_repeats_are_reported_once_in_first_seen_order():
 # Cases the brief leaves open, decided in favour of precision (do not flag), plus
 # the remaining name shapes. Each row is one decision a later audit can revisit.
 SRC2 = ['{"host": "web-07.corp.local", "msg": "line one\\nweb-05 failed", '
-        '"counts": [7,104], "sha256": "' + "ab" * 32 + '", '
+        '"counts": [17,104], "sha256": "' + "ab" * 32 + '", '
         '"device_id": "3f2a9c1e-0b4d-4e8f-9a6b-1c2d3e4f5a6b", "src": "fe80::1", '
         '"technique": "T1059.001", "code": "0x80070005", "seen": "2025-09-02T14:05:00Z"}']
 
@@ -62,8 +81,8 @@ SRC2 = ['{"host": "web-07.corp.local", "msg": "line one\\nweb-05 failed", '
     ("web-07 is affected.", (), ()),
     # a JSON escape (\n) in the source does not glue letters onto the next name
     ("web-05 failed.", (), ()),
-    # a compact JSON list [7,104] supports 7 and 104 as well as 7104
-    ("7 and 104 events.", (), ()),
+    # a compact JSON list [17,104] supports 17 and 104 as well as 17104
+    ("17 and 104 events.", (), ()),
     # a time of day is not checked
     ("It started at 14:05 UTC, not 03:14.", (), ()),
     # a year is supported by any source date in that year
@@ -74,8 +93,6 @@ SRC2 = ['{"host": "web-07.corp.local", "msg": "line one\\nweb-05 failed", '
     ("Seen on Sep 3.", ("Sep 3",), ()),
     # unpadded and slashed dates reduce to the same ISO day
     ("Seen 2025-9-2 and 09/02/2025.", (), ()),
-    # any number right after a heading marker is numbering, not a claim
-    ("## 450 hosts exposed\n### 2.1 Scope", (), ()),
     # hashes, GUIDs, IPv6, sub-techniques and hex codes are compared whole
     ("Hash " + "AB" * 32 + " on 3F2A9C1E-0B4D-4E8F-9A6B-1C2D3E4F5A6B from fe80::1.", (), ()),
     ("Hash " + "cd" * 32 + ".", ("cd" * 32,), ()),
@@ -83,7 +100,7 @@ SRC2 = ['{"host": "web-07.corp.local", "msg": "line one\\nweb-05 failed", '
     ("T1059.001 and T1059 ran; T1059.003 did not.", ("T1059.003",), ()),
     ("Error 0x80070005, then 0x80070002.", ("0x80070002",), ()),
     # a number is never supported by a digit run inside a name
-    ("Saw 1059 and 5.", (), ("1059", "5")),
+    ("Saw 1059 and 80070005.", (), ("1059", "80070005")),
 ])
 def test_open_cases(answer, names, numbers):
     g = check_answer(answer, SRC2)

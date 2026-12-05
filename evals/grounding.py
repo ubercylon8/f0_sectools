@@ -14,8 +14,10 @@ How it works, for the answer and for each source alike:
    ``web-01`` never yields the number ``01``.
 3. Every digit run still left is a NUMBER, compared as a whole value.
 
-Answers only: list numbering at the start of a line (``1.``, ``2)``) and the
-number of a markdown heading (``## 3. Next steps``) are blanked first.
+Answers only: list numbering at the start of a line (``1.``, ``2)``) and
+heading numbering (``## 3. Next steps``) are blanked first; a bare integer from
+0 to 10 is not reported (the model's own enumeration, like a number word); and
+a few generic technical terms (``_GENERIC_TERMS``) are never reported as names.
 Sources only: each source is read twice, as written and with JSON string
 escapes undone (so ``\\nweb-05`` also reads as ``web-05``); what either
 reading finds is supported.
@@ -52,8 +54,18 @@ _MARKUP = re.compile(r"[`*\[\]()]|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])")
 _JSON_ESCAPE = re.compile(r"\\u([0-9A-Fa-f]{4})|\\[\\\"/bfnrt]")
 # Answer only: list numbering at the start of a line (`1.`, `2)`, `**3.**`, `> 4.`).
 _LIST_NUMBER = re.compile(r"^([\s>*_`+-]*)(\d+[.)])(?=\s|\*|$)", re.MULTILINE)
-# Answer only: the number after a heading marker (`## 3.`, `### 2.1`, `## 4 Scope`).
-_HEADING_NUMBER = re.compile(r"^(\s*#{1,6}\s*)(\d+(?:\.\d+)*[.)]?)(?=\s|$)", re.MULTILINE)
+# Answer only: heading numbering (`## 3. Next steps`, `## 3) Scope`, `### 2.1. Plan`).
+# A figure in a heading (`## 450 hosts`) is not numbering and stays checked.
+_HEADING_NUMBER = re.compile(r"^(\s*#{1,6}\s*)(\d+(?:\.\d+)*[.)])(?=\s|$)", re.MULTILINE)
+
+# Generic terms that mix letters and digits but are not claims about the
+# environment, so an answer may use them without any tool having returned them.
+# Product versions such as "Windows 11" are deliberately NOT here: their number
+# is still checked.
+_GENERIC_TERMS = frozenset({
+    "ipv4", "ipv6", "sha1", "sha256", "sha512", "md5", "m365", "o365", "oauth2",
+    "ntlmv1", "ntlmv2", "smbv1", "smbv2", "smbv3", "http2",
+})
 
 
 def _defang_and_strip(text: str) -> str:
@@ -203,6 +215,9 @@ _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 # NUMBERS: a digit run with optional thousands separators and decimals. Whatever
 # follows it (`%`, `h`, `-day`) is ignored.
 _NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+# What makes a number more than a bare integer: a percent sign or a unit (`3%`, `3h`, `3-day`).
+_NUMBER_SUFFIX = re.compile(r"\s?%|-?[A-Za-z]")
+_SMALL_INTEGER = "small integer"  # a bare 0..10, not reported in answers
 
 
 @dataclass(frozen=True)
@@ -225,9 +240,17 @@ def _extract(text: str) -> tuple[list[_Item], list[_Item]]:
                 names.append(_Item(kind, m.start(), m.group(), frozenset(keys)))
             return " " * len(m.group())
         text = pattern.sub(record, text)
-    numbers = [_Item("number", m.start(), m.group(), frozenset({_normalise_number(m.group())}))
+    numbers = [_Item(_number_kind(m, text), m.start(), m.group(),
+                     frozenset({_normalise_number(m.group())}))
                for m in _NUMBER.finditer(text)]
     return names, numbers
+
+
+def _number_kind(m: re.Match[str], text: str) -> str:
+    written = m.group()
+    bare = (written.isdigit() and int(written) <= 10
+            and not _NUMBER_SUFFIX.match(text, m.end()))
+    return _SMALL_INTEGER if bare else "number"
 
 
 def _normalise_number(written: str) -> str:
@@ -314,10 +337,11 @@ def check_answer(answer: str, sources: Sequence[str], *,
     `allowed_names`. Names compare case-insensitively, numbers as whole values.
     """
     source_names, source_numbers = _source_support(sources)
-    source_names |= _allowed_name_keys(allowed_names)
+    source_names |= _allowed_name_keys(allowed_names) | _GENERIC_TERMS
     source_numbers |= _allowed_number_keys(finding_counts, allowed_derived)
     names, numbers = _extract(_defang_and_strip(_blank_numbering(answer)))
     return Grounding(
         unsupported_names=_unsupported(names, source_names),
-        unsupported_numbers=_unsupported(numbers, source_numbers),
+        unsupported_numbers=_unsupported(
+            [n for n in numbers if n.kind != _SMALL_INTEGER], source_numbers),
     )
