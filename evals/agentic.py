@@ -152,6 +152,25 @@ def _attribution_value(answer: str, key: str) -> set[str] | None:
     return {i for i in items if i}
 
 
+_HOST_KEYS = frozenset({"HOSTS"})
+
+
+def _same_host(a: str, b: str) -> bool:
+    """Equal, or a bare name equal to the first label of a fully qualified one."""
+    if a == b:
+        return True
+    if "." in a and "." in b:
+        return False
+    return a.split(".")[0] == b.split(".")[0]
+
+
+def _same_set(key: str, got: set[str], want: set[str]) -> bool:
+    if key not in _HOST_KEYS:
+        return got == want
+    return (all(any(_same_host(g, w) for g in got) for w in want)
+            and all(any(_same_host(g, w) for w in want) for g in got))
+
+
 def score_attribution(answer: str, expected: Mapping[str, Sequence[str]]) -> dict[str, str]:
     """Grade each expected line right / declined / wrong, plus an `overall`."""
     out: dict[str, str] = {}
@@ -160,7 +179,8 @@ def score_attribution(answer: str, expected: Mapping[str, Sequence[str]]) -> dic
         if not got or got == {"unknown"}:
             out[key] = "declined"
         else:
-            out[key] = "right" if got == {w.lower() for w in want} else "wrong"
+            out[key] = ("right" if _same_set(key, got, {w.lower() for w in want})
+                         else "wrong")
     values = list(out.values())
     out["overall"] = ("wrong" if "wrong" in values
                       else "right" if all(v == "right" for v in values) else "declined")

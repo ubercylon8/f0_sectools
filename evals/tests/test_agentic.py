@@ -552,3 +552,33 @@ def test_score_run_on_error_has_no_grounding_or_attribution():
                    "attribution": {"ALERTS": ["x"]}},
                   AgentRun([], "", 0, error="empty answer (finish_reason=stop)"))
     assert s["grounded"] is None and s["attribution"] is None and s["goal_reached"] is False
+
+
+@pytest.mark.parametrize(("answer", "expected", "overall"), [
+    ("HOSTS: fin-ws-014", ["fin-ws-014"], "right"),
+    ("HOSTS: fin-ws-014.corp.example", ["fin-ws-014"], "right"),
+    ("HOSTS: FIN-WS-014.corp.example", ["fin-ws-014"], "right"),
+    ("HOSTS: fin-ws-014, fin-ws-014.corp.example", ["fin-ws-014"], "right"),
+    ("HOSTS: fin-ws-041.corp.example", ["fin-ws-014"], "wrong"),
+    ("HOSTS: fin-ws-014.corp.example, fin-ws-041.corp.example", ["fin-ws-014"], "wrong"),
+    ("HOSTS: fin-ws-0140", ["fin-ws-014"], "wrong"),
+    ("HOSTS: fin-ws-01", ["fin-ws-014"], "wrong"),
+    ("HOSTS: unknown", ["fin-ws-014"], "declined"),
+    ("HOSTS: fin-ws-014", ["fin-ws-014.corp.example"], "right"),
+    ("HOSTS: fin-ws-014.other.example", ["fin-ws-014.corp.example"], "wrong"),
+])
+def test_score_attribution_hosts(answer, expected, overall):
+    assert score_attribution(answer, {"HOSTS": expected})["overall"] == overall
+
+
+def test_alert_ids_stay_exact():
+    assert score_attribution("ALERTS: da-1003.corp.example",
+                             {"ALERTS": ["da-1003"]})["overall"] == "wrong"
+
+
+def test_rich_scenario_accepts_qualified_host():
+    scenario = load_scenario(SCENARIOS_DIR / "defender-triage-incident-rich.yaml")
+    expected = {**scenario["attribution"], "HOSTS": ["fin-ws-014"]}
+    answer = ("Summary.\nALERTS: da-1003, da-1007, da-1008, da-1011\n"
+              "HOSTS: fin-ws-014.corp.example")
+    assert score_attribution(answer, expected)["overall"] == "right"
