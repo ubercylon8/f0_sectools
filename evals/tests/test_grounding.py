@@ -305,3 +305,13 @@ def test_iso_date_followed_by_further_days():
 
 def test_base64_is_a_generic_term():
     assert _report11("decode the base64 payload") == ((), ())
+
+
+def test_minute_precision_timestamp_followed_by_a_colon_is_one_time():
+    assert _report11('observed 2026-12-04T09:15Z: "Multi-stage') == ((), ())
+    assert _report11("observed 2026-12-04T09:15: then") == ((), ())
+    assert _report11('observed 2026-12-04T09:16Z: "x"') == _report11(
+        "observed 2026-12-04T09:16Z") == (("09:16Z",), ())
+    assert _report11("at 2026-12-04T09:15:00Z") == ((), ())
+    assert _report11("at 2026-12-04T09:15:07Z") == ((), ())
+    assert _report11("ping 10:20::5") == (("10:20::5",), ())

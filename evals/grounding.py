@@ -246,7 +246,7 @@ _NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn]] = [
         r"(?:(?<![\w:.])|(?<=(?<!\w)T))(?P<h>\d{1,2}):(?P<mi>\d{2})"
         r"(?:(?::\d{2}(?:\.\d+)?)(?P<zs>[+-]\d{2}:?\d{2})?|(?P<zp>\+\d{2}:?\d{2}))?"
         r"(?:\s?(?P<ap>[AaPp])(?:\.[Mm]\.|[Mm]\b))?(?:\s?(?:Z|UTC|GMT)\b)?"
-        r"(?![\w:])"), _keys_time),
+        r"(?!\w|:[\w:])"), _keys_time),
     ("IPv4 address", re.compile(
         r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)(?![A-Za-z])"), _keys_text),
     ("IPv6 address, full or compressed with `::`", re.compile(
