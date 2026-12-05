@@ -40,7 +40,9 @@ goal_keywords:
 attribution:
   ALERTS: [da-1003, da-1007, da-1008, da-1011]
 # 53 = minutes from 4410's first alert (09:12) to its last (10:05), via get_incident.
-allowed_derived: ["53"]
+# 6.5 = hours between incident 4410 (observed 09:15) and 4412 (observed 15:43) the same
+# day, 6 h 28 min, which answers round to "about 6.5 hours".
+allowed_derived: ["53", "6.5"]
 mocks:
   # Mirrors f0_defender_mcp.tools.list_incidents: tenant entity keyed by the
   # incident id, evidence `alerts` + `status` only, newest first. A high incident

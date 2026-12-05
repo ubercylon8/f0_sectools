@@ -257,3 +257,51 @@ def test_iso_date_with_a_placeholder_for_the_minutes():
 
 def test_c2_is_a_generic_term():
     assert _report("went past brute force into C2") == ((), ())
+
+
+# --- five more tokenisation false alarms found in the lean arm -------------
+
+S11 = ['{"observed_at": "2026-12-04T09:15:00Z", "t2": "2026-12-04T15:43:00Z", '
+       '"last_run": "2026-11-30T03:00:00Z", "x": "2026-11-29T01:00:00Z", '
+       '"cvss": "10.0", "vpr": "9.8", "hosts": "27", "limit": 25, '
+       '"title": "Apache Log4Shell remote code execution"}']
+
+
+def _report11(answer):
+    g = check_answer(answer, S11)
+    return g.unsupported_names, g.unsupported_numbers
+
+
+def test_iso_timestamp_to_the_minute():
+    assert _report11("observed 2026-12-04T09:15Z") == ((), ())
+    assert _report11("observed 2026-12-04T09:15") == ((), ())
+    # A time is reported as a name, written as it was (with its zone letter).
+    assert _report11("observed 2026-12-04T09:16Z") == (("09:16Z",), ())
+    assert _report11("observed 2026-12-04T09:16") == (("09:16",), ())
+    assert _report11("fall on 2026-12-04T15:xx") == ((), ())
+    assert _report11("technique T15 was used") == (("T15",), ())
+
+
+def test_bottom_n_is_a_word_and_an_integer():
+    assert _report11("not in the bottom-10") == ((), ())
+    assert _report11("the Bottom-25 list") == ((), ())
+    assert _report11("the bottom-40 list") == ((), ("40",))
+
+
+def test_generic_term_joined_to_a_number():
+    assert _report11("A CVSS-10 RCE on the critical path") == ((), ())
+    assert _report11("a VPR-9.8 finding") == ((), ())
+    assert _report11("a CVSS-7.3 issue") == ((), ("7.3",))
+    for name in ("web-01", "srv-27", "fin-ws-099"):
+        assert _report11(f"host {name} is affected") == ((name,), ())
+    assert _report11("isolate web-01 now") == (("web-01",), ())
+
+
+def test_iso_date_followed_by_further_days():
+    assert _report11("completed 2026-11-29/30") == ((), ())
+    assert _report11("completed 2026-11-29/21") == (("21",), ())
+    assert _report11("completed 2026-11-29 / 30 hosts") == ((), ("30",))
+
+
+def test_base64_is_a_generic_term():
+    assert _report11("decode the base64 payload") == ((), ())

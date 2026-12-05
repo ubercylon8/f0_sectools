@@ -65,7 +65,8 @@ _HEADING_NUMBER = re.compile(
 # is still checked.
 _GENERIC_TERMS = frozenset({
     "ipv4", "ipv6", "sha1", "sha256", "sha512", "md5", "m365", "o365", "oauth2",
-    "ntlmv1", "ntlmv2", "smbv1", "smbv2", "smbv3", "http2", "c2",
+    "ntlmv1", "ntlmv2", "smbv1", "smbv2", "smbv3", "http2", "c2", "base64",
+    "cvss", "vpr",
 })
 
 
@@ -289,6 +290,15 @@ class _Item:
 # `Nov 30/29`: a month-name date followed by further days of the same month.
 _DAY_LIST = re.compile(
     rf"(?<![\w.])(?P<mon>{_MONTH_CAP})\s+(?P<d>\d{{1,2}}){_ORDINAL}(?P<more>(?:/\d{{1,2}})+)(?![\w:/])")
+# `2026-11-29/30`: a full ISO date followed by further days of the same month
+# (no spaces around the slash).
+_ISO_DAY_LIST = re.compile(
+    r"(?<![\d-])(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})(?P<more>(?:/\d{1,2})+)(?![\w:/-]|\.\d)")
+# A generic term, one hyphen, then a number (`CVSS-10`, `VPR-9.8`); group 1 is the
+# term and the hyphen.
+_GENERIC_NUMBER = re.compile(
+    r"(?<![\w-])((?i:" + "|".join(sorted(map(re.escape, _GENERIC_TERMS))) + r")-)"
+    r"(?=\d+(?:\.\d+)?(?![\w-]|\.\d))")
 # The hour of an ISO date-time whose minutes are a placeholder (`2026-12-04T15:xx`):
 # not a technique id. A `T15` followed by real minutes is left to the time row.
 _ISO_HOUR = re.compile(r"(\d{4}-\d{1,2}-\d{1,2})T\d{2}(?!\d|:\d)")
@@ -314,7 +324,21 @@ def _extract(text: str, month_days: Collection[str] = ()) -> tuple[list[_Item], 
                                frozenset({key or str(day)})))
         return " " * len(m.group())
 
+    def iso_day_list(m: re.Match[str]) -> str:
+        year, month = int(m["y"]), int(m["m"])
+        days = [int(m["d"]), *(int(d) for d in m["more"].split("/")[1:])]
+        for i, day in enumerate(days):
+            key = _iso_day(year, month, day)
+            written = m.group()[:m.start("more") - m.start()] if i == 0 else str(day)
+            names.append(_Item("ISO date", m.start() + i, written,
+                               frozenset({key or written})))
+        return " " * len(m.group())
+
     text = _DAY_LIST.sub(day_list, text)
+    text = _ISO_DAY_LIST.sub(iso_day_list, text)
+    # `CVSS-10`, `VPR-9.8`: a generic term and a number. The term goes, the number
+    # is left to the number pass.
+    text = _GENERIC_NUMBER.sub(lambda m: " " * len(m[1]), text)
     text = _ISO_HOUR.sub(lambda m: m[1] + " " * (len(m.group()) - len(m[1])), text)
     for kind, pattern, key_fn in _NAME_PATTERNS:
         def record(m: re.Match[str], kind: str = kind, key_fn: _KeyFn = key_fn) -> str:
@@ -415,7 +439,7 @@ def _split_compound(name: str, names: set[str], numbers: set[str]
 
     1. a range of two names (`da-1010-da-1014`): each side judged on its own;
     2. a supported name plus a plain word (`Log4Shell-affected`): nothing;
-    3. `top-N`: the integer judged by the number rules.
+    3. `top-N` / `bottom-N`: the integer judged by the number rules.
     """
     hyphens = [i for i, c in enumerate(name) if c == "-"]
     for i in hyphens:
@@ -427,7 +451,7 @@ def _split_compound(name: str, names: set[str], numbers: set[str]
         if left and left.keys & names and name[i + 1:].isalpha():
             return [], []
     head, _, rest = name.partition("-")
-    if head.lower() == "top" and rest.isdigit():
+    if head.lower() in ("top", "bottom") and rest.isdigit():
         if int(rest) <= 10 or _normalise_number(rest) in numbers:
             return [], []
         return [], [rest]
