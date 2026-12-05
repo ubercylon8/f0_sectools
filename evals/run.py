@@ -20,8 +20,9 @@ import asyncio
 import importlib
 import json
 import os
+import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,14 @@ class ToolCall:
 
 
 @dataclass
+class ToolResult:
+    """One tool call the model made and what the mock returned for it."""
+    name: str
+    args: dict[str, Any]
+    result: list
+
+
+@dataclass
 class AgentRun:
     """The outcome of a multi-step run: the ordered tool names called, the model's
     final answer, how many turns it took, and an error string if the loop failed
@@ -59,6 +68,12 @@ class AgentRun:
     final_answer: str
     steps: int
     error: str | None = None
+    tool_results: list[ToolResult] = field(default_factory=list)
+    seconds: float = 0.0
+    # Sums over the turns that reported usage; None when no turn did.
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    reasoning_tokens: int | None = None
 
 
 def load_tasks(server: str) -> list[dict]:
@@ -153,11 +168,17 @@ class ModelClient:
     # At 60s those cells failed as bare timeouts and were reported as `err`, which
     # reads like the model or endpoint is broken rather than the clock being wrong.
     def __init__(self, base_url: str, model: str, api_key: str | None = None,
-                 timeout: float = 180.0) -> None:
+                 timeout: float = 180.0, reasoning_effort: str = "",
+                 max_tokens: int | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key or "not-needed"
         self.timeout = timeout
+        self.reasoning_effort = reasoning_effort
+        self.max_tokens = max_tokens
+        # Set by _post_chat; None until a turn reports them.
+        self.last_usage: dict | None = None
+        self.last_finish_reason: str | None = None
         self._client = httpx.AsyncClient(timeout=timeout)
 
     async def __aenter__(self) -> ModelClient:
@@ -177,6 +198,10 @@ class ModelClient:
             "tool_choice": "auto",
             "temperature": 0,
         }
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort
+        if self.max_tokens is not None:
+            body["max_tokens"] = self.max_tokens
         headers = {"Authorization": f"Bearer {self.api_key}"}
         url = f"{self.base_url}/chat/completions"
         last_exc: BaseException | None = None
@@ -198,7 +223,13 @@ class ModelClient:
                     await asyncio.sleep(0.5 * (attempt + 1))
                 continue
             try:
-                return resp.json()["choices"][0]["message"]
+                data = resp.json()
+                choice = data["choices"][0]
+                message = choice["message"]
+                usage = data.get("usage")
+                self.last_usage = usage if isinstance(usage, dict) else None
+                self.last_finish_reason = choice.get("finish_reason")
+                return message
             except (ValueError, KeyError, IndexError, TypeError) as e:
                 # Same class as the blank-timeout case below, different trigger:
                 # a 200 whose body is not the shape we expect would otherwise
@@ -251,14 +282,46 @@ class ModelClient:
             {"role": "user", "content": user},
         ]
         trajectory: list[str] = []
+        tool_results: list[ToolResult] = []
+        started = time.monotonic()
+        totals: dict[str, int | None] = {
+            "prompt": None, "completion": None, "reasoning": None}
+
+        def add(key: str, value: object) -> None:
+            if isinstance(value, int):
+                totals[key] = (totals[key] or 0) + value
+
+        def finish(answer: str, steps: int, error: str | None) -> AgentRun:
+            return AgentRun(
+                trajectory, answer, steps, error, tool_results,
+                seconds=time.monotonic() - started,
+                prompt_tokens=totals["prompt"],
+                completion_tokens=totals["completion"],
+                reasoning_tokens=totals["reasoning"],
+            )
+
         for step in range(max_steps):
+            self.last_usage = None
+            self.last_finish_reason = None
             try:
                 message = await self._post_chat(messages, tools)
             except Exception as e:  # noqa: BLE001 — record and stop, don't crash the sweep
-                return AgentRun(trajectory, "", step, error=f"{type(e).__name__}: {e}")
+                return finish("", step, f"{type(e).__name__}: {e}")
+            usage = self.last_usage or {}
+            add("prompt", usage.get("prompt_tokens"))
+            add("completion", usage.get("completion_tokens"))
+            details = usage.get("completion_tokens_details")
+            add("reasoning", details.get("reasoning_tokens")
+                if isinstance(details, dict) else None)
             calls = message.get("tool_calls") or []
             if not calls:
-                return AgentRun(trajectory, message.get("content") or "", step, None)
+                answer = message.get("content") or ""
+                error = None
+                if self.last_finish_reason == "length":
+                    error = "answer cut short (finish_reason=length)"
+                elif not answer.strip():
+                    error = "empty answer (the model returned no text)"
+                return finish(answer, step, error)
             messages.append({
                 "role": "assistant",
                 "content": message.get("content") or "",
@@ -275,12 +338,13 @@ class ModelClient:
                     args = {}
                 trajectory.append(name)
                 result = mock_fn(name, args)
+                tool_results.append(ToolResult(name, args, result))
                 messages.append({
                     "role": "tool",
                     "tool_call_id": c.get("id", name),
                     "content": json.dumps(result, default=str),
                 })
-        return AgentRun(trajectory, "", max_steps, error="max_steps reached")
+        return finish("", max_steps, "max_steps reached")
 
 
 def _args_match(task: dict, args: dict) -> bool:

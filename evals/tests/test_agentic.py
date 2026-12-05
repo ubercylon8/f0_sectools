@@ -1,7 +1,9 @@
 """Offline contract test for the agentic (multi-step) eval harness. No Ollama."""
 from __future__ import annotations
 
+import httpx
 import pytest
+import respx
 
 from evals.agentic import (
     SCENARIOS_DIR,
@@ -12,7 +14,7 @@ from evals.agentic import (
     score_run,
 )
 from evals.agentic_scorecard import render_agentic_md
-from evals.run import AgentRun, ModelClient
+from evals.run import AgentRun, ModelClient, ToolResult
 
 
 class FakeModelClient(ModelClient):
@@ -220,3 +222,92 @@ def test_score_run_concept_group_all_synonyms_absent_fails():
     scenario = {"required_tools": ["a"], "goal_keywords": [["risky", "flagged"]]}
     run = AgentRun(trajectory=["a"], final_answer="everything looks fine", steps=1, error=None)
     assert not score_run(scenario, run)["goal_reached"]
+
+
+class UsageFakeClient(FakeModelClient):
+    """Replays (message, usage, finish_reason) triples."""
+
+    def __init__(self, scripted):
+        super().__init__([m for m, _, _ in scripted])
+        self._meta = [(u, f) for _, u, f in scripted]
+
+    async def _post_chat(self, messages, tools):  # type: ignore[override]
+        self.last_usage, self.last_finish_reason = self._meta.pop(0)
+        return await super()._post_chat(messages, tools)
+
+
+@pytest.mark.asyncio
+async def test_run_agent_records_tool_results():
+    client = FakeModelClient([_tool_msg("list_incidents", '{"severity_min": "high"}'),
+                              _final("done: web-01")])
+    async with client:
+        run = await client.run_agent("S", "U", [], lambda n, a: [{"note": n}])
+    assert run.tool_results == [
+        ToolResult("list_incidents", {"severity_min": "high"}, [{"note": "list_incidents"}])]
+    assert run.seconds >= 0.0
+
+
+@pytest.mark.asyncio
+async def test_run_agent_sums_usage_when_reported():
+    u1 = {"prompt_tokens": 10, "completion_tokens": 4,
+          "completion_tokens_details": {"reasoning_tokens": 3}}
+    u2 = {"prompt_tokens": 20, "completion_tokens": 8,
+          "completion_tokens_details": {"reasoning_tokens": 2}}
+    client = UsageFakeClient([(_tool_msg("list_alerts"), u1, "tool_calls"),
+                              (_final("ok web-01"), u2, "stop")])
+    async with client:
+        run = await client.run_agent("S", "U", [], lambda n, a: [])
+    assert (run.prompt_tokens, run.completion_tokens, run.reasoning_tokens) == (30, 12, 5)
+
+
+@pytest.mark.asyncio
+async def test_run_agent_tokens_none_without_usage():
+    client = FakeModelClient([_final("ok")])
+    async with client:
+        run = await client.run_agent("S", "U", [], lambda n, a: [])
+    assert run.prompt_tokens is None and run.completion_tokens is None
+
+
+@pytest.mark.asyncio
+async def test_run_agent_empty_final_answer_is_error():
+    client = UsageFakeClient([(_final("   "), None, "stop")])
+    async with client:
+        run = await client.run_agent("S", "U", [], lambda n, a: [])
+    assert run.error is not None and run.error.startswith("empty answer")
+
+
+@pytest.mark.asyncio
+async def test_run_agent_cut_short_is_error():
+    client = UsageFakeClient([(_final("The incident on web"), None, "length")])
+    async with client:
+        run = await client.run_agent("S", "U", [], lambda n, a: [])
+    assert run.error == "answer cut short (finish_reason=length)"
+    assert run.final_answer == "The incident on web"
+
+
+@pytest.mark.asyncio
+async def test_post_chat_sends_effort_and_limit_only_when_set():
+    import json as _json
+
+    payload = {
+        "choices": [{"message": {"content": "hi", "tool_calls": []},
+                     "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+    }
+    with respx.mock:
+        route = respx.post("http://m/v1/chat/completions").mock(
+            return_value=httpx.Response(200, json=payload))
+        async with ModelClient("http://m/v1", "x", reasoning_effort="medium",
+                               max_tokens=16000) as client:
+            await client._post_chat([{"role": "user", "content": "q"}], [])
+        body = _json.loads(route.calls[0].request.content)
+        assert body["reasoning_effort"] == "medium"
+        assert body["max_tokens"] == 16000
+
+        async with ModelClient("http://m/v1", "x") as client:
+            await client._post_chat([{"role": "user", "content": "q"}], [])
+            assert client.last_usage == {"prompt_tokens": 1, "completion_tokens": 1}
+            assert client.last_finish_reason == "stop"
+        body = _json.loads(route.calls[1].request.content)
+        assert "reasoning_effort" not in body
+        assert "max_tokens" not in body
