@@ -11,8 +11,11 @@
 # and also on the decoy da-1002).
 #
 # Inherits from defender-triage-incident-rich: goal_keywords (reachable from
-# 4410's list_incidents title alone), allowed_derived, and the Defender mocks,
-# including get_incident (Phase 2; unused until the Defender server has it).
+# 4410's list_incidents title alone) and the Defender mocks, including
+# get_incident (Phase 2; unused until the Defender server has it).
+# allowed_derived repeats the parent's 53 (a child's key replaces the parent's)
+# and adds the failure share of each weak technique, 100 less its score
+# (18, 22, 31, 35, 41, 47), plus 80 for "over 80%" said of the 18% score.
 #
 # All data is invented.
 extends: defender-triage-incident-rich
@@ -25,6 +28,7 @@ required_tools_any:
 attribution:
   ALERTS: [da-1003, da-1007, da-1008, da-1011]
   HOSTS: [fin-ws-014]
+allowed_derived: ["53", "82", "80", "78", "69", "65", "59"]
 mocks:
   # Mirrors f0_entra_mcp.tools.list_risky_users: user entity (object id, UPN as
   # name), title "Risky user: <upn>", risk level carried only as severity,

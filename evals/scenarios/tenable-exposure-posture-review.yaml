@@ -9,6 +9,11 @@ required_tools: [get_vulnerability_summary, list_top_vulnerabilities, list_scans
 goal_keywords:
   - ["log4shell", "log4j", "cve-2021-44228"]
   - ["stale", "out of date", "not run recently"]
+# Correct arithmetic on the severity counts (38 / 412 / 610 / 180 of 1240):
+# 450 = critical + high (36.3%), 790 = medium + low (63.7%), 1060 = all but low,
+# and each severity's share (3.1%, 33.2%, 49.2%, 14.5%).
+allowed_derived: ["450", "36", "36.3", "790", "63.7", "64", "1060",
+                  "3", "3.1", "33", "33.2", "49", "49.2", "14.5"]
 mocks:
   get_vulnerability_summary:
     - schema_version: "1.0"
