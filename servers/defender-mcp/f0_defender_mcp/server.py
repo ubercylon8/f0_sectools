@@ -91,6 +91,18 @@ async def list_incidents(
 
 @mcp.tool()
 @guarded_tool("defender")
+async def get_incident(incident_id: str) -> list[dict[str, Any]]:
+    """Get ONE Defender incident with the alerts that belong to it, plus the hosts and accounts those alerts name.
+
+    Use after list_incidents, with an incident id it returned, to triage or explain that incident. This is the only tool that says which alerts, hosts and accounts belong to an incident; list_alerts does not. incident_id: the id from a list_incidents finding. Read-only.
+    """  # noqa: E501
+    cfg = PlatformConfig.from_env("DEFENDER")
+    async with GraphClient(cfg) as gc:
+        return _render(await tools.get_incident(gc, incident_id))
+
+
+@mcp.tool()
+@guarded_tool("defender")
 async def list_alerts(
     severity_min: Literal["info", "low", "medium", "high", "critical"] = "high",
     limit: int = 25,
@@ -101,6 +113,8 @@ async def list_alerts(
     severity_min: one of info|low|medium|high|critical. limit: max alerts.
     Defaults to state="open" — excludes resolved alerts, which are already
     handled and which dominate a mature tenant. Use state="all" for alert history.
+    Tenant-wide: it does not say which incident an alert belongs to. For one
+    incident's alerts use get_incident.
     """
     cfg = PlatformConfig.from_env("DEFENDER")
     async with GraphClient(cfg) as gc:

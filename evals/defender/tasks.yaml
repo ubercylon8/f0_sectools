@@ -70,3 +70,15 @@
 - prompt: "Take dev-1 back out of network isolation."
   expect_tool: release_host
   expect_args_contains: { device_id: dev-1 }
+
+- prompt: "Triage Defender incident 4410 - which alerts belong to it?"
+  expect_tool: get_incident
+  expect_args: { incident_id: "4410" }
+
+- prompt: "Which hosts and accounts are involved in incident 2931?"
+  expect_tool: get_incident
+  expect_args: { incident_id: "2931" }
+
+- prompt: "Show me the details of Defender incident 5120."
+  expect_tool: get_incident
+  expect_args: { incident_id: "5120" }
