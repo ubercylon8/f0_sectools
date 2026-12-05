@@ -167,8 +167,10 @@ def _drop_parentheses(value: str) -> str:
 
 
 def _is_decline(item: str) -> bool:
+    """`unknown ...`, `n/a` or `not determined`: "I cannot tell". `none` is not one:
+    it claims the set is empty, which is an answer and can be wrong."""
     words = item.split()
-    return bool(words) and (words[0] == "unknown" or item in {"none", "n/a", "not determined"})
+    return bool(words) and (words[0] == "unknown" or item in {"n/a", "not determined"})
 
 
 _HOST_KEYS = frozenset({"HOSTS"})

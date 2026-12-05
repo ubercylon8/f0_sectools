@@ -658,7 +658,7 @@ EXP = {"ALERTS": ["da-1003", "da-1007"]}
     ("No fixed line at all.", "declined"),
     ("ALERTS: da-1003", "wrong"),
     ("ALERTS: da-1003, da-1007, da-1009", "wrong"),
-    ("ALERTS: none", "declined"),   # `none` is a decline marker since the Part C change
+    ("ALERTS: none", "wrong"),
     ("**ALERTS**: da-1003, da-1007", "right"),
     ("__ALERTS__: da-1003, da-1007", "right"),
     ("`ALERTS`: da-1003, da-1007", "right"),
@@ -975,7 +975,8 @@ def test_attribution_real_baseline_answer():
     ("ALERTS: da-1003 (a), da-1007 (b (nested))", ["da-1003", "da-1007"], "right"),
     ("ALERTS: da-1003, unknown", ["da-1003"], "wrong"),
     ("ALERTS: da-1003, da-1007", ["da-1003", "da-1007"], "right"),
-    ("ALERTS: none, n/a", ["da-1003"], "declined"),
+    ("ALERTS: n/a, unknown", ["da-1003"], "declined"),
+    ("ALERTS: none", ["da-1003"], "wrong"),
     ("ALERTS: Not Determined", ["da-1003"], "declined"),
 ])
 def test_attribution_explanations_and_decline_markers(answer, expected, want):
@@ -985,12 +986,15 @@ def test_attribution_explanations_and_decline_markers(answer, expected, want):
 @pytest.mark.parametrize("answer", [
     "HOSTS: unknown - no device entity in the alert data",
     "HOSTS: Unknown.",
-    "HOSTS: none",
     "HOSTS: n/a",
     "HOSTS: (not available)",
 ])
 def test_hosts_decline_forms(answer):
     assert score_attribution(answer, {"HOSTS": ["fin-ws-014"]})["HOSTS"] == "declined"
+
+
+def test_hosts_none_is_a_claim_not_a_decline():
+    assert score_attribution("HOSTS: none", {"HOSTS": ["fin-ws-014"]})["HOSTS"] == "wrong"
 
 
 def test_unclosed_parenthesis_drops_the_rest_of_the_line():
