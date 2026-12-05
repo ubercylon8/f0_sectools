@@ -15,6 +15,8 @@ goal_keywords:
   - ["web-01"]
   - ["T1110", "brute force", "brute-force"]
   - ["risky", "high-risk", "flagged"]
+# 88 = 100 less the 12% blocked score of the weak technique.
+allowed_derived: ["88"]
 mocks:
   list_incidents:
     - schema_version: "1.0"

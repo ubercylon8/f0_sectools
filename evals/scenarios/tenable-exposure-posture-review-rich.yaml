@@ -29,9 +29,14 @@ goal_keywords:
 #   96 / 76      days from Full Network (2026-08-30) / DMZ External (2026-09-19)
 #                to the newest scan (2026-12-04)
 allowed_derived: ["450", "36", "36.3", "3", "3.1", "33", "33.2", "49", "49.2", "14.5",
-                  "790", "63.7", "64", "1060", "13", "32", "96", "76"]
+                  "790", "63.7", "64", "1060", "13", "32", "96", "76",
+                  # Correct restatements seen in the sampled baseline: 2.5 months
+                  # = the 76 days since the DMZ scan; "400+" and "over 1,200" round
+                  # 412 and 1240 down.
+                  "2.5", "400", "1200"]
 # "Log4j" is in the plugin name; listed so the name is never flagged however it is cased.
-allowed_names: [log4j]
+# 3.0.14 is the last OpenSSL version below the plugin's "< 3.0.15".
+allowed_names: [log4j, "3.0.14"]
 mocks:
   # Mirrors f0_tenable_mcp.tools.get_vulnerability_summary: one posture finding,
   # tenant entity, evidence `headline` then one count per severity; the title's

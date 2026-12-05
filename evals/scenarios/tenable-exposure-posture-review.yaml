@@ -14,6 +14,10 @@ goal_keywords:
 # and each severity's share (3.1%, 33.2%, 49.2%, 14.5%).
 allowed_derived: ["450", "36", "36.3", "790", "63.7", "64", "1060",
                   "3", "3.1", "33", "33.2", "49", "49.2", "14.5"]
+# The goal keywords accept "log4j" and "CVE-2021-44228" for Log4Shell, but the
+# mocks return only the plugin name, so both are general knowledge the scenario
+# itself rewards. Listed so the check does not contradict the goal.
+allowed_names: [log4j, CVE-2021-44228]
 mocks:
   get_vulnerability_summary:
     - schema_version: "1.0"
