@@ -23,7 +23,16 @@ from evals.agentic import (
     score_attribution,
     score_run,
 )
-from evals.agentic_scorecard import render_agentic_md
+from evals.agentic_scorecard import (
+    cell_key,
+    load_results,
+    merge_models,
+    render_agentic_md,
+    rescore,
+    save_results,
+    summarise,
+    write_agentic_md,
+)
 from evals.run import AgentRun, ModelClient, ToolResult
 
 
@@ -304,37 +313,168 @@ def test_goal_keywords_grounded_in_mocks_not_task(path):
             )
 
 
-def test_render_agentic_md_matrix():
+def _scored(grounded, attribution, seconds, tokens, error=None, cov=1.0, goal=True):
+    return {"coverage": cov, "goal_reached": goal, "grounded": grounded,
+            "attribution": attribution, "seconds": seconds, "completion_tokens": tokens,
+            "error": error, "answer": "a", "trajectory": [], "tool_results": [],
+            "unsupported_names": (), "unsupported_numbers": (), "attribution_lines": {}}
+
+
+def _cell(**over):
+    cell = {"coverage": 1.0, "goal_rate": 1.0, "grounded_rate": 1.0,
+            "attribution": {"right": 1.0, "declined": 0.0, "wrong": 0.0},
+            "median_seconds": 12.5, "median_completion_tokens": 321, "runs": 2,
+            "errors": 0, "skills_ref": "worktree", "tools_sha": "abc", "details": []}
+    cell.update(over)
+    return cell
+
+
+def test_summarise_rates_exclude_error_runs():
+    cell = summarise([_scored(True, "right", 10.0, 100), _scored(False, "wrong", 30.0, 300),
+                      _scored(None, None, 5.0, None, error="empty answer", goal=False)])
+    assert cell["grounded_rate"] == 0.5
+    assert cell["attribution"] == {"right": 0.5, "declined": 0.0, "wrong": 0.5}
+    assert cell["median_seconds"] == 10.0 and cell["median_completion_tokens"] == 200
+    assert cell["errors"] == 1 and cell["runs"] == 3
+
+
+def test_summarise_without_usage_or_attribution():
+    cell = summarise([_scored(True, None, 1.0, None)])
+    assert cell["median_completion_tokens"] is None and cell["attribution"] is None
+
+
+def test_summarise_stores_json_safe_details():
+    run = _scored(True, "right", 1.0, 5)
+    run["tool_results"] = [ToolResult("list_alerts", {"a": 1}, [{"x": 1}])]
+    run["unsupported_names"] = ("web-1",)
+    cell = summarise([run])
+    d = cell["details"][0]
+    assert d["tool_results"] == [{"name": "list_alerts", "args": {"a": 1}, "result": [{"x": 1}]}]
+    assert d["unsupported_names"] == ["web-1"] and d["seconds"] == 1.0
+    assert d["completion_tokens"] == 5
+    json.dumps(cell)
+
+
+def test_render_shows_dash_for_missing_and_err_for_all_errors():
     results = {
-        "base_url": "http://localhost:11434/v1", "runs": 1, "date": "2026-07-12",
-        "models": [{"tag": "granite4:tiny-h-c128k", "display": "Granite 4 Tiny"}],
-        "skills": ["intune-coverage-gap-review"],
+        "base_url": "http://x/v1", "date": "2026-12-05",
+        "models": [{"tag": "m1", "display": "Model One"}, {"tag": "m2", "display": "Model Two"}],
         "cells": {
-            "granite4:tiny-h-c128k::intune-coverage-gap-review":
-                {"coverage": 1.0, "goal_rate": 1.0, "runs": 1},
+            "m1::scn::current": _cell(median_completion_tokens=None, attribution=None),
+            "m2::scn::current": _cell(errors=2, runs=2),
         },
     }
     md = render_agentic_md(results)
-    assert "Granite 4 Tiny" in md
-    assert "intune-coverage-gap-review" in md
-    assert "100% / 100%" in md
+    assert "–" in md and "err" in md and "AGENTIC-2026-07.md" in md
+    assert "Model One" in md and "Model Two" in md and "scn" in md
+    assert "100%" in md and "12.5" in md and "321" not in md
+
+
+def test_render_shows_attribution_rates_and_one_row_per_arm():
+    results = {
+        "models": [{"tag": "m1", "display": "Model One"}],
+        "cells": {
+            "m1::scn::current": _cell(attribution={"right": 0.5, "declined": 0.25, "wrong": 0.25}),
+            "m1::scn::lean": _cell(),
+        },
+    }
+    md = render_agentic_md(results)
+    assert "50%/25%/25%" in md and "current" in md and "lean" in md
+    assert "321" in md
+
+
+def test_model_list_is_a_union_across_invocations():
+    results = {"models": [{"tag": "a", "display": "A"}],
+               "cells": {"a::scn::current": _cell(), "b::scn::current": _cell()}}
+    merge_models(results, [{"tag": "a", "display": "A"}, {"tag": "b", "display": "B"}])
+    assert [m["tag"] for m in results["models"]] == ["a", "b"]
+    md = render_agentic_md(results)
+    assert "A" in md and "| B |" in md
+
+
+def test_merge_models_keeps_stored_model_absent_from_this_file():
+    results = {"models": [{"tag": "old", "display": "Old"}],
+               "cells": {"old::s::current": _cell(), "b::s::current": _cell()}}
+    merge_models(results, [{"tag": "b", "display": "B"}])
+    assert [m["tag"] for m in results["models"]] == ["b", "old"]
+
+
+def test_cell_key_includes_arm():
+    assert cell_key("m", "s") == "m::s::current" and cell_key("m", "s", "lean") == "m::s::lean"
+
+
+def test_load_results_reads_two_part_keys_as_arm_current(tmp_path):
+    path = tmp_path / "r.json"
+    path.write_text(json.dumps({"cells": {"m::s": {"coverage": 1.0}, "m::t::lean": {}}}))
+    assert set(load_results(path)["cells"]) == {"m::s::current", "m::t::lean"}
+    assert load_results(tmp_path / "missing.json") == {}
+
+
+def test_save_results_is_atomic_and_leaves_no_temp(tmp_path):
+    path = tmp_path / "r.json"
+    save_results({"cells": {"a::s::current": {}}}, path)
+    save_results({"cells": {"b::s::current": {}}}, path)
+    assert json.loads(path.read_text()) == {"cells": {"b::s::current": {}}}
+    assert [p.name for p in tmp_path.iterdir()] == ["r.json"]
+
+
+def test_write_agentic_md_keeps_findings_section(tmp_path):
+    path = tmp_path / "AGENTIC.md"
+    write_agentic_md({"models": [], "cells": {}}, path)
+    path.write_text(path.read_text() + "MY FINDINGS\n")
+    write_agentic_md({"models": [], "cells": {}}, path)
+    assert "MY FINDINGS" in path.read_text()
+
+
+def test_rescore_recomputes_from_stored_details(monkeypatch):
+    scenario = {"skill": "defender/triage", "task": "Triage it.", "required_tools": ["list_alerts"],
+                "goal_keywords": [["t1087"]]}
+    monkeypatch.setattr("evals.agentic_scorecard.load_scenario", lambda path: scenario)
+    seen = []
+    monkeypatch.setattr("evals.agentic_scorecard.load_skill_body",
+                        lambda skill, ref=None: seen.append(ref) or "")
+    detail = {"answer": "T1087 on web-99", "trajectory": ["list_alerts"],
+              "tool_results": [{"name": "list_alerts", "args": {},
+                                "result": [{"title": "LDAP", "entity": {"id": "da-1"}}]}],
+              "unsupported_names": [], "unsupported_numbers": [], "attribution_lines": {},
+              "error": None, "seconds": 7.0, "completion_tokens": 40}
+    stale = _cell(grounded_rate=1.0, runs=1, details=[detail], skills_ref="deadbeef")
+    results = {"models": [{"tag": "m", "display": "M"}], "cells": {"m::scn::lean": stale}}
+    out = rescore(results)
+    cell = out["cells"]["m::scn::lean"]
+    assert cell["grounded_rate"] == 0.0
+    assert "web-99" in cell["details"][0]["unsupported_names"]
+    assert cell["details"][0]["answer"] == "T1087 on web-99"
+    assert cell["skills_ref"] == "deadbeef" and cell["tools_sha"] == "abc" and cell["runs"] == 1
+    assert cell["median_seconds"] == 7.0 and cell["median_completion_tokens"] == 40
+    assert seen == ["deadbeef"]
+    assert stale["grounded_rate"] == 1.0  # input untouched
+
+
+def test_rescore_reads_worktree_skill_from_the_working_tree(monkeypatch):
+    monkeypatch.setattr("evals.agentic_scorecard.load_scenario",
+                        lambda path: {"skill": "defender/triage", "task": "t",
+                                      "required_tools": [], "goal_keywords": []})
+    seen = []
+    monkeypatch.setattr("evals.agentic_scorecard.load_skill_body",
+                        lambda skill, ref=None: seen.append(ref) or "")
+    detail = {"answer": "x", "trajectory": [], "tool_results": [], "error": None,
+              "seconds": 1.0, "completion_tokens": None}
+    rescore({"cells": {"m::scn::current": _cell(runs=1, details=[detail])}})
+    assert seen == [None]
 
 
 def test_render_agentic_md_has_speed_footprint_table():
     results = {
-        "base_url": "http://localhost:11434/v1", "runs": 1, "date": "2026-07-12",
-        "models": [{"tag": "granite4:tiny-h-c128k", "display": "Granite 4 Tiny"}],
-        "skills": ["intune-coverage-gap-review"],
-        "cells": {
-            "granite4:tiny-h-c128k::intune-coverage-gap-review":
-                {"coverage": 1.0, "goal_rate": 1.0, "runs": 1, "latency_s": 4.2},
-        },
-        "perf": {"granite4:tiny-h-c128k": {"vram_gb": 6.1}},
+        "base_url": "http://localhost:11434/v1", "date": "2026-12-05",
+        "models": [{"tag": "m1", "display": "Model One"}],
+        "cells": {"m1::scn::current": _cell(median_seconds=4.2)},
+        "perf": {"m1": {"vram_gb": 6.1}},
     }
     md = render_agentic_md(results)
     assert "## Speed & footprint" in md
-    assert "4.2s" in md          # median s/skill from the cell latency
-    assert "6.1 GB" in md        # resident VRAM
+    assert "4.2s" in md
+    assert "6.1 GB" in md
 
 
 def test_score_run_concept_group_matches_any_synonym():

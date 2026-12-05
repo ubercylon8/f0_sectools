@@ -1,24 +1,37 @@
-"""Skill x model matrix for the agentic (multi-step) eval — sibling of scorecard.py.
+"""Skill x model x arm matrix for the agentic (multi-step) eval — sibling of scorecard.py.
 
-Runs every scenario in evals/scenarios/ against every model in evals/models.yaml,
-scoring coverage% + goal-rate, and renders evals/AGENTIC.md. Resumable, date-stamped
-JSON in evals/results/. Local-only (needs Ollama); never run in CI. Evict models
-between runs on a memory-constrained box (see evals/README.md), as with scorecard.py.
+Runs every scenario in evals/scenarios/ against the models in a models file, once per
+"arm" (a label for which skill text the run used), scoring coverage, goal, grounding and
+attribution, and renders evals/AGENTIC.md. Resumable, date-stamped JSON in
+evals/results/, written atomically after every cell. `--rescore` recomputes the scores
+from the stored run details with no model call. Local-only; never run in CI. Evict
+models between runs on a memory-constrained box (see evals/README.md).
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import copy
 import json
+import os
 import statistics
-import time
+import subprocess
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 
-from .agentic import SCENARIOS_DIR, load_scenario, run_scenario
-from .run import ModelClient
+from .agentic import (
+    REPO_ROOT,
+    SCENARIOS_DIR,
+    load_scenario,
+    load_skill_body,
+    resolve_ref,
+    run_scenario,
+    score_run,
+)
+from .run import AgentRun, ModelClient, ToolResult
 from .scorecard import load_models  # reuse the models.yaml loader
 
 
@@ -39,91 +52,238 @@ async def _query_vram_gb(base_url: str, tag: str) -> float | None:
 EVALS = Path(__file__).resolve().parent
 RESULTS_DIR = EVALS / "results"
 AGENTIC_MD = EVALS / "AGENTIC.md"
+DEFAULT_ARM = "current"
 _FINDINGS_MARKER = (
     "<!-- findings below: hand-annotated, "
     "preserved when the table is regenerated -->"
 )
+_DASH = "–"
 
 
-def cell_key(tag: str, skill: str) -> str:
-    return f"{tag}::{skill}"
+def cell_key(tag: str, scenario: str, arm: str = DEFAULT_ARM) -> str:
+    return f"{tag}::{scenario}::{arm}"
+
+
+def _split_key(key: str) -> tuple[str, str, str]:
+    tag, scenario, arm = key.split("::", 2)
+    return tag, scenario, arm
+
+
+# --- results file: load / save / merge ------------------------------------------------
+
+def load_results(path: Path) -> dict:
+    """Read a results file. A file written before arms existed has two-part cell keys
+    (`tag::scenario`); they are read as arm `current`. This is the only place that knows."""
+    if not path.exists():
+        return {}
+    results = json.loads(path.read_text())
+    cells = results.get("cells", {})
+    if any(k.count("::") == 1 for k in cells):
+        results["cells"] = {
+            (k if k.count("::") >= 2 else f"{k}::{DEFAULT_ARM}"): v for k, v in cells.items()}
+    return results
+
+
+def save_results(results: dict, path: Path) -> None:
+    """Write-to-temp-then-rename, so an interrupted run never leaves a truncated file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(results, f, indent=2, default=str)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def merge_models(results: dict, file_models: list[dict]) -> None:
+    """Set results["models"] to every model that has a cell: models-file order first,
+    then any stored model the file no longer lists. One model per command must never drop
+    an earlier model's column."""
+    with_cells = {_split_key(k)[0] for k in results.get("cells", {})}
+    merged = [m for m in file_models if m["tag"] in with_cells]
+    known = {m["tag"] for m in merged}
+    for m in results.get("models", []):
+        if m["tag"] in with_cells and m["tag"] not in known:
+            merged.append(m)
+            known.add(m["tag"])
+    results["models"] = merged
+
+
+def tools_sha() -> str:
+    """`git rev-parse HEAD`, with `+dirty` when the working tree has changes."""
+    def git(*a: str) -> str:
+        return subprocess.run(  # noqa: S603 - argument list, no shell
+            ["git", *a], cwd=REPO_ROOT, capture_output=True, text=True, check=True,  # noqa: S607
+        ).stdout.strip()
+    sha = git("rev-parse", "HEAD")
+    return sha + ("+dirty" if git("status", "--porcelain") else "")
+
+
+# --- scoring a cell ------------------------------------------------------------------
+
+def _tool_result_dict(r: ToolResult | dict) -> dict:
+    if isinstance(r, dict):
+        return {"name": r["name"], "args": r["args"], "result": r["result"]}
+    return {"name": r.name, "args": r.args, "result": r.result}
+
+
+def _detail(scored: dict) -> dict:
+    return {
+        "answer": scored["answer"],
+        "trajectory": list(scored["trajectory"]),
+        "tool_results": [_tool_result_dict(r) for r in scored["tool_results"]],
+        "unsupported_names": list(scored["unsupported_names"]),
+        "unsupported_numbers": list(scored["unsupported_numbers"]),
+        "attribution_lines": dict(scored["attribution_lines"]),
+        "error": scored["error"],
+        "seconds": scored["seconds"],
+        "completion_tokens": scored["completion_tokens"],
+    }
+
+
+def summarise(scored: list[dict]) -> dict:
+    """One cell from its runs. Coverage, goal, seconds and tokens cover every run;
+    grounded and attribution rates cover only the runs that did not error."""
+    n = len(scored)
+    ok = [r for r in scored if not r["error"]]
+    grounded = [r for r in ok if r["grounded"] is not None]
+    attributed = [r for r in ok if r["attribution"] is not None]
+    tokens = [r["completion_tokens"] for r in scored if r["completion_tokens"] is not None]
+    attribution = None
+    if attributed:
+        attribution = {k: sum(1 for r in attributed if r["attribution"] == k) / len(attributed)
+                       for k in ("right", "declined", "wrong")}
+    return {
+        "coverage": sum(r["coverage"] for r in scored) / n,
+        "goal_rate": sum(1.0 for r in scored if r["goal_reached"]) / n,
+        "grounded_rate": (sum(1.0 for r in grounded if r["grounded"]) / len(grounded)
+                          if grounded else None),
+        "attribution": attribution,
+        "median_seconds": statistics.median(r["seconds"] for r in scored),
+        "median_completion_tokens": statistics.median(tokens) if tokens else None,
+        "runs": n,
+        "errors": len(scored) - len(ok),
+        "details": [_detail(r) for r in scored],
+    }
+
+
+def rescore(results: dict) -> dict:
+    """Recompute every cell's scores from its stored details, with no model call. Keeps
+    each cell's skills_ref, tools_sha, runs, answers and tool results; replaces the scores
+    and the per-run unsupported_* / attribution_lines. Returns a new dict."""
+    out = copy.deepcopy(results)
+    for key, cell in out.get("cells", {}).items():
+        if not cell.get("details"):
+            continue
+        _, stem, _ = _split_key(key)
+        scenario = load_scenario(SCENARIOS_DIR / f"{stem}.yaml")
+        ref = cell.get("skills_ref", "worktree")
+        body = load_skill_body(scenario["skill"], None if ref == "worktree" else ref)
+        scored = []
+        for d in cell["details"]:
+            run = AgentRun(
+                trajectory=list(d["trajectory"]), final_answer=d["answer"],
+                steps=len(d["trajectory"]), error=d["error"],
+                tool_results=[ToolResult(r["name"], r["args"], r["result"])
+                              for r in d["tool_results"]],
+                seconds=d["seconds"], completion_tokens=d["completion_tokens"])
+            scored.append(score_run(scenario, run, body))
+        cell.update(summarise(scored))
+    return out
+
+
+# --- rendering -----------------------------------------------------------------------
+
+def _pct(x: float | None) -> str:
+    return _DASH if x is None else f"{x:.0%}"
+
+
+def _row_values(cell: dict | None) -> list[str]:
+    """The six values for one cell: coverage, goal, grounded, attribution, median s,
+    median completion tokens. A missing value is a dash; an all-error cell is `err`."""
+    if cell is None:
+        return [_DASH] * 6
+    if cell.get("runs") and cell.get("errors", 0) >= cell["runs"]:
+        return ["err"] * 6
+    att = cell.get("attribution")
+    attribution = (_DASH if not att else
+                   f"{att['right']:.0%}/{att['declined']:.0%}/{att['wrong']:.0%}")
+    sec = cell.get("median_seconds")
+    tok = cell.get("median_completion_tokens")
+    return [_pct(cell.get("coverage")), _pct(cell.get("goal_rate")),
+            _pct(cell.get("grounded_rate")), attribution,
+            _DASH if sec is None else f"{sec:.1f}",
+            _DASH if tok is None else f"{tok:.0f}"]
 
 
 def render_agentic_md(results: dict) -> str:
     cells = results.get("cells", {})
-    cell_pairs = [k.split("::", 1) for k in cells if "::" in k]
-
-    skills = list(results.get("skills", []))
-    for _, skill in cell_pairs:
-        if skill not in skills:
-            skills.append(skill)
-
+    keys = [_split_key(k) for k in cells]
+    scenarios = sorted({scn for _, scn, _ in keys})
     models = list(results.get("models", []))
     known = {m["tag"] for m in models}
-    for tag, _ in cell_pairs:
+    for tag, _, _ in keys:
         if tag not in known:
             models.append({"tag": tag, "display": tag})
             known.add(tag)
 
-    head = "| Skill | " + " | ".join(m["display"] for m in models) + " |"
-    sep = "|" + "---|" * (len(models) + 1)
     lines = [
         "# Multi-step (agentic) skill scorecard",
         "",
-        f"Endpoint `{results.get('base_url', '')}` · runs/scenario {results.get('runs', 1)} "
-        f"· generated {results.get('date', '')}",
+        "The July 2026 table (older models, pre-grounding scoring) is kept in "
+        "[AGENTIC-2026-07.md](AGENTIC-2026-07.md).",
         "",
-        "Each cell is **tool-coverage% / goal-reached%** for a model driving that skill's "
-        "full procedure against deterministic mock tools. `err` = model/endpoint error; "
-        "`–` = not run.",
+        f"Endpoint `{results.get('base_url', '')}` · generated {results.get('date', '')}",
         "",
-        head,
-        sep,
+        "One table per scenario, one row per model and arm (an arm is the skill text the run "
+        "used). Columns: **coverage** and **goal** over all runs; **grounded** (the answer "
+        "names nothing the tools did not return) and **attribution** (`right/declined/wrong`) "
+        "over runs that did not error; **median s** and **median completion tokens** per "
+        "run. `err` = every run errored; `–` = not run or not available.",
     ]
-    for skill in skills:
-        row = [skill]
+    for scn in scenarios:
+        arms = sorted({a for _, s, a in keys if s == scn},
+                      key=lambda a: (a != DEFAULT_ARM, a))
+        lines += ["", f"## {scn}", "",
+                  "| Model | Arm | Coverage | Goal | Grounded | Attribution "
+                  "| Median s | Median tokens |",
+                  "|---|---|---|---|---|---|---|---|"]
         for m in models:
-            cell = cells.get(cell_key(m["tag"], skill))
-            if not cell:
-                row.append("–")
-            elif cell.get("error"):
-                row.append("err")
-            else:
-                row.append(f"{cell['coverage']:.0%} / {cell['goal_rate']:.0%}")
-        lines.append("| " + " | ".join(row) + " |")
+            for arm in arms:
+                vals = _row_values(cells.get(cell_key(m["tag"], scn, arm)))
+                lines.append("| " + " | ".join([m["display"], arm, *vals]) + " |")
     lines.extend(_perf_lines(results, models))
     return "\n".join(lines) + "\n"
 
 
 def _perf_lines(results: dict, models: list[dict]) -> list[str]:
-    """A companion 'Speed & footprint' table: median wall-clock to drive one skill
-    end-to-end, and resident VRAM. Kept separate from the correctness matrix above —
-    orthogonal concern. Rows show '–' where a metric wasn't captured."""
-    cells = results.get("cells", {})
+    """A companion 'Speed & footprint' table: median wall-clock to drive one scenario,
+    and resident VRAM. Rows show '–' where a metric wasn't captured."""
     perf = results.get("perf", {})
     lat: dict[str, list[float]] = {}
-    for k, c in cells.items():
-        if c and c.get("latency_s") is not None:
-            lat.setdefault(k.split("::", 1)[0], []).append(c["latency_s"])
+    for k, c in results.get("cells", {}).items():
+        sec = c.get("median_seconds", c.get("latency_s")) if c else None
+        if sec is not None:
+            lat.setdefault(_split_key(k)[0], []).append(sec)
     lines = [
         "",
         "## Speed & footprint",
         "",
-        "Median wall-clock to drive **one whole skill** end-to-end (multi-step loop "
-        "against mock tools) and resident **VRAM** (Ollama `size_vram`). Local box, one "
-        "model resident at a time — an operator's guide to picking a model for their "
-        "hardware. Orthogonal to the correctness matrix above.",
+        "Median wall-clock to drive **one scenario** end-to-end (multi-step loop against "
+        "mock tools), across that model's cells, and resident **VRAM** where the endpoint "
+        "reports it (Ollama `size_vram`).",
         "",
-        "| Model | median s / skill | VRAM |",
+        "| Model | median s / scenario | VRAM |",
         "|---|---|---|",
     ]
     for m in models:
         tag = m["tag"]
         med = statistics.median(lat[tag]) if lat.get(tag) else None
         vram = perf.get(tag, {}).get("vram_gb")
-        med_s = f"{med:.1f}s" if med is not None else "–"
-        vram_s = f"{vram:.1f} GB" if vram is not None else "–"
-        lines.append(f"| {m['display']} | {med_s} | {vram_s} |")
+        lines.append(f"| {m['display']} | {f'{med:.1f}s' if med is not None else _DASH} "
+                     f"| {f'{vram:.1f} GB' if vram is not None else _DASH} |")
     return lines
 
 
@@ -138,71 +298,94 @@ def write_agentic_md(results: dict, path: Path | None = None) -> None:
     path.write_text(table + "\n" + tail)
 
 
+# --- command line --------------------------------------------------------------------
+
+def _selected_scenarios(pattern: str) -> list[tuple[str, dict]]:
+    return [(p.stem, load_scenario(p)) for p in sorted(SCENARIOS_DIR.glob(f"{pattern}.yaml"))]
+
+
 async def _amain(args: argparse.Namespace) -> None:
-    models = load_models()
+    file_models = load_models(Path(args.models_file))
+    models = file_models
     if args.models:
         wanted = {t.strip() for t in args.models.split(",")}
-        models = [m for m in models if m["tag"] in wanted]
-    scenarios = [(p.stem, load_scenario(p)) for p in sorted(SCENARIOS_DIR.glob("*.yaml"))]
+        models = [m for m in file_models if m["tag"] in wanted]
+    scenarios = _selected_scenarios(args.scenarios)
+    ref_sha = resolve_ref(args.skills_ref) if args.skills_ref else None
+    stored_ref = ref_sha or "worktree"
+    sha = tools_sha()
 
-    RESULTS_DIR.mkdir(exist_ok=True)
     results_path = RESULTS_DIR / f"agentic-{args.date}.json"
-    results = json.loads(results_path.read_text()) if results_path.exists() else {}
-    results.update({"base_url": args.base_url, "runs": args.runs, "date": args.date,
-                    "models": models, "skills": [name for name, _ in scenarios]})
+    results = load_results(results_path)
+    results.update({"base_url": args.base_url, "date": args.date})
     cells = results.setdefault("cells", {})
-
     perf = results.setdefault("perf", {})
     for m in models:
-        async with ModelClient(args.base_url, m["tag"]) as client:
+        async with ModelClient(
+            args.base_url, m["tag"], timeout=args.timeout, max_tokens=args.max_tokens,
+            **({"reasoning_effort": m["reasoning_effort"]} if "reasoning_effort" in m else {}),
+        ) as client:
             for name, scenario in scenarios:
-                key = cell_key(m["tag"], name)
+                key = cell_key(m["tag"], name, args.arm)
                 if key in cells and not args.force:
                     continue
-                cov_sum = goal_sum = lat_sum = 0.0
-                err_count = 0
-                last_err = None
-                for _ in range(args.runs):
-                    t0 = time.monotonic()
-                    scored = await run_scenario(client, scenario)
-                    lat_sum += time.monotonic() - t0
-                    cov_sum += scored["coverage"]
-                    goal_sum += 1.0 if scored["goal_reached"] else 0.0
-                    if scored["error"]:
-                        err_count += 1
-                        last_err = scored["error"]
-                cells[key] = {"coverage": cov_sum / args.runs,
-                              "goal_rate": goal_sum / args.runs,
-                              "runs": args.runs,
-                              "latency_s": lat_sum / args.runs,
-                              "error": last_err if err_count == args.runs else None}
+                scored = [await run_scenario(client, scenario, skills_ref=ref_sha)
+                          for _ in range(args.runs)]
+                cells[key] = {**summarise(scored), "skills_ref": stored_ref, "tools_sha": sha}
+                merge_models(results, file_models)
+                save_results(results, results_path)
+                write_agentic_md(results)
+                print(f"scored {m['tag']} {name} [{args.arm}]")
             # while the model is still resident, capture its VRAM footprint
             vram = await _query_vram_gb(args.base_url, m["tag"])
             if vram is not None:
                 perf[m["tag"]] = {"vram_gb": vram}
-        results_path.write_text(json.dumps(results, indent=2, default=str))
+        merge_models(results, file_models)
+        save_results(results, results_path)
         write_agentic_md(results)
-        print(f"scored {m['tag']}")
     print(f"Wrote {AGENTIC_MD}")
+
+
+def _rescore_main(args: argparse.Namespace) -> None:
+    results_path = RESULTS_DIR / f"agentic-{args.date}.json"
+    if not results_path.exists():
+        raise SystemExit(f"no results file to re-score: {results_path}")
+    results = rescore(load_results(results_path))
+    save_results(results, results_path)
+    write_agentic_md(results)
+    print(f"Re-scored {results_path.name}; wrote {AGENTIC_MD}")
 
 
 def main() -> None:
     p = argparse.ArgumentParser(
-        description="f0_sectools agentic skill scorecard (skill x model)"
+        description="f0_sectools agentic skill scorecard (skill x model x arm)"
     )
     p.add_argument("--base-url", default="http://localhost:11434/v1")
     p.add_argument("--runs", type=int, default=1)
     p.add_argument(
         "--models",
         default=None,
-        help="comma-separated tags; default all in models.yaml",
+        help="comma-separated tags; default all in the models file",
     )
+    p.add_argument("--models-file", default=str(EVALS / "models.yaml"),
+                   help="which model matrix to load")
+    p.add_argument("--scenarios", default="*", help="glob on the scenario stem")
+    p.add_argument("--arm", default=DEFAULT_ARM, help="label stored with the cell")
+    p.add_argument("--skills-ref", default=None,
+                   help="git ref to read skill text from; default the working tree")
+    p.add_argument("--timeout", type=float, default=180.0, help="seconds per model call")
+    p.add_argument("--max-tokens", type=int, default=None, help="answer limit per call")
+    p.add_argument("--rescore", action="store_true",
+                   help="recompute scores from stored details; makes no model call")
     p.add_argument("--date", default=None, help="date stamp; default today (UTC)")
     p.add_argument("--force", action="store_true", help="re-run cells already present")
     args = p.parse_args()
     if not args.date:
         args.date = datetime.now(UTC).date().isoformat()
-    asyncio.run(_amain(args))
+    if args.rescore:
+        _rescore_main(args)
+    else:
+        asyncio.run(_amain(args))
 
 
 if __name__ == "__main__":

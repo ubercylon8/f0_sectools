@@ -84,8 +84,33 @@ Run the matrix (evict between models on a memory-constrained box, as with the sc
       curl -s http://localhost:11434/api/chat -d "{\"model\":\"$tag\",\"messages\":[],\"keep_alive\":0}" >/dev/null
     done
 
-Results render to `evals/AGENTIC.md` (a skill × model matrix). Ministral 3 was removed
-from `models.yaml` — it emits no OpenAI `tool_calls`, so it scores 0 on both evals.
+Results render to `evals/AGENTIC.md`: one table per scenario, one row per model and
+**arm** (an arm is a label for which skill text the run used), with six values per row:
+coverage, goal, grounded (the answer names nothing the tools did not return),
+attribution (`right/declined/wrong`, `–` when the scenario has none), median seconds and
+median completion tokens. `err` means every run errored; `–` means not run or not
+available. The July 2026 table (older models, older scoring) is kept in
+[`AGENTIC-2026-07.md`](AGENTIC-2026-07.md). Ministral 3 was removed from `models.yaml` —
+it emits no OpenAI `tool_calls`, so it scores 0 on both evals.
+
+Flags added for arms and reasoning models:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--models-file` | `evals/models.yaml` | which matrix to load (`evals/models-reasoning.yaml` for the llama-swap reasoning models; a row's `reasoning_effort` is passed to the client) |
+| `--scenarios` | `*` | glob on the scenario stem |
+| `--arm` | `current` | label stored with the cell; a cell is keyed `tag::scenario::arm` |
+| `--skills-ref` | none | git ref to read skill text from (resolved once to a sha and stored); none means the working tree, stored as `worktree` |
+| `--timeout` | `180` | seconds per model call |
+| `--max-tokens` | none | answer limit per call |
+| `--rescore` | off | recompute scores from the stored run details with no model call, for the file picked by `--date` |
+
+Run one model per command (`--models <tag>`); each cell is saved to
+`evals/results/agentic-<date>.json` as it completes (write-then-rename), and a later
+command adds to the file and keeps the earlier models' columns. Existing cells are
+skipped unless `--force`. Each cell stores the skill ref and the tools commit
+(`+dirty` when the tree had changes), plus every run's answer, trajectory and tool
+results, which is what `--rescore` works from.
 
 ## Watching a sweep (dashboard)
 
