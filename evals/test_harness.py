@@ -13,6 +13,7 @@ import pytest
 import respx
 
 from evals.run import (
+    AllCallsFailed,
     ModelClient,
     SuiteUnusable,
     ToolCall,
@@ -274,6 +275,13 @@ async def test_a_malformed_200_names_the_model_and_endpoint():
 
 # ---------- one failed call must not abort the suite ----------
 
+def _exhausted_retries() -> RuntimeError:
+    # shaped as _post_chat raises it: RuntimeError from the last httpx error
+    err = RuntimeError("ReadTimeout: no message (model=m, tools=0, timeout=180.0s)")
+    err.__cause__ = httpx.ReadTimeout("")
+    return err
+
+
 def _three_tasks() -> list[dict]:
     return [{"prompt": p, "expect_tool": "t"} for p in ("a", "b", "c")]
 
@@ -285,7 +293,7 @@ class _FailsOnSecondCall:
     async def call(self, prompt, tools):
         self.n += 1
         if self.n == 2:
-            raise RuntimeError("ReadTimeout: no message")
+            raise _exhausted_retries()
         return ToolCall("t", {})
 
 
@@ -307,7 +315,7 @@ async def test_a_task_that_always_fails_scores_zero_and_counts_as_no_call():
     class Dead:
         async def call(self, prompt, tools):
             if prompt == "a":
-                raise RuntimeError("ReadTimeout: no message")
+                raise _exhausted_retries()
             return ToolCall("t", {})
 
     rep = await run_suite([], _three_tasks(), Dead(), runs=3)
@@ -351,3 +359,46 @@ async def test_a_client_error_still_ends_the_run():
 
     with pytest.raises(httpx.HTTPStatusError):
         await run_suite([], _three_tasks(), Rejected(), runs=1)
+
+
+@pytest.mark.asyncio
+async def test_a_malformed_200_runtime_error_is_not_swallowed():
+    class Malformed:
+        async def call(self, prompt, tools):
+            err = RuntimeError("KeyError parsing chat response (model=m, endpoint=http://x)")
+            err.__cause__ = KeyError("choices")
+            raise err
+
+    with pytest.raises(RuntimeError, match="parsing chat response"):
+        await run_suite([], _three_tasks(), Malformed(), runs=1)
+
+
+@pytest.mark.asyncio
+async def test_a_5xx_exhausted_retries_error_is_counted_as_failed_run():
+    class Flaky:
+        async def call(self, prompt, tools):
+            req = httpx.Request("POST", "http://x")
+            err = RuntimeError("HTTPStatusError: server error 503 (model=m)")
+            err.__cause__ = httpx.HTTPStatusError(
+                "server error 503", request=req, response=httpx.Response(503, request=req)
+            )
+            if prompt == "a":
+                raise err
+            return ToolCall("t", {})
+
+    rep = await run_suite([], _three_tasks(), Flaky(), runs=1)
+    assert rep["errors"] == 1 and rep["tasks"][0]["errors"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_suite_where_every_call_fails_names_the_first_failure():
+    class Down:
+        async def call(self, prompt, tools):
+            raise _exhausted_retries()
+
+    with pytest.raises(AllCallsFailed) as exc:
+        await run_suite([], _three_tasks(), Down(), runs=2)
+    msg = str(exc.value)
+    assert "every call (6) failed after retries" in msg
+    assert "ReadTimeout: no message (model=m" in msg
+    assert "num_ctx" not in msg

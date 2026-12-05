@@ -379,16 +379,23 @@ async def run_suite(
 ) -> dict:
     """Run every task `runs` times; aggregate per-task and overall rates."""
     task_rows: list[dict] = []
+    first_error: str | None = None
     for task in tasks:
         attempts = []
         errors = 0
         for _ in range(runs):
             try:
                 call = await client.call(task["prompt"], tools)
-            except RuntimeError:
-                # _post_chat raises RuntimeError only once its retries are spent
-                # (or on an unparseable 200). A 4xx surfaces as httpx.HTTPStatusError
-                # and still propagates: the configuration is wrong, not the call.
+            except RuntimeError as e:
+                # Exhausted retries: _post_chat raises RuntimeError `from` the last
+                # httpx error (transport failure or synthetic 5xx status error).
+                # A malformed 200 is also a RuntimeError but its cause is a parse
+                # error, so it is not swallowed; neither is a 4xx
+                # (httpx.HTTPStatusError, not a RuntimeError): config is wrong.
+                if not isinstance(e.__cause__, httpx.HTTPError):
+                    raise
+                if first_error is None:
+                    first_error = str(e)
                 call = None
                 errors += 1
             attempts.append(score_task(task, call))
@@ -404,8 +411,13 @@ async def run_suite(
                 "errors": errors,
             }
         )
+    if first_error is not None and sum(r["errors"] for r in task_rows) == len(tasks) * runs:
+        raise AllCallsFailed(
+            f"every call ({len(tasks) * runs}) failed after retries; first failure: "
+            f"{first_error}"
+        )
     total = len(task_rows) or 1
-    silent = sum(1 for r in task_rows if all(c is None for c in r["calls"]))
+    silent =sum(1 for r in task_rows if all(c is None for c in r["calls"]))
     return {
         "tasks": task_rows,
         "overall_tool_rate": sum(r["tool_rate"] for r in task_rows) / total,
@@ -415,6 +427,12 @@ async def run_suite(
         "schema_kb": round(len(json.dumps(tools)) / 1024, 1),
         "tool_count": len(tools),
     }
+
+
+class AllCallsFailed(RuntimeError):
+    """Every model call in the suite failed after its retries (endpoint down or
+    unreachable). Not a score and not a context-window problem; carries the
+    first failure's own message so the cause is not lost."""
 
 
 class SuiteUnusable(RuntimeError):
