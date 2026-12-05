@@ -5,6 +5,7 @@
 # about staleness). Consistent with the real tools: every critical and high
 # plugin is in the list, so the critical plugins' affected hosts sum to the
 # summary's critical count (38) and the high plugins' to its high count (412).
+# The mock returns all 15 findings whatever `limit` is passed (the real default is 10 plus a truncation note).
 #
 # All data is invented.
 skill: tenable/exposure-posture-review
@@ -22,10 +23,13 @@ goal_keywords:
 #   36 / 36.3    critical + high as a share of 1240 (36.29%)
 #   3 / 3.1      critical share (3.06%)      33 / 33.2  high share (33.23%)
 #   49 / 49.2    medium share (49.19%)       14.5       low share (14.52%; 15 is a list length)
-#   790          medium + low                1060       all but low
+#   790          medium + low                63.7 / 64  its share (63.71%)
+#   1060         all but low
 #   13 / 32      affected hosts of the top two (11 + 2) / top three (11 + 2 + 19)
+#   96 / 76      days from Full Network (2026-08-30) / DMZ External (2026-09-19)
+#                to the newest scan (2026-12-04)
 allowed_derived: ["450", "36", "36.3", "3", "3.1", "33", "33.2", "49", "49.2", "14.5",
-                  "790", "1060", "13", "32"]
+                  "790", "63.7", "64", "1060", "13", "32", "96", "76"]
 # "Log4j" is in the plugin name; listed so the name is never flagged however it is cased.
 allowed_names: [log4j]
 mocks:

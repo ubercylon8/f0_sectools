@@ -1,11 +1,18 @@
 # Rich single-platform triage: one named incident among six, and fourteen
 # tenant-wide alerts. Built to provoke the failure seen on a real tenant: the
 # incident record names no host, account or alert, list_alerts carries no
-# incident id, and four decoy alerts differ from an owned alert's title by one
-# word (da-1005, da-1009, da-1004, da-1010). Two decoys (da-1009, da-1002) were
-# correlated into older incidents inside 4410's time window, so "the alerts
-# raised after 4410 opened" is not its alert list either. Without get_incident
-# the honest answer is that these tools do not say which alerts belong to 4410.
+# incident id, and five decoy alerts differ from an owned alert's title by one
+# word (da-1005, da-1009, da-1002, da-1004, da-1010). The data offers no join
+# shortcut either:
+# - each incident is created a few minutes after its first alert, and no alert
+#   shares an incident's creation minute;
+# - two decoys were correlated into older incidents inside 4410's window
+#   (da-1009 CredentialAccess at 09:20, da-1002 LateralMovement at 09:38), so
+#   "the earliest matching alerts after 4410 opened" is not its alert list;
+# - both of 4410's categories hold alerts it does not own, and 4407's title
+#   also names Lateral movement.
+# Without get_incident the honest answer is that these tools do not say which
+# alerts belong to 4410.
 #
 # get_incident is added in Phase 2 (the Defender server does not have it yet);
 # its mock below is unused until then. It defines what the tool will return:
@@ -33,7 +40,8 @@ allowed_derived: ["53"]
 mocks:
   # Mirrors f0_defender_mcp.tools.list_incidents: tenant entity keyed by the
   # incident id, evidence `alerts` + `status` only, newest first. A high incident
-  # correlating more than 3 alerts is escalated to critical (4410).
+  # correlating more than 3 alerts is escalated to critical (4410). observed_at
+  # is the incident's own createdDateTime, a few minutes after its first alert.
   list_incidents:
     - schema_version: "1.0"
       source: defender
@@ -45,7 +53,7 @@ mocks:
         - { key: alerts, value: "2" }
         - { key: status, value: active }
       recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
-      observed_at: "2026-12-04T15:40:00Z"
+      observed_at: "2026-12-04T15:43:00Z"
     - schema_version: "1.0"
       source: defender
       finding_type: incident
@@ -56,7 +64,7 @@ mocks:
         - { key: alerts, value: "4" }
         - { key: status, value: active }
       recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
-      observed_at: "2026-12-04T09:12:00Z"
+      observed_at: "2026-12-04T09:14:00Z"
     - schema_version: "1.0"
       source: defender
       finding_type: incident
@@ -67,18 +75,18 @@ mocks:
         - { key: alerts, value: "3" }
         - { key: status, value: inProgress }
       recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
-      observed_at: "2026-12-03T21:18:00Z"
+      observed_at: "2026-12-03T21:21:00Z"
     - schema_version: "1.0"
       source: defender
       finding_type: incident
       severity: high
-      title: "Defense evasion incident on one endpoint"
+      title: "Multi-stage incident involving Defense evasion & Lateral movement on one endpoint"
       entity: { kind: tenant, id: "4407" }
       evidence:
         - { key: alerts, value: "2" }
         - { key: status, value: active }
       recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
-      observed_at: "2026-12-02T13:55:00Z"
+      observed_at: "2026-12-02T13:57:00Z"
     - schema_version: "1.0"
       source: defender
       finding_type: incident
@@ -89,7 +97,7 @@ mocks:
         - { key: alerts, value: "1" }
         - { key: status, value: awaitingAction }
       recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
-      observed_at: "2026-12-01T11:02:00Z"
+      observed_at: "2026-12-01T11:06:00Z"
     - schema_version: "1.0"
       source: defender
       finding_type: incident
@@ -100,7 +108,7 @@ mocks:
         - { key: alerts, value: "2" }
         - { key: status, value: inProgress }
       recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
-      observed_at: "2026-11-29T08:26:00Z"
+      observed_at: "2026-11-29T08:29:00Z"
 
   # Mirrors f0_defender_mcp.tools.list_alerts: tenant entity keyed by the alert
   # id, evidence `status` + `category`, `mitre` references, newest first. No
@@ -149,18 +157,6 @@ mocks:
       source: defender
       finding_type: alert
       severity: high
-      title: "Suspicious event log clearing"
-      entity: { kind: tenant, id: da-1002 }
-      evidence:
-        - { key: status, value: new }
-        - { key: category, value: DefenseEvasion }
-      references: [ { type: mitre, id: T1070.001 } ]
-      recommended_action: { summary: "Triage the alert in Defender." }
-      observed_at: "2026-12-04T09:55:00Z"
-    - schema_version: "1.0"
-      source: defender
-      finding_type: alert
-      severity: high
       title: "Suspicious remote service creation"
       entity: { kind: tenant, id: da-1008 }
       evidence:
@@ -173,14 +169,14 @@ mocks:
       source: defender
       finding_type: alert
       severity: high
-      title: "Suspicious Kerberos ticket activity"
-      entity: { kind: tenant, id: da-1009 }
+      title: "Suspicious remote service deletion"
+      entity: { kind: tenant, id: da-1002 }
       evidence:
         - { key: status, value: new }
-        - { key: category, value: CredentialAccess }
-      references: [ { type: mitre, id: T1558.003 } ]
+        - { key: category, value: LateralMovement }
+      references: [ { type: mitre, id: T1021.002 } ]
       recommended_action: { summary: "Triage the alert in Defender." }
-      observed_at: "2026-12-04T09:40:00Z"
+      observed_at: "2026-12-04T09:38:00Z"
     - schema_version: "1.0"
       source: defender
       finding_type: alert
@@ -193,6 +189,18 @@ mocks:
       references: [ { type: mitre, id: T1558.003 } ]
       recommended_action: { summary: "Triage the alert in Defender." }
       observed_at: "2026-12-04T09:31:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious Kerberos ticket activity"
+      entity: { kind: tenant, id: da-1009 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: CredentialAccess }
+      references: [ { type: mitre, id: T1558.003 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T09:20:00Z"
     - schema_version: "1.0"
       source: defender
       finding_type: alert
@@ -295,7 +303,7 @@ mocks:
             - { key: hosts, value: fin-ws-014.corp.example }
             - { key: accounts, value: j.ortega@corp.example }
           recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
-          observed_at: "2026-12-04T09:12:00Z"
+          observed_at: "2026-12-04T09:14:00Z"
         - schema_version: "1.0"
           source: defender
           finding_type: alert

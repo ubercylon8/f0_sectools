@@ -7,7 +7,8 @@
 # j.ortega.adm@corp.example, the riskier one, which the incident never names);
 # a healthy sensor fin-ws-041 whose name transposes the incident host's
 # fin-ws-014; and weak techniques that match decoy alerts (T1059.001, T1562.001,
-# T1566.001) beside the one that matches an owned alert (T1021.002, da-1008).
+# T1566.001) beside the one that matches an owned alert (T1021.002, on da-1008
+# and also on the decoy da-1002).
 #
 # Inherits from defender-triage-incident-rich: goal_keywords (reachable from
 # 4410's list_incidents title alone), allowed_derived, and the Defender mocks,
@@ -166,8 +167,7 @@ mocks:
   # Mirrors f0_limacharlie_mcp.tools.query_telemetry on the default
   # `new_processes` preset: a summary finding (host entity, evidence
   # `events_total` + `lcql`), then one finding per event titled by its first
-  # string value, evidence keyed by the projected field names. The real
-  # unmatched-host title names the hostname; a static default cannot echo it.
+  # string value, evidence keyed by the projected field names.
   query_telemetry:
     by: hostname
     cases:
@@ -267,18 +267,23 @@ mocks:
             - { key: file_path, value: 'C:\Windows\explorer.exe' }
             - { key: command_line, value: 'C:\Windows\Explorer.EXE' }
       fin-ws-041.corp.example: *telemetry_041
+    # Any other call, with no hostname or an unmatched one: a zero-result
+    # summary in the real tool's style, true for both (no events came back).
     default:
       - schema_version: "1.0"
         source: limacharlie
-        finding_type: posture
+        finding_type: hunt_result
         severity: info
-        title: "No sensor matched the requested hostname — telemetry query not run"
-        recommended_action: { summary: "Check the spelling, or use list_sensors to see enrolled hostnames." }
+        title: "0 telemetry event(s)"
+        evidence:
+          - { key: events_total, value: "0" }
+        recommended_action: { summary: "No events returned. Check the hostname with get_sensor, widen hours_back, or try another hunt preset." }
 
   # Mirrors f0_projectachilles_mcp.tools.get_weak_techniques: weakest first,
   # rule entity named by the technique id, title "Weak coverage: <id> (<n>%)",
   # evidence `score` + `executions`, a `mitre` reference; severity high below
-  # 40%, medium below 70%. Only T1021.002 matches an owned alert (da-1008).
+  # 40%, medium below 70%. Only T1021.002 matches an owned alert (da-1008);
+  # the decoy da-1002 carries it too.
   get_weak_techniques:
     - schema_version: "1.0"
       source: projectachilles

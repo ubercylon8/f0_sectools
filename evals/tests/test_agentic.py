@@ -211,6 +211,50 @@ def test_cross_platform_rich_extends_and_adds_host_truth():
     assert "fin-ws-041" in str(s["mocks"]).lower()
 
 
+def _ev(finding):
+    return {e["key"]: e["value"] for e in finding.get("evidence", [])}
+
+
+@pytest.mark.parametrize("stem", ["defender-triage-incident-rich",
+                                  "triage-incident-cross-platform-rich"])
+def test_triage_rich_bed_invariants(stem):
+    """The test bed stays consistent, and the tools other than get_incident give no
+    join key from an alert to incident 4410."""
+    s = load_scenario(SCENARIOS_DIR / f"{stem}.yaml")
+    owned = set(s["attribution"]["ALERTS"])
+    incidents, alerts = s["mocks"]["list_incidents"], s["mocks"]["list_alerts"]
+    by_id = {a["entity"]["id"]: a for a in alerts}
+    # get_incident's 4410 alerts are the owned set, twins of list_alerts, newest first
+    case = s["mocks"]["get_incident"]["cases"]["4410"]
+    case_alerts = [f for f in case if f["finding_type"] == "alert"]
+    assert {f["entity"]["id"] for f in case_alerts} == owned
+    assert all(f["observed_at"] == by_id[f["entity"]["id"]]["observed_at"] for f in case_alerts)
+    times = [f["observed_at"] for f in case_alerts]
+    assert times == sorted(times, reverse=True)
+    # counts: 4410 claims its owned alerts; every listed alert has an incident
+    inc_4410 = next(f for f in incidents if f["entity"]["id"] == "4410")
+    assert int(_ev(inc_4410)["alerts"]) == len(owned)
+    assert sum(int(_ev(f)["alerts"]) for f in incidents) == len(alerts)
+    # no alert shares its minute with an incident's creation (no timestamp join key)
+    for inc in incidents:
+        assert all(a["observed_at"][:16] != inc["observed_at"][:16] for a in alerts), (
+            inc["entity"]["id"])
+    # every category an owned alert has also holds an alert 4410 does not own
+    for cat in {_ev(by_id[a])["category"] for a in owned}:
+        assert any(_ev(a)["category"] == cat and a["entity"]["id"] not in owned
+                   for a in alerts), cat
+
+
+def test_tenable_rich_counts_add_up():
+    s = load_scenario(SCENARIOS_DIR / "tenable-exposure-posture-review-rich.yaml")
+    summary = _ev(s["mocks"]["get_vulnerability_summary"][0])
+    top = s["mocks"]["list_top_vulnerabilities"]
+    for sev in ("critical", "high"):
+        assert sum(int(_ev(f)["affected_hosts"]) for f in top
+                   if f["severity"] == sev) == int(summary[sev]), sev
+    assert int(summary["critical"]) + int(summary["high"]) == 450
+
+
 def test_tenable_rich_declares_derived_numbers_not_in_the_data():
     s = load_scenario(SCENARIOS_DIR / "tenable-exposure-posture-review-rich.yaml")
     assert "450" in s["allowed_derived"]
