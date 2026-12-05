@@ -315,3 +315,14 @@ def test_minute_precision_timestamp_followed_by_a_colon_is_one_time():
     assert _report11("at 2026-12-04T09:15:00Z") == ((), ())
     assert _report11("at 2026-12-04T09:15:07Z") == ((), ())
     assert _report11("ping 10:20::5") == (("10:20::5",), ())
+
+
+def test_only_score_names_are_a_term_number_compound():
+    for name in ("c2-01", "c2-27", "md5-3", "sha1-07", "base64-5"):
+        assert _report11(f"host {name}") == ((name,), ())
+    assert _report11("isolate c2-01") == (("c2-01",), ())
+    for token in ("T-1059", "KB-5031356", "CVE-2099-0001"):
+        assert _report11(f"see {token}") == ((token,), ())
+    assert _report11("A CVSS-10 RCE") == ((), ())
+    assert _report11("a VPR-9.8 finding") == ((), ())
+    assert _report11("a CVSS-7.3 issue") == ((), ("7.3",))

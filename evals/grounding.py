@@ -294,10 +294,12 @@ _DAY_LIST = re.compile(
 # (no spaces around the slash).
 _ISO_DAY_LIST = re.compile(
     r"(?<![\d-])(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})(?P<more>(?:/\d{1,2})+)(?![\w:/-]|\.\d)")
-# A generic term, one hyphen, then a number (`CVSS-10`, `VPR-9.8`); group 1 is the
-# term and the hyphen.
-_GENERIC_NUMBER = re.compile(
-    r"(?<![\w-])((?i:" + "|".join(sorted(map(re.escape, _GENERIC_TERMS))) + r")-)"
+# Score names that take a number (`CVSS-10`, `VPR-9.8`). Deliberately not the
+# generic-term list: `c2-01`, `md5-3` or `sha1-07` can be an invented host or implant name.
+_SCORE_NAMES = ("cvss", "vpr")
+# A score name, one hyphen, then a number; group 1 is the term and the hyphen.
+_SCORE_NUMBER = re.compile(
+    r"(?<![\w-])((?i:" + "|".join(_SCORE_NAMES) + r")-)"
     r"(?=\d+(?:\.\d+)?(?![\w-]|\.\d))")
 # The hour of an ISO date-time whose minutes are a placeholder (`2026-12-04T15:xx`):
 # not a technique id. A `T15` followed by real minutes is left to the time row.
@@ -336,9 +338,9 @@ def _extract(text: str, month_days: Collection[str] = ()) -> tuple[list[_Item], 
 
     text = _DAY_LIST.sub(day_list, text)
     text = _ISO_DAY_LIST.sub(iso_day_list, text)
-    # `CVSS-10`, `VPR-9.8`: a generic term and a number. The term goes, the number
+    # `CVSS-10`, `VPR-9.8`: a score name and a number. The name goes, the number
     # is left to the number pass.
-    text = _GENERIC_NUMBER.sub(lambda m: " " * len(m[1]), text)
+    text = _SCORE_NUMBER.sub(lambda m: " " * len(m[1]), text)
     text = _ISO_HOUR.sub(lambda m: m[1] + " " * (len(m.group()) - len(m[1])), text)
     for kind, pattern, key_fn in _NAME_PATTERNS:
         def record(m: re.Match[str], kind: str = kind, key_fn: _KeyFn = key_fn) -> str:
