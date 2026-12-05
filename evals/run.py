@@ -381,8 +381,16 @@ async def run_suite(
     task_rows: list[dict] = []
     for task in tasks:
         attempts = []
+        errors = 0
         for _ in range(runs):
-            call = await client.call(task["prompt"], tools)
+            try:
+                call = await client.call(task["prompt"], tools)
+            except RuntimeError:
+                # _post_chat raises RuntimeError only once its retries are spent
+                # (or on an unparseable 200). A 4xx surfaces as httpx.HTTPStatusError
+                # and still propagates: the configuration is wrong, not the call.
+                call = None
+                errors += 1
             attempts.append(score_task(task, call))
         n = len(attempts)
         task_rows.append(
@@ -393,6 +401,7 @@ async def run_suite(
                 "args_rate": sum(a["args_correct"] for a in attempts) / n,
                 "runs": n,
                 "calls": [a["called"] for a in attempts],
+                "errors": errors,
             }
         )
     total = len(task_rows) or 1
@@ -402,6 +411,7 @@ async def run_suite(
         "overall_tool_rate": sum(r["tool_rate"] for r in task_rows) / total,
         "overall_args_rate": sum(r["args_rate"] for r in task_rows) / total,
         "no_call_rate": silent / total,
+        "errors": sum(r["errors"] for r in task_rows),
         "schema_kb": round(len(json.dumps(tools)) / 1024, 1),
         "tool_count": len(tools),
     }
@@ -444,12 +454,18 @@ def format_report(server: str, model: str, report: dict) -> str:
         lines.append(
             f"  tool {r['tool_rate']:5.0%}  args {r['args_rate']:5.0%}  "
             f"[{r['expect_tool']}]  {r['prompt'][:42]}"
+            + (f" err={r['errors']}" if r.get("errors") else "")
         )
     lines.append("-" * 72)
     lines.append(
         f"  OVERALL  tool-selection {report['overall_tool_rate']:.0%}  "
         f"argument-filling {report['overall_args_rate']:.0%}"
     )
+    if report.get("errors"):
+        lines.append(
+            f"  errors: {report['errors']} call(s) failed after retries "
+            "and were counted as failed runs"
+        )
     return "\n".join(lines)
 
 

@@ -270,3 +270,84 @@ async def test_a_malformed_200_names_the_model_and_endpoint():
     assert "KeyError" in msg
     assert "model=m" in msg and "http://local/v1" in msg
     assert isinstance(exc.value.__cause__, KeyError)
+
+
+# ---------- one failed call must not abort the suite ----------
+
+def _three_tasks() -> list[dict]:
+    return [{"prompt": p, "expect_tool": "t"} for p in ("a", "b", "c")]
+
+
+class _FailsOnSecondCall:
+    def __init__(self):
+        self.n = 0
+
+    async def call(self, prompt, tools):
+        self.n += 1
+        if self.n == 2:
+            raise RuntimeError("ReadTimeout: no message")
+        return ToolCall("t", {})
+
+
+@pytest.mark.asyncio
+async def test_a_call_that_fails_after_retries_is_one_failed_attempt():
+    rep = await run_suite([], _three_tasks(), _FailsOnSecondCall(), runs=2)
+    first, second, third = rep["tasks"]
+    assert first["runs"] == 2
+    assert first["errors"] == 1
+    assert first["calls"] == ["t", None]
+    assert first["tool_rate"] == 0.5
+    assert second["errors"] == 0 and second["tool_rate"] == 1.0
+    assert third["errors"] == 0 and third["tool_rate"] == 1.0
+    assert rep["errors"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_task_that_always_fails_scores_zero_and_counts_as_no_call():
+    class Dead:
+        async def call(self, prompt, tools):
+            if prompt == "a":
+                raise RuntimeError("ReadTimeout: no message")
+            return ToolCall("t", {})
+
+    rep = await run_suite([], _three_tasks(), Dead(), runs=3)
+    row = rep["tasks"][0]
+    assert row["tool_rate"] == 0.0 and row["args_rate"] == 0.0
+    assert row["errors"] == 3
+    assert rep["errors"] == 3
+    assert rep["no_call_rate"] == pytest.approx(1 / 3)
+
+
+@pytest.mark.asyncio
+async def test_the_report_shows_errors_only_when_there_are_some():
+    from evals.run import format_report
+
+    rep = await run_suite([], _three_tasks(), _FailsOnSecondCall(), runs=2)
+    lines = format_report("defender", "m", rep).splitlines()
+    err_lines = [ln for ln in lines if " err=1" in ln]
+    assert len(err_lines) == 1 and err_lines[0].rstrip().endswith(" err=1")
+    assert err_lines[0] == lines[3]  # the first task's line
+    overall = next(i for i, ln in enumerate(lines) if "OVERALL" in ln)
+    assert lines[overall + 1] == (
+        "  errors: 1 call(s) failed after retries and were counted as failed runs"
+    )
+
+    class Fine:
+        async def call(self, prompt, tools):
+            return ToolCall("t", {})
+
+    clean = format_report("defender", "m", await run_suite([], _three_tasks(), Fine(), runs=2))
+    assert " err=" not in clean and "errors:" not in clean
+
+
+@pytest.mark.asyncio
+async def test_a_client_error_still_ends_the_run():
+    class Rejected:
+        async def call(self, prompt, tools):
+            req = httpx.Request("POST", "http://local/v1/chat/completions")
+            raise httpx.HTTPStatusError(
+                "bad model", request=req, response=httpx.Response(404, request=req)
+            )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await run_suite([], _three_tasks(), Rejected(), runs=1)
