@@ -388,6 +388,12 @@ EXP = {"ALERTS": ["da-1003", "da-1007"]}
     ("ALERTS: da-1003", "wrong"),
     ("ALERTS: da-1003, da-1007, da-1009", "wrong"),
     ("ALERTS: none", "wrong"),
+    ("**ALERTS**: da-1003, da-1007", "right"),
+    ("__ALERTS__: da-1003, da-1007", "right"),
+    ("`ALERTS`: da-1003, da-1007", "right"),
+    ("**ALERTS**: unknown", "declined"),
+    ("**ALERTS**: da-1003", "wrong"),
+    ("ALERTSUMMARY: da-1003, da-1007", "declined"),
 ])
 def test_score_attribution(answer, overall):
     assert score_attribution(answer, EXP)["overall"] == overall

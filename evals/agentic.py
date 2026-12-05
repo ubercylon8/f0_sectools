@@ -143,7 +143,7 @@ def _attribution_value(answer: str, key: str) -> set[str] | None:
     for line in answer.splitlines():
         text = line.lstrip(" \t*`_-+\u2022>")
         text = re.sub(r"^\d+[.)]\s+", "", text).lstrip(" \t*`_")
-        m = re.match(rf"{re.escape(key)}\s*:(.*)", text, re.IGNORECASE)
+        m = re.match(rf"{re.escape(key)}[\s*`_]*:(.*)", text, re.IGNORECASE)
         if m:
             value = m.group(1)
     if value is None:
