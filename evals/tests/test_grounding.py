@@ -83,8 +83,8 @@ SRC2 = ['{"host": "web-07.corp.local", "msg": "line one\\nweb-05 failed", '
     ("web-05 failed.", (), ()),
     # a compact JSON list [17,104] supports 17 and 104 as well as 17104
     ("17 and 104 events.", (), ()),
-    # a time of day is not checked
-    ("It started at 14:05 UTC, not 03:14.", (), ()),
+    # a time of day is compared as HH:MM with any time in the sources
+    ("It started at 14:05 UTC, not 03:14.", ("03:14",), ()),
     # a year is supported by any source date in that year
     ("Seen in September 2025.", (), ()),
     ("Seen in 2024.", (), ("2024",)),
@@ -110,3 +110,36 @@ def test_open_cases(answer, names, numbers):
 def test_plain_text_source_with_backslashes_is_read_as_written():
     # Skill or task text is not JSON: `\S` in a raw path must not eat the `S`.
     assert check_answer("Ran from System32.", [r"Look under C:\Windows\System32."]).grounded
+
+
+TS = ['{"last_run": "2025-09-02T02:00:00Z"}']
+OPENSSL = ["OpenSSL 3.0.7 installed"]
+
+
+@pytest.mark.parametrize(("answer", "sources", "names", "numbers"), [
+    # a dotted version of three or more parts is compared whole
+    ("Upgrade OpenSSL to 3.0.9.", OPENSSL, ("3.0.9",), ()),
+    ("OpenSSL 3.0.7 (v3.0.7) is installed, on the 3.0 branch.", OPENSSL, (), ()),
+    ("Version 2.14.15 is current.", ['{"a": "2.14", "b": 15}'], ("2.14.15",), ()),
+    # a digit-led token with a digit after a letter is an id, compared whole
+    ("Alert 7c4e2b19a0 fired.", ['{"alert_id": "7c4e2b19a1"}'], ("7c4e2b19a0",), ()),
+    ("Alert 7c4e2b19a1 fired.", ['{"alert_id": "7c4e2b19a1"}'], (), ()),
+    # a MAC address is compared whole, in either separator style, reported once
+    ("MAC 00:1a:2b:3c:4d:5e, then 00:1a:2b:3c:4d:5e.", ['{"mac": "aa:bb:cc:dd:ee:ff"}'],
+     ("00:1a:2b:3c:4d:5e",), ()),
+    ("MAC 00-1A-2B-3C-4D-5E.", ['{"mac": "00:1a:2b:3c:4d:5e"}'], (), ()),
+    # a time of day reduces to 24-hour HH:MM; seconds and a trailing zone are ignored
+    ("Ran at 02:00 UTC.", TS, (), ()),
+    ("Ran at 2:00 AM.", TS, (), ()),
+    ("Ran at 02:00:59Z.", TS, (), ()),
+    ("Ran at 03:14.", TS, ("03:14",), ()),
+    ("Ran at 2:00 PM.", TS, ("2:00 PM",), ()),
+    # the time inside an ISO date-time is checked too
+    ("Ran 2025-09-02T03:14:07Z.", TS, ("03:14:07Z",), ()),
+    # dotted section numbers in a heading are numbering
+    ("### 2.1 Scope\nweb-01", ["web-01"], (), ()),
+    ("## 1.2.3 Details\n## 2.1 hosts", ["x"], (), ()),
+])
+def test_fix_round_1(answer, sources, names, numbers):
+    g = check_answer(answer, sources)
+    assert (g.unsupported_names, g.unsupported_numbers) == (names, numbers)

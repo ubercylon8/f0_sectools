@@ -54,9 +54,10 @@ _MARKUP = re.compile(r"[`*\[\]()]|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])")
 _JSON_ESCAPE = re.compile(r"\\u([0-9A-Fa-f]{4})|\\[\\\"/bfnrt]")
 # Answer only: list numbering at the start of a line (`1.`, `2)`, `**3.**`, `> 4.`).
 _LIST_NUMBER = re.compile(r"^([\s>*_`+-]*)(\d+[.)])(?=\s|\*|$)", re.MULTILINE)
-# Answer only: heading numbering (`## 3. Next steps`, `## 3) Scope`, `### 2.1. Plan`).
-# A figure in a heading (`## 450 hosts`) is not numbering and stays checked.
-_HEADING_NUMBER = re.compile(r"^(\s*#{1,6}\s*)(\d+(?:\.\d+)*[.)])(?=\s|$)", re.MULTILINE)
+# Answer only: heading numbering (`## 3. Next steps`, `## 3) Scope`, `### 2.1 Scope`,
+# `## 1.2.3 Details`). A plain figure in a heading (`## 450 hosts`) stays checked.
+_HEADING_NUMBER = re.compile(
+    r"^(\s*#{1,6}\s*)(\d+(?:\.\d+)*[.)]|\d+(?:\.\d+)+)(?=\s|$)", re.MULTILINE)
 
 # Generic terms that mix letters and digits but are not claims about the
 # environment, so an answer may use them without any tool having returned them.
@@ -144,10 +145,31 @@ def _keys_text(m: re.Match[str]) -> set[str]:
     return {m.group().lower()}
 
 
+def _keys_mac(m: re.Match[str]) -> set[str]:
+    return {m.group().lower().replace("-", ":")}
+
+
+def _keys_time(m: re.Match[str]) -> set[str]:
+    # 24-hour HH:MM; seconds and any zone are dropped, and no zone is converted.
+    hour, minute, ampm = int(m["h"]), int(m["mi"]), (m["ap"] or "").lower()
+    if ampm:
+        if not 1 <= hour <= 12:
+            return set()
+        hour = hour % 12 + (12 if ampm == "p" else 0)
+    if hour > 23 or minute > 59:
+        return set()
+    return {f"t:{hour:02d}:{minute:02d}"}
+
+
+def _keys_version(m: re.Match[str]) -> set[str]:
+    return {m.group().lower().lstrip("v")}
+
+
 # --------------------------------------------------------------------------- #
 # NAME patterns, in the order they run: (what it recognises, regex, how a match
-# becomes comparison keys). Keys `None` means: blank the match, do not check it.
-# An earlier pattern wins: a hash or a date is claimed before the number pass.
+# becomes comparison keys). An earlier pattern wins: a hash, a MAC or a date is
+# claimed before the number pass. A key function that returns nothing (an
+# impossible date or time) means the match is compared as lower-cased text.
 # --------------------------------------------------------------------------- #
 
 _HEX = "[0-9A-Fa-f]"
@@ -159,9 +181,10 @@ _KeyFn = Callable[[re.Match[str]], set[str]]
 # Kinds a source widens (see _source_support).
 _EMAIL = "e-mail address"
 _TECHNIQUE = "ATT&CK technique id (`T1110`, `T1059.001`)"
+_VERSION = "dotted version of three or more parts (`3.0.9`, `v10.0.19045`)"
 _HOST = "dotted host name (`evil.example`, `web-01.corp.local`), last label starts with a letter"
 
-_NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn | None]] = [
+_NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn]] = [
     (_EMAIL, re.compile(
         rf"(?<![\w.+-])[A-Za-z0-9._%+-]+@{_LABEL}(?:\.{_LABEL})*\.[A-Za-z]{{2,}}(?![\w-])"),
         _keys_text),
@@ -172,9 +195,11 @@ _NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn | None]] = [
         r"(?<![0-9A-Za-z-])CVE-\d{4}-\d{4,}(?![0-9A-Za-z])", re.IGNORECASE), _keys_text),
     ("hex hash, 32+ characters", re.compile(
         rf"(?<![0-9A-Za-z]){_HEX}{{32,}}(?![0-9A-Za-z])"), _keys_text),
-    ("ISO date, optional time (`2025-09-02`, `2025-9-2`, `2025-09-02T02:00:00Z`)", re.compile(
-        r"(?<![\d-])(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})"
-        r"(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?![\d-])"), _keys_iso),
+    ("MAC address, `:` or `-` separated (`00:1a:2b:3c:4d:5e`)", re.compile(
+        rf"(?<![\w:-]){_HEX}{{2}}([:-]){_HEX}{{2}}(?:\1{_HEX}{{2}}){{4}}(?![\w:-])"), _keys_mac),
+    # The time of a date-time (`2025-09-02T02:00:00Z`) is left to the time-of-day row.
+    ("ISO date (`2025-09-02`, `2025-9-2`)", re.compile(
+        r"(?<![\d-])(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})(?![\d-])"), _keys_iso),
     ("date, day month year (`2 September 2025`, `2nd of Sep 2025`)", re.compile(
         rf"(?<![\w.])(?P<d>\d{{1,2}}){_ORDINAL}\s+(?:of\s+)?(?P<mon>{_MONTH_ANY}),?\s+(?P<y>\d{{4}})(?!\d)"),
         _keys_dmy),
@@ -190,9 +215,11 @@ _NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn | None]] = [
         _keys_yearless),
     ("date without a year, month first (`Sep 2`)", re.compile(
         rf"(?<![\w.])(?P<mon>{_MONTH_CAP})\s+(?P<d>\d{{1,2}}){_ORDINAL}(?![\w:])"), _keys_yearless),
-    # Not checked: a model that converts a time zone or rounds would raise a false alarm.
-    ("time of day (`14:05`, `02:00:00`, `2:30 pm`)", re.compile(
-        r"(?<![\w:.])\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s?[AaPp]\.?[Mm]\b\.?)?(?![\w:])"), None),
+    # Also the time after the `T` of an ISO date-time, once the date is blanked.
+    ("time of day (`14:05`, `03:14:07Z`, `2:30 pm`, `02:00 UTC`)", re.compile(
+        r"(?:(?<![\w:.])|(?<=(?<!\w)T))(?P<h>\d{1,2}):(?P<mi>\d{2})(?::\d{2}(?:\.\d+)?)?"
+        r"(?:\s?(?P<ap>[AaPp])(?:\.[Mm]\.|[Mm]\b))?(?:\s?(?:Z|UTC|GMT)\b|[+-]\d{2}:?\d{2})?"
+        r"(?![\w:])"), _keys_time),
     ("IPv4 address", re.compile(
         r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)(?![A-Za-z])"), _keys_text),
     ("IPv6 address, full or compressed with `::`", re.compile(
@@ -201,6 +228,7 @@ _NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn | None]] = [
     ("hex literal (`0x80070005`)", re.compile(rf"(?<![\w.])0[xX]{_HEX}+(?!\w)"), _keys_text),
     (_TECHNIQUE, re.compile(
         r"(?<![0-9A-Za-z])[Tt]\d{4}(?:\.\d{3})?(?![0-9A-Za-z])"), _keys_text),
+    (_VERSION, re.compile(r"(?<![\w.])[vV]?\d+(?:\.\d+){2,}(?![\w.]?\d)"), _keys_version),
     (_HOST, re.compile(rf"(?<![\w.-]){_LABEL}(?:\.{_LABEL})*\.[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]"
                 r"(?![\w-]|\.[A-Za-z0-9])"), _keys_text),
     # A word that starts with a letter and has a digit in it (`web-01`, `da-1003`,
@@ -208,6 +236,10 @@ _NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn | None]] = [
     # is left to the number pass, as a number with a unit.
     ("letters mixed with digits", re.compile(
         r"(?<![A-Za-z0-9_-])[A-Za-z](?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]*[A-Za-z0-9]"), _keys_text),
+    # A word that starts with a digit and has a digit after a letter (`7c4e2b19a0`,
+    # a short hex id). `24h` and `2FA` have no digit after a letter: numbers with a unit.
+    ("digit-led id", re.compile(
+        r"(?<![\w-])\d+[A-Za-z][A-Za-z0-9]*\d[A-Za-z0-9]*(?![\w-])"), _keys_text),
 ]
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -233,11 +265,9 @@ def _extract(text: str) -> tuple[list[_Item], list[_Item]]:
     so positions stay comparable) before the next pattern runs."""
     names: list[_Item] = []
     for kind, pattern, key_fn in _NAME_PATTERNS:
-        def record(m: re.Match[str], kind: str = kind, key_fn: _KeyFn | None = key_fn) -> str:
-            if key_fn is not None:
-                # An impossible date (2025-13-45) is compared as text.
-                keys = key_fn(m) or {m.group().lower()}
-                names.append(_Item(kind, m.start(), m.group(), frozenset(keys)))
+        def record(m: re.Match[str], kind: str = kind, key_fn: _KeyFn = key_fn) -> str:
+            keys = key_fn(m) or {m.group().lower()}
+            names.append(_Item(kind, m.start(), m.group(), frozenset(keys)))
             return " " * len(m.group())
         text = pattern.sub(record, text)
     numbers = [_Item(_number_kind(m, text), m.start(), m.group(),
@@ -285,6 +315,14 @@ def _source_support(sources: Iterable[str]) -> tuple[set[str], set[str]]:
                 # A host also supports its short name (`web-01.corp.local` -> `web-01`);
                 # a sub-technique its parent (`T1059.001` -> `T1059`).
                 names.add(written.split(".", 1)[0])
+            elif item.kind == _VERSION:
+                # A version also supports its shorter versions (`3.0.9.1` -> `3.0.9`),
+                # its major.minor as a number (`3.0`), and each part as a number
+                # (`10.0.19045` -> build `19045`), as when it was read piece by piece.
+                parts = written.lstrip("v").split(".")
+                names.update(".".join(parts[:n]) for n in range(3, len(parts)))
+                numbers.add(_normalise_number(".".join(parts[:2])))
+                numbers.update(_normalise_number(part) for part in parts)
         for item in found_numbers:
             numbers |= item.keys
             if "," in item.written:
