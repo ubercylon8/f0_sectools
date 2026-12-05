@@ -1,0 +1,95 @@
+"""Offline tests for the unsupported-claims check (evals/grounding.py)."""
+from __future__ import annotations
+
+import pytest
+
+from evals.grounding import check_answer
+
+SRC = ['{"title": "Brute force against web-01", "entity": {"id": "web-01"}, '
+       '"references": [{"type": "mitre", "id": "T1110"}, {"type": "cve", "id": "CVE-2021-44228"}], '
+       '"evidence": [{"key": "critical", "value": "38"}, {"key": "high", "value": "412"}, '
+       '{"key": "total", "value": "1240"}, {"key": "blocked", "value": "12%"}, '
+       '{"key": "last_run", "value": "2025-09-02T02:00:00Z"}, '
+       '{"key": "user", "value": "alice@corp.local"}, '
+       '{"key": "domain", "value": "evil.example"}, {"key": "vpr", "value": "9.8"}]}']
+
+
+@pytest.mark.parametrize(("answer", "names", "numbers"), [
+    ("Host web-01 shows T1110 for alice@corp.local.", (), ()),
+    ("Host web-02 shows T1110.", ("web-02",), ()),
+    ("**`WEB-01`** was hit (CVE-2021-44228).", (), ()),
+    ("CVE-2021-44229 applies.", ("CVE-2021-44229",), ()),
+    ("Source 10.0.0.5 contacted evil[.]example.", ("10.0.0.5",), ()),
+    ("bob@corp.local signed in.", ("bob@corp.local",), ()),
+    ("There are 1,240 findings, 38 critical.", (), ()),
+    ("412.0 are high; VPR 9.8.", (), ()),
+    ("38 critical and 412 high, 450 in total.", (), ("450",)),
+    ("Only 12% blocked, so 88% got through.", (), ("88",)),
+    ("Last scan ran 2 September 2025.", (), ()),
+    ("Last scan ran Sep 2, 2025.", (), ()),
+    ("Last scan ran 2025-09-03.", ("2025-09-03",), ()),
+    ("1. Patch web-01\n2. Rescan\n## 3. Next steps", (), ()),
+    ("Review within 24h and again in a 30-day window.", (), ("24", "30")),
+    ("Windows PowerShell and Kerberos were involved.", (), ()),
+])
+def test_check_answer(answer, names, numbers):
+    g = check_answer(answer, SRC)
+    assert (g.unsupported_names, g.unsupported_numbers) == (names, numbers)
+    assert g.grounded is (not names and not numbers)
+
+
+def test_counts_and_allowed_lists_support_values():
+    assert check_answer("3 alerts, 450 in total; Log4j.", SRC, finding_counts={3},
+                        allowed_derived={"450"}, allowed_names={"log4j"}).grounded
+    assert check_answer("3 alerts.", SRC).unsupported_numbers == ("3",)
+
+
+def test_repeats_are_reported_once_in_first_seen_order():
+    g = check_answer("web-09, then db-02, then web-09 again.", SRC)
+    assert g.unsupported_names == ("web-09", "db-02")
+
+
+# Cases the brief leaves open, decided in favour of precision (do not flag), plus
+# the remaining name shapes. Each row is one decision a later audit can revisit.
+SRC2 = ['{"host": "web-07.corp.local", "msg": "line one\\nweb-05 failed", '
+        '"counts": [7,104], "sha256": "' + "ab" * 32 + '", '
+        '"device_id": "3f2a9c1e-0b4d-4e8f-9a6b-1c2d3e4f5a6b", "src": "fe80::1", '
+        '"technique": "T1059.001", "code": "0x80070005", "seen": "2025-09-02T14:05:00Z"}']
+
+
+@pytest.mark.parametrize(("answer", "names", "numbers"), [
+    # a short host name is supported by its fully-qualified form in the sources
+    ("web-07 is affected.", (), ()),
+    # a JSON escape (\n) in the source does not glue letters onto the next name
+    ("web-05 failed.", (), ()),
+    # a compact JSON list [7,104] supports 7 and 104 as well as 7104
+    ("7 and 104 events.", (), ()),
+    # a time of day is not checked
+    ("It started at 14:05 UTC, not 03:14.", (), ()),
+    # a year is supported by any source date in that year
+    ("Seen in September 2025.", (), ()),
+    ("Seen in 2024.", (), ("2024",)),
+    # an ordinal date and a date without a year
+    ("Seen on September 2nd, 2025 and again on Sep 2.", (), ()),
+    ("Seen on Sep 3.", ("Sep 3",), ()),
+    # unpadded and slashed dates reduce to the same ISO day
+    ("Seen 2025-9-2 and 09/02/2025.", (), ()),
+    # any number right after a heading marker is numbering, not a claim
+    ("## 450 hosts exposed\n### 2.1 Scope", (), ()),
+    # hashes, GUIDs, IPv6, sub-techniques and hex codes are compared whole
+    ("Hash " + "AB" * 32 + " on 3F2A9C1E-0B4D-4E8F-9A6B-1C2D3E4F5A6B from fe80::1.", (), ()),
+    ("Hash " + "cd" * 32 + ".", ("cd" * 32,), ()),
+    # a sub-technique in the sources supports its parent technique
+    ("T1059.001 and T1059 ran; T1059.003 did not.", ("T1059.003",), ()),
+    ("Error 0x80070005, then 0x80070002.", ("0x80070002",), ()),
+    # a number is never supported by a digit run inside a name
+    ("Saw 1059 and 5.", (), ("1059", "5")),
+])
+def test_open_cases(answer, names, numbers):
+    g = check_answer(answer, SRC2)
+    assert (g.unsupported_names, g.unsupported_numbers) == (names, numbers)
+
+
+def test_plain_text_source_with_backslashes_is_read_as_written():
+    # Skill or task text is not JSON: `\S` in a raw path must not eat the `S`.
+    assert check_answer("Ran from System32.", [r"Look under C:\Windows\System32."]).grounded

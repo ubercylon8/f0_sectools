@@ -1,0 +1,323 @@
+"""The unsupported-claims check: which names and numbers in a model's answer
+appear in none of its inputs (tool results, the task, the skill text).
+
+Precision comes first. An item reported here must really be absent from the
+sources, so every source goes through the same extraction as the answer, and
+where a case is open the reading that does not flag is chosen.
+
+How it works, for the answer and for each source alike:
+
+1. Undo defanging (``[.]``, ``(.)``, ``[dot]``, ``[@]``) and blank markdown
+   markup (`` ` * [ ] ( ) `` and underscores at the edge of a word).
+2. Run the NAME patterns below in order. Each match is recorded and blanked out
+   of the text, so a later pattern (and the number pass) never sees it again:
+   ``web-01`` never yields the number ``01``.
+3. Every digit run still left is a NUMBER, compared as a whole value.
+
+Answers only: list numbering at the start of a line (``1.``, ``2)``) and the
+number of a markdown heading (``## 3. Next steps``) are blanked first.
+Sources only: each source is read twice, as written and with JSON string
+escapes undone (so ``\\nweb-05`` also reads as ``web-05``); what either
+reading finds is supported.
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date
+
+__all__ = ["Grounding", "check_answer"]
+
+
+@dataclass(frozen=True)
+class Grounding:
+    unsupported_names: tuple[str, ...]  # as written in the answer, first-seen order, no repeats
+    unsupported_numbers: tuple[str, ...]
+
+    @property
+    def grounded(self) -> bool:
+        return not self.unsupported_names and not self.unsupported_numbers
+
+
+# --------------------------------------------------------------------------- #
+# Clean-up applied before extraction
+# --------------------------------------------------------------------------- #
+
+# Defanged dots and at-signs, undone so `evil[.]example` reads as `evil.example`.
+_DEFANG = re.compile(r"\[\.\]|\(\.\)|\[dot\]|\[@\]", re.IGNORECASE)
+# Markdown markup around a token. Underscores only at a word's edge: `_x_`, not `last_run`.
+_MARKUP = re.compile(r"[`*\[\]()]|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])")
+# JSON string escapes in a source: `\\`, `\n`, `\"`, `\u00e9` (one pass, left to right).
+_JSON_ESCAPE = re.compile(r"\\u([0-9A-Fa-f]{4})|\\[\\\"/bfnrt]")
+# Answer only: list numbering at the start of a line (`1.`, `2)`, `**3.**`, `> 4.`).
+_LIST_NUMBER = re.compile(r"^([\s>*_`+-]*)(\d+[.)])(?=\s|\*|$)", re.MULTILINE)
+# Answer only: the number after a heading marker (`## 3.`, `### 2.1`, `## 4 Scope`).
+_HEADING_NUMBER = re.compile(r"^(\s*#{1,6}\s*)(\d+(?:\.\d+)*[.)]?)(?=\s|$)", re.MULTILINE)
+
+
+def _defang_and_strip(text: str) -> str:
+    text = _DEFANG.sub(lambda m: "@" if "@" in m.group() else ".", text)
+    return _MARKUP.sub(" ", text)
+
+
+def _unescape_json(text: str) -> str:
+    def repl(m: re.Match[str]) -> str:
+        return chr(int(m.group(1), 16)) if m.group(1) else " "
+    return _JSON_ESCAPE.sub(repl, text)
+
+
+def _blank_numbering(text: str) -> str:
+    def repl(m: re.Match[str]) -> str:
+        return m.group(1) + " " * len(m.group(2))
+    return _HEADING_NUMBER.sub(repl, _LIST_NUMBER.sub(repl, text))
+
+
+# --------------------------------------------------------------------------- #
+# Dates: reduced to an ISO day (`2025-09-02`), or `--MM-DD` when written without a year
+# --------------------------------------------------------------------------- #
+
+_MONTHS = {
+    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+    "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8,
+    "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+# Longest first, so `September` wins over `Sep` and `Sept` over `Sep`.
+_MONTH_NAMES = sorted(_MONTHS, key=len, reverse=True)
+_MONTH_ANY = "(?i:" + "|".join(_MONTH_NAMES) + r")\b\.?"
+# A month written without a year must be capitalised, so the verb `may` is not a date.
+_MONTH_CAP = "(?:" + "|".join(m.capitalize() for m in _MONTH_NAMES) + r")\b\.?"
+_ORDINAL = r"(?:st|nd|rd|th)?"
+
+
+def _iso_day(year: int, month: int, day: int) -> str | None:
+    try:
+        return date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
+def _month_day(month: int, day: int) -> str | None:
+    # 2024 is a leap year, so 29 February is accepted.
+    return None if _iso_day(2024, month, day) is None else f"--{month:02d}-{day:02d}"
+
+
+def _month_of(written: str) -> int:
+    return _MONTHS[written.lower().rstrip(".")]
+
+
+def _keys_iso(m: re.Match[str]) -> set[str]:
+    day = _iso_day(int(m["y"]), int(m["m"]), int(m["d"]))
+    return {day} if day else set()
+
+
+def _keys_dmy(m: re.Match[str]) -> set[str]:
+    day = _iso_day(int(m["y"]), _month_of(m["mon"]), int(m["d"]))
+    return {day} if day else set()
+
+
+def _keys_slash(m: re.Match[str]) -> set[str]:
+    # `09/02/2025` is ambiguous (US or day-first): either reading counts.
+    a, b, y = int(m["a"]), int(m["b"]), int(m["y"])
+    return {k for k in (_iso_day(y, a, b), _iso_day(y, b, a)) if k}
+
+
+def _keys_yearless(m: re.Match[str]) -> set[str]:
+    key = _month_day(_month_of(m["mon"]), int(m["d"]))
+    return {key} if key else set()
+
+
+def _keys_text(m: re.Match[str]) -> set[str]:
+    return {m.group().lower()}
+
+
+# --------------------------------------------------------------------------- #
+# NAME patterns, in the order they run: (what it recognises, regex, how a match
+# becomes comparison keys). Keys `None` means: blank the match, do not check it.
+# An earlier pattern wins: a hash or a date is claimed before the number pass.
+# --------------------------------------------------------------------------- #
+
+_HEX = "[0-9A-Fa-f]"
+_H16 = _HEX + "{1,4}"
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+
+_KeyFn = Callable[[re.Match[str]], set[str]]
+
+# Kinds a source widens (see _source_support).
+_EMAIL = "e-mail address"
+_TECHNIQUE = "ATT&CK technique id (`T1110`, `T1059.001`)"
+_HOST = "dotted host name (`evil.example`, `web-01.corp.local`), last label starts with a letter"
+
+_NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn | None]] = [
+    (_EMAIL, re.compile(
+        rf"(?<![\w.+-])[A-Za-z0-9._%+-]+@{_LABEL}(?:\.{_LABEL})*\.[A-Za-z]{{2,}}(?![\w-])"),
+        _keys_text),
+    ("GUID", re.compile(
+        rf"(?<![0-9A-Za-z-]){_HEX}{{8}}-(?:{_HEX}{{4}}-){{3}}{_HEX}{{12}}(?![0-9A-Za-z-])"),
+        _keys_text),
+    ("CVE id", re.compile(
+        r"(?<![0-9A-Za-z-])CVE-\d{4}-\d{4,}(?![0-9A-Za-z])", re.IGNORECASE), _keys_text),
+    ("hex hash, 32+ characters", re.compile(
+        rf"(?<![0-9A-Za-z]){_HEX}{{32,}}(?![0-9A-Za-z])"), _keys_text),
+    ("ISO date, optional time (`2025-09-02`, `2025-9-2`, `2025-09-02T02:00:00Z`)", re.compile(
+        r"(?<![\d-])(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})"
+        r"(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?![\d-])"), _keys_iso),
+    ("date, day month year (`2 September 2025`, `2nd of Sep 2025`)", re.compile(
+        rf"(?<![\w.])(?P<d>\d{{1,2}}){_ORDINAL}\s+(?:of\s+)?(?P<mon>{_MONTH_ANY}),?\s+(?P<y>\d{{4}})(?!\d)"),
+        _keys_dmy),
+    ("date, month day year (`Sep 2, 2025`, `September 2nd, 2025`)", re.compile(
+        rf"(?<![\w.])(?P<mon>{_MONTH_ANY})\s+(?P<d>\d{{1,2}}){_ORDINAL},?\s+(?P<y>\d{{4}})(?!\d)"),
+        _keys_dmy),
+    ("date with slashes, either order (`09/02/2025`)", re.compile(
+        r"(?<![\d/])(?P<a>\d{1,2})/(?P<b>\d{1,2})/(?P<y>\d{4})(?![\d/])"), _keys_slash),
+    ("date with slashes, year first (`2025/09/02`)", re.compile(
+        r"(?<![\d/])(?P<y>\d{4})/(?P<m>\d{1,2})/(?P<d>\d{1,2})(?![\d/])"), _keys_iso),
+    ("date without a year, day first (`2 September`)", re.compile(
+        rf"(?<![\w.])(?P<d>\d{{1,2}}){_ORDINAL}\s+(?:of\s+)?(?P<mon>{_MONTH_CAP})"),
+        _keys_yearless),
+    ("date without a year, month first (`Sep 2`)", re.compile(
+        rf"(?<![\w.])(?P<mon>{_MONTH_CAP})\s+(?P<d>\d{{1,2}}){_ORDINAL}(?![\w:])"), _keys_yearless),
+    # Not checked: a model that converts a time zone or rounds would raise a false alarm.
+    ("time of day (`14:05`, `02:00:00`, `2:30 pm`)", re.compile(
+        r"(?<![\w:.])\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s?[AaPp]\.?[Mm]\b\.?)?(?![\w:])"), None),
+    ("IPv4 address", re.compile(
+        r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)(?![A-Za-z])"), _keys_text),
+    ("IPv6 address, full or compressed with `::`", re.compile(
+        rf"(?<![\w:.])(?:(?:{_H16}:){{7}}{_H16}|(?:{_H16}:){{1,7}}:(?:{_H16}(?::{_H16}){{0,6}})?"
+        rf"|::{_H16}(?::{_H16}){{0,6}})(?![\w:])"), _keys_text),
+    ("hex literal (`0x80070005`)", re.compile(rf"(?<![\w.])0[xX]{_HEX}+(?!\w)"), _keys_text),
+    (_TECHNIQUE, re.compile(
+        r"(?<![0-9A-Za-z])[Tt]\d{4}(?:\.\d{3})?(?![0-9A-Za-z])"), _keys_text),
+    (_HOST, re.compile(rf"(?<![\w.-]){_LABEL}(?:\.{_LABEL})*\.[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]"
+                r"(?![\w-]|\.[A-Za-z0-9])"), _keys_text),
+    # A word that starts with a letter and has a digit in it (`web-01`, `da-1003`,
+    # `Log4Shell`, `svc_backup01`). A word that starts with a digit (`24h`, `2FA`)
+    # is left to the number pass, as a number with a unit.
+    ("letters mixed with digits", re.compile(
+        r"(?<![A-Za-z0-9_-])[A-Za-z](?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]*[A-Za-z0-9]"), _keys_text),
+]
+
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+# NUMBERS: a digit run with optional thousands separators and decimals. Whatever
+# follows it (`%`, `h`, `-day`) is ignored.
+_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+
+
+@dataclass(frozen=True)
+class _Item:
+    kind: str
+    pos: int
+    written: str
+    keys: frozenset[str]
+
+
+def _extract(text: str) -> tuple[list[_Item], list[_Item]]:
+    """The names and the numbers in `text`. Each name is blanked (same length,
+    so positions stay comparable) before the next pattern runs."""
+    names: list[_Item] = []
+    for kind, pattern, key_fn in _NAME_PATTERNS:
+        def record(m: re.Match[str], kind: str = kind, key_fn: _KeyFn | None = key_fn) -> str:
+            if key_fn is not None:
+                # An impossible date (2025-13-45) is compared as text.
+                keys = key_fn(m) or {m.group().lower()}
+                names.append(_Item(kind, m.start(), m.group(), frozenset(keys)))
+            return " " * len(m.group())
+        text = pattern.sub(record, text)
+    numbers = [_Item("number", m.start(), m.group(), frozenset({_normalise_number(m.group())}))
+               for m in _NUMBER.finditer(text)]
+    return names, numbers
+
+
+def _normalise_number(written: str) -> str:
+    """`1,240` -> `1240`, `412.0` -> `412`, `007` -> `7`, `9.80` -> `9.8`."""
+    whole, _, frac = written.replace(",", "").partition(".")
+    whole = whole.lstrip("0") or "0"
+    frac = frac.rstrip("0")
+    return f"{whole}.{frac}" if frac else whole
+
+
+def _source_support(sources: Iterable[str]) -> tuple[set[str], set[str]]:
+    """Every name key and number value the sources support."""
+    names: set[str] = set()
+    numbers: set[str] = set()
+    readings = (r for source in sources for r in {source, _unescape_json(source)})
+    for reading in readings:
+        found_names, found_numbers = _extract(_defang_and_strip(reading))
+        for item in found_names:
+            names |= item.keys
+            written = item.written.lower()
+            for key in item.keys:
+                if _ISO_DAY.fullmatch(key):
+                    # A source date also supports the same day written without
+                    # a year, and the year on its own as a number.
+                    names.add("--" + key[5:])
+                    numbers.add(key[:4])
+            if item.kind == _EMAIL:
+                # An e-mail address also supports its user part and its domain.
+                local, _, domain = written.partition("@")
+                names.update((local, domain))
+            elif item.kind in (_HOST, _TECHNIQUE):
+                # A host also supports its short name (`web-01.corp.local` -> `web-01`);
+                # a sub-technique its parent (`T1059.001` -> `T1059`).
+                names.add(written.split(".", 1)[0])
+        for item in found_numbers:
+            numbers |= item.keys
+            if "," in item.written:
+                # Compact JSON lists (`[7,104]`) read like thousands separators:
+                # the parts are supported as well as the joined value.
+                numbers.update(_normalise_number(part) for part in item.written.split(","))
+    return names, numbers
+
+
+def _unsupported(items: list[_Item], supported: set[str]) -> tuple[str, ...]:
+    seen: set[frozenset[str]] = set()
+    out: list[str] = []
+    for item in sorted(items, key=lambda i: i.pos):
+        if item.keys in seen:
+            continue
+        seen.add(item.keys)
+        if not item.keys & supported:
+            out.append(item.written)
+    return tuple(out)
+
+
+def _allowed_name_keys(allowed_names: Collection[str]) -> set[str]:
+    keys: set[str] = set()
+    for allowed in allowed_names:
+        found, _ = _extract(_defang_and_strip(allowed))
+        keys.add(allowed.strip().lower())
+        for item in found:
+            keys |= item.keys
+    return keys
+
+
+def _allowed_number_keys(finding_counts: Collection[int],
+                         allowed_derived: Collection[str]) -> set[str]:
+    keys = {_normalise_number(str(int(n))) for n in finding_counts}
+    for allowed in allowed_derived:
+        m = _NUMBER.search(allowed)
+        if m:
+            keys.add(_normalise_number(m.group()))
+    return keys
+
+
+def check_answer(answer: str, sources: Sequence[str], *,
+                 finding_counts: Collection[int] = (),
+                 allowed_derived: Collection[str] = (),
+                 allowed_names: Collection[str] = ()) -> Grounding:
+    """List the names and numbers in `answer` that none of `sources` contains.
+
+    A number is also supported by `finding_counts` (lengths of the tool result
+    lists) and `allowed_derived` (sums or shares a scenario expects); a name by
+    `allowed_names`. Names compare case-insensitively, numbers as whole values.
+    """
+    source_names, source_numbers = _source_support(sources)
+    source_names |= _allowed_name_keys(allowed_names)
+    source_numbers |= _allowed_number_keys(finding_counts, allowed_derived)
+    names, numbers = _extract(_defang_and_strip(_blank_numbering(answer)))
+    return Grounding(
+        unsupported_names=_unsupported(names, source_names),
+        unsupported_numbers=_unsupported(numbers, source_numbers),
+    )
