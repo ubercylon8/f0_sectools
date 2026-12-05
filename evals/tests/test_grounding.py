@@ -326,3 +326,51 @@ def test_only_score_names_are_a_term_number_compound():
     assert _report11("A CVSS-10 RCE") == ((), ())
     assert _report11("a VPR-9.8 finding") == ((), ())
     assert _report11("a CVSS-7.3 issue") == ((), ("7.3",))
+
+
+# --- second batch: three more false alarms found in the lean+tool arm -----
+
+U = ['{"sid": "6efecb73-1a2b-4c3d-8e9f-0a1b2c3d4e5f", '
+     '"user_id": "db675600-aaaa-4bbb-8ccc-ddddeeeeffff", '
+     '"ids": ["da-1003", "da-1007", "da-1008", "da-1011"], '
+     '"observed_at": "2026-12-04T09:12:00Z", "events": "6", "hosts": "27"}']
+
+
+def _reportU(answer, sources=U):
+    g = check_answer(answer, sources)
+    return g.unsupported_names, g.unsupported_numbers
+
+
+def test_first_segment_of_a_source_uuid():
+    assert _reportU("Sensor (6efecb73) is online") == ((), ())
+    assert _reportU("user (db675600…) is at risk") == ((), ())
+    assert _reportU("(sid 6efecb73-...)") == ((), ())
+    assert _reportU("(sid 6efecb73-…)") == ((), ())
+    assert _reportU("(sid 6efecb73...)") == ((), ())
+
+
+def test_other_uuid_segments_stay_reported():
+    assert _reportU("Sensor (6efecb74) is online") == (("6efecb74",), ())
+    assert _reportU("Sensor (1a2b) is online") == (("1a2b",), ())
+    assert _reportU("segment 0a1b2c3d4e5f") == (("0a1b2c3d4e5f",), ())
+    assert _reportU("(sid 6efecb74-...)") == ((), ("74",))
+    assert _reportU("full 6efecb73-1a2b-4c3d-8e9f-0a1b2c3d4e5f") == ((), ())
+    assert _reportU("full 6efecb73-1a2b-4c3d-8e9f-0a1b2c3d4e50") == (
+        ("6efecb73-1a2b-4c3d-8e9f-0a1b2c3d4e50",), ())
+
+
+def test_last_24h_is_judged_like_last_24h_with_a_space():
+    hours = ['{"hours_back": 24, "events": "6"}']
+    assert _reportU("Last-24h telemetry (6 new processes)", hours) == ((), ())
+    assert _reportU("past-24h", hours) == ((), ())
+    assert _reportU("Last 24h telemetry") == ((), ("24",))
+    assert _reportU("Last-24h telemetry") == _reportU("Last 24h telemetry")
+    assert _reportU("host last-24") == (("last-24",), ())
+    assert _reportU("host web-24h") == (("web-24h",), ())
+
+
+def test_id_list_with_the_prefix_written_once():
+    assert _reportU("Close da-1003/1007/1008 and progress da-1011") == ((), ())
+    assert _reportU("Close da-1003/1099") == (("da-1099",), ())
+    assert _reportU("da-1003 / 1099 hosts") == ((), ("1099",))
+    assert _reportU("da-1003/4") == ((), ())

@@ -301,6 +301,18 @@ _SCORE_NAMES = ("cvss", "vpr")
 _SCORE_NUMBER = re.compile(
     r"(?<![\w-])((?i:" + "|".join(_SCORE_NAMES) + r")-)"
     r"(?=\d+(?:\.\d+)?(?![\w-]|\.\d))")
+# `da-1003/1007/1008`: an id (letters, hyphen, digits) followed by further numbers of
+# the same prefix (two digits or more, no spaces around the slash).
+_ID_LIST = re.compile(
+    r"(?<![\w-])(?P<p>[A-Za-z]+)-(?P<first>\d+)(?P<more>(?:/\d{2,})+)(?![\w/-]|\.\d)")
+# The first block of a UUID, as models shorten it: eight hex digits, alone or before
+# `-...` / `...`. Only a block that starts a UUID in the sources is not checked.
+_UUID_HEAD = re.compile(
+    r"(?<![\w-])(?P<h>[0-9A-Fa-f]{8})(?:(?=-(?:\u2026|\.\.\.))|(?![\w-]))")
+_GUID_IN_SOURCE = re.compile(
+    rf"(?<![0-9A-Za-z-])({_HEX}{{8}})-(?:{_HEX}{{4}}-){{3}}{_HEX}{{12}}(?![0-9A-Za-z-])")
+# `last-24h`, `past-7d`: a period, not a name.
+_PERIOD = re.compile(r"(?i:last|past)-(?P<n>\d+)(?i:h|hr|hrs|hours|d|days|m|min|w)")
 # The hour of an ISO date-time whose minutes are a placeholder (`2026-12-04T15:xx`):
 # not a technique id. A `T15` followed by real minutes is left to the time row.
 _ISO_HOUR = re.compile(r"(\d{4}-\d{1,2}-\d{1,2})T\d{2}(?!\d|:\d)")
@@ -310,10 +322,13 @@ _ISO_HOUR = re.compile(r"(\d{4}-\d{1,2}-\d{1,2})T\d{2}(?!\d|:\d)")
 _MONTH_DAY = re.compile(r"(?<![\w.:/-])(\d{1,2})[-/](\d{1,2})(?![\w:/-]|\.\d)")
 
 
-def _extract(text: str, month_days: Collection[str] = ()) -> tuple[list[_Item], list[_Item]]:
+def _extract(text: str, month_days: Collection[str] = (),
+             guid_heads: Collection[str] = ()) -> tuple[list[_Item], list[_Item]]:
     """The names and the numbers in `text`. Each name is blanked (same length,
     so positions stay comparable) before the next pattern runs. `month_days`
-    (keys like `--11-28`, from the sources) lets a bare `11-28` pass unchecked."""
+    (keys like `--11-28`, from the sources) lets a bare `11-28` pass unchecked;
+    `guid_heads` (lower-case first blocks of source UUIDs) does the same for a
+    shortened UUID."""
     names: list[_Item] = []
 
     def day_list(m: re.Match[str]) -> str:
@@ -338,6 +353,17 @@ def _extract(text: str, month_days: Collection[str] = ()) -> tuple[list[_Item], 
 
     text = _DAY_LIST.sub(day_list, text)
     text = _ISO_DAY_LIST.sub(iso_day_list, text)
+    def id_list(m: re.Match[str]) -> str:
+        numbers = [m["first"], *m["more"].split("/")[1:]]
+        for i, n in enumerate(numbers):
+            written = f"{m['p']}-{n}"
+            names.append(_Item("id", m.start() + i, written, frozenset({written.lower()})))
+        return " " * len(m.group())
+
+    text = _ID_LIST.sub(id_list, text)
+    if guid_heads:
+        text = _UUID_HEAD.sub(
+            lambda m: " " * len(m.group()) if m["h"].lower() in guid_heads else m.group(), text)
     # `CVSS-10`, `VPR-9.8`: a score name and a number. The name goes, the number
     # is left to the number pass.
     text = _SCORE_NUMBER.sub(lambda m: " " * len(m[1]), text)
@@ -442,6 +468,7 @@ def _split_compound(name: str, names: set[str], numbers: set[str]
     1. a range of two names (`da-1010-da-1014`): each side judged on its own;
     2. a supported name plus a plain word (`Log4Shell-affected`): nothing;
     3. `top-N` / `bottom-N`: the integer judged by the number rules.
+    4. `last-24h`: the number judged as in `last 24h`.
     """
     hyphens = [i for i, c in enumerate(name) if c == "-"]
     for i in hyphens:
@@ -452,6 +479,10 @@ def _split_compound(name: str, names: set[str], numbers: set[str]
         left = _whole_name(name[:i])
         if left and left.keys & names and name[i + 1:].isalpha():
             return [], []
+    period = _PERIOD.fullmatch(name)
+    if period:
+        n = period["n"]
+        return ([], []) if _normalise_number(n) in numbers else ([], [n])
     head, _, rest = name.partition("-")
     if head.lower() in ("top", "bottom") and rest.isdigit():
         if int(rest) <= 10 or _normalise_number(rest) in numbers:
@@ -496,7 +527,11 @@ def check_answer(answer: str, sources: Sequence[str], *,
     source_names |= _allowed_name_keys(allowed_names) | _GENERIC_TERMS
     source_numbers |= _allowed_number_keys(finding_counts, allowed_derived)
     month_days = {k for k in source_names if k.startswith("--")}
-    names, numbers = _extract(_defang_and_strip(_blank_numbering(answer)), month_days)
+    guid_heads = {m[1].lower() for source in sources
+                  for reading in {source, _unescape_json(source)}
+                  for m in _GUID_IN_SOURCE.finditer(_defang_and_strip(reading))}
+    names, numbers = _extract(
+        _defang_and_strip(_blank_numbering(answer)), month_days, guid_heads)
     unsupported_names: list[str] = []
     extra_numbers: list[str] = []
     for written in _unsupported(names, source_names):
