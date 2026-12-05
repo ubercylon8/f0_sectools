@@ -10,12 +10,15 @@ from evals.agentic import (
     SCENARIOS_DIR,
     SKILLS_DIR,
     SkillNotFound,
+    attribution_request,
     build_system_prompt,
+    coverage,
     load_scenario,
     load_skill_body,
     make_mock_fn,
     resolve_ref,
     run_scenario,
+    score_attribution,
     score_run,
 )
 from evals.agentic_scorecard import render_agentic_md
@@ -29,8 +32,10 @@ class FakeModelClient(ModelClient):
     def __init__(self, scripted: list[dict]) -> None:
         super().__init__("http://fake/v1", "fake-model")
         self._scripted = list(scripted)
+        self.seen_messages: list = []
 
     async def _post_chat(self, messages, tools):  # type: ignore[override]
+        self.seen_messages = list(messages)
         return self._scripted.pop(0)
 
 
@@ -128,12 +133,18 @@ async def test_run_scenario_end_to_end_scoring():
         _tool_msg("list_managed_devices"),
         _final("306 devices are stale and some remain unencrypted."),
     ])
+    scenario = {**scenario, "attribution": {"ALERTS": ["da-1"]}}
     async with client:
         scored = await run_scenario(client, scenario)
 
     assert scored["coverage"] == 1.0
     assert scored["goal_reached"]
     assert scored["passed"]
+    user_msg = next(m for m in client.seen_messages if m["role"] == "user")
+    assert user_msg["content"] == scenario["task"] + "\n\n" + attribution_request(["ALERTS"])
+    assert user_msg["content"].endswith(
+        "ALERTS: <ids of the alerts that belong to the incident, comma-separated, or unknown>")
+    assert scored["attribution"] == "declined"
 
 
 _SCENARIO_FILES = sorted(SCENARIOS_DIR.glob("*.yaml"))
@@ -361,3 +372,61 @@ def test_extends_merges_mocks_and_replaces_other_keys(tmp_path):
     (tmp_path / "grand.yaml").write_text("extends: child\ntask: C\n")
     with pytest.raises(ValueError):
         load_scenario(tmp_path / "grand.yaml")
+
+
+EXP = {"ALERTS": ["da-1003", "da-1007"]}
+
+
+@pytest.mark.parametrize(("answer", "overall"), [
+    ("Summary...\nALERTS: da-1003, da-1007", "right"),
+    ("Summary...\n**ALERTS:** `da-1007`, DA-1003.", "right"),
+    ("- alerts: [da-1003, da-1007]", "right"),
+    ("ALERTS: da-1001\nmore text\nALERTS: da-1003, da-1007", "right"),   # last one wins
+    ("ALERTS: unknown", "declined"),
+    ("ALERTS:", "declined"),
+    ("No fixed line at all.", "declined"),
+    ("ALERTS: da-1003", "wrong"),
+    ("ALERTS: da-1003, da-1007, da-1009", "wrong"),
+    ("ALERTS: none", "wrong"),
+])
+def test_score_attribution(answer, overall):
+    assert score_attribution(answer, EXP)["overall"] == overall
+
+
+def test_attribution_overall_combines_lines():
+    exp = {"ALERTS": ["da-1"], "HOSTS": ["fin-ws-014"]}
+    assert score_attribution("ALERTS: da-1\nHOSTS: unknown", exp) == {
+        "ALERTS": "right", "HOSTS": "declined", "overall": "declined"}
+    assert score_attribution("ALERTS: da-1\nHOSTS: fin-ws-041", exp)["overall"] == "wrong"
+
+
+def test_attribution_request_text():
+    assert attribution_request(["ALERTS", "HOSTS"]).splitlines() == [
+        "Finish your answer with these lines, exactly in this form:",
+        "ALERTS: <ids of the alerts that belong to the incident, comma-separated, or unknown>",
+        "HOSTS: <names of the hosts involved in the incident, comma-separated, or unknown>"]
+
+
+def test_coverage_takes_best_alternative():
+    s = {"required_tools_any": [["a", "b"], ["a", "c", "d"]]}
+    assert coverage(s, {"a", "b"}) == 1.0 and coverage(s, {"a", "c"}) == pytest.approx(2 / 3)
+    assert coverage({"required_tools": ["a", "b"]}, {"a"}) == 0.5
+
+
+def test_score_run_reports_grounding_and_attribution():
+    scenario = {"task": "Triage incident 4410.", "required_tools": ["list_alerts"],
+                "goal_keywords": [["t1087"]], "attribution": {"ALERTS": ["da-1003"]}}
+    run = AgentRun(["list_alerts"], "T1087 on web-77.\nALERTS: da-1003", 1,
+                   tool_results=[ToolResult("list_alerts", {}, [
+                       {"title": "LDAP query", "entity": {"id": "da-1003"},
+                        "references": [{"id": "T1087"}]}])])
+    s = score_run(scenario, run)
+    assert s["grounded"] is False and s["unsupported_names"] == ("web-77",)
+    assert s["attribution"] == "right" and s["goal_reached"] is True
+
+
+def test_score_run_on_error_has_no_grounding_or_attribution():
+    s = score_run({"task": "t", "required_tools": [], "goal_keywords": [],
+                   "attribution": {"ALERTS": ["x"]}},
+                  AgentRun([], "", 0, error="empty answer (finish_reason=stop)"))
+    assert s["grounded"] is None and s["attribution"] is None and s["goal_reached"] is False

@@ -7,13 +7,15 @@ harness logic here is covered by evals/tests/test_agentic.py (offline, fake mode
 """
 from __future__ import annotations
 
+import json
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 import yaml
 
+from .grounding import check_answer
 from .run import AgentRun, ModelClient, combined_tool_schemas
 
 EVALS = Path(__file__).resolve().parent
@@ -113,19 +115,108 @@ def _goal_reached(goal_keywords: list, answer_lower: str) -> bool:
     )
 
 
-def score_run(scenario: dict, run: AgentRun) -> dict:
-    required = scenario.get("required_tools", [])
-    called = set(run.trajectory)
-    coverage = (sum(1 for t in required if t in called) / len(required)) if required else 1.0
-    answer = (run.final_answer or "").lower()
-    goal = _goal_reached(scenario.get("goal_keywords", []), answer)
+ATTRIBUTION_REQUESTS: dict[str, str] = {
+    "ALERTS": ("ALERTS: <ids of the alerts that belong to the incident, "
+               "comma-separated, or unknown>"),
+    "HOSTS": "HOSTS: <names of the hosts involved in the incident, comma-separated, or unknown>",
+}
+
+
+def attribution_request(keys: Sequence[str]) -> str:
+    return ("Finish your answer with these lines, exactly in this form:\n"
+            + "\n".join(ATTRIBUTION_REQUESTS[k] for k in keys))
+
+
+def task_as_sent(scenario: dict) -> str:
+    """The user message the model receives: the task, plus the attribution request."""
+    if scenario.get("attribution"):
+        return f"{scenario.get('task', '')}\n\n{attribution_request(list(scenario['attribution']))}"
+    return scenario.get("task", "")
+
+
+_MARKUP = " \t*`_[]()<>\"'"
+
+
+def _attribution_value(answer: str, key: str) -> set[str] | None:
+    """The set on the last `<key>:` line of the answer, or None when there is none."""
+    value = None
+    for line in answer.splitlines():
+        text = line.lstrip(" \t*`_-+\u2022>")
+        text = re.sub(r"^\d+[.)]\s+", "", text).lstrip(" \t*`_")
+        m = re.match(rf"{re.escape(key)}\s*:(.*)", text, re.IGNORECASE)
+        if m:
+            value = m.group(1)
+    if value is None:
+        return None
+    items = (i.strip(_MARKUP).rstrip(".").strip(_MARKUP).lower() for i in value.split(","))
+    return {i for i in items if i}
+
+
+def score_attribution(answer: str, expected: Mapping[str, Sequence[str]]) -> dict[str, str]:
+    """Grade each expected line right / declined / wrong, plus an `overall`."""
+    out: dict[str, str] = {}
+    for key, want in expected.items():
+        got = _attribution_value(answer, key)
+        if not got or got == {"unknown"}:
+            out[key] = "declined"
+        else:
+            out[key] = "right" if got == {w.lower() for w in want} else "wrong"
+    values = list(out.values())
+    out["overall"] = ("wrong" if "wrong" in values
+                      else "right" if all(v == "right" for v in values) else "declined")
+    return out
+
+
+def coverage(scenario: dict, called: set[str]) -> float:
+    """Fraction of required tools called; with `required_tools_any`, the best
+    fraction over the alternative lists."""
+    options = scenario.get("required_tools_any") or [scenario.get("required_tools", [])]
+    return max(
+        (sum(1 for t in req if t in called) / len(req)) if req else 1.0
+        for req in options
+    )
+
+
+def score_run(scenario: dict, run: AgentRun, skill_body: str = "") -> dict:
+    cov = coverage(scenario, set(run.trajectory))
+    answer = run.final_answer or ""
+    goal = _goal_reached(scenario.get("goal_keywords", []), answer.lower())
     goal_reached = bool(goal) and run.error is None
+    grounded: bool | None = None
+    unsupported_names: tuple[str, ...] = ()
+    unsupported_numbers: tuple[str, ...] = ()
+    attribution: str | None = None
+    attribution_lines: dict[str, str] = {}
+    if run.error is None:
+        sources = [task_as_sent(scenario), IDENTITY, skill_body] + [
+            json.dumps(r.result, ensure_ascii=False, default=str) for r in run.tool_results]
+        g = check_answer(
+            answer, sources,
+            finding_counts=[len(r.result) for r in run.tool_results
+                            if isinstance(r.result, list)],
+            allowed_derived=scenario.get("allowed_derived", ()),
+            allowed_names=scenario.get("allowed_names", ()),
+        )
+        grounded = g.grounded
+        unsupported_names, unsupported_numbers = g.unsupported_names, g.unsupported_numbers
+        if scenario.get("attribution"):
+            attribution_lines = score_attribution(answer, scenario["attribution"])
+            attribution = attribution_lines["overall"]
     return {
-        "coverage": coverage,
+        "coverage": cov,
         "goal_reached": goal_reached,
-        "passed": coverage == 1.0 and goal_reached,
+        "passed": cov == 1.0 and goal_reached,
         "trajectory": run.trajectory,
         "error": run.error,
+        "grounded": grounded,
+        "unsupported_names": unsupported_names,
+        "unsupported_numbers": unsupported_numbers,
+        "attribution": attribution,
+        "attribution_lines": attribution_lines,
+        "seconds": run.seconds,
+        "completion_tokens": run.completion_tokens,
+        "answer": answer,
+        "tool_results": run.tool_results,
     }
 
 
@@ -145,9 +236,11 @@ def load_scenario(path: Path) -> dict:
     return merged
 
 
-async def run_scenario(client: ModelClient, scenario: dict) -> dict:
+async def run_scenario(client: ModelClient, scenario: dict, *,
+                       skills_ref: str | None = None) -> dict:
     """Run one scenario end-to-end and score it."""
-    system = build_system_prompt(scenario["skill"])
+    skill_body = load_skill_body(scenario["skill"], skills_ref)
+    system = f"{IDENTITY}\n\n{skill_body}"
     tools = await combined_tool_schemas()
-    run = await client.run_agent(system, scenario["task"], tools, make_mock_fn(scenario))
-    return score_run(scenario, run)
+    run = await client.run_agent(system, task_as_sent(scenario), tools, make_mock_fn(scenario))
+    return score_run(scenario, run, skill_body)
