@@ -87,8 +87,9 @@ Run the matrix (evict between models on a memory-constrained box, as with the sc
 Results render to `evals/AGENTIC.md`: one table per scenario, one row per model and
 **arm** (an arm is a label for which skill text the run used), with six values per row:
 coverage, goal, grounded (the answer names nothing the tools did not return),
-attribution (`right/declined/wrong`, `–` when the scenario has none), median seconds and
-median completion tokens. `err` means every run errored; `–` means not run or not
+attribution (`right/declined/wrong`, `–` when the scenario has none), median seconds,
+median completion tokens, and errors as `errored/runs` (for example `1/10`). `err` in the
+six measure columns means every run errored; `–` means not run or not
 available. The July 2026 table (older models, older scoring) is kept in
 [`AGENTIC-2026-07.md`](AGENTIC-2026-07.md). Ministral 3 was removed from `models.yaml` —
 it emits no OpenAI `tool_calls`, so it scores 0 on both evals.
@@ -108,8 +109,11 @@ Flags added for arms and reasoning models:
 Run one model per command (`--models <tag>`); each cell is saved to
 `evals/results/agentic-<date>.json` as it completes (write-then-rename), and a later
 command adds to the file and keeps the earlier models' columns. Existing cells are
-skipped unless `--force`. Each cell stores the skill ref and the tools commit
-(`+dirty` when the tree had changes), plus every run's answer, trajectory and tool
+skipped unless `--force` (a warning on stderr names the cell when its stored skill ref
+differs from this command's). An unknown `--models` tag or a `--scenarios` glob that
+matches nothing exits with an error listing the valid choices, before any model call. Each cell stores the skill ref and the tools commit
+(`+dirty` when the tree had changes, ignoring the generated `AGENTIC.md`), the skill text
+the model was sent (`skill_body`, which `--rescore` grounds against), plus every run's answer, trajectory and tool
 results, which is what `--rescore` works from.
 
 ## Watching a sweep (dashboard)

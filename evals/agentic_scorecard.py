@@ -16,6 +16,7 @@ import json
 import os
 import statistics
 import subprocess
+import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -84,17 +85,21 @@ def load_results(path: Path) -> dict:
     return results
 
 
-def save_results(results: dict, path: Path) -> None:
+def _atomic_write_text(path: Path, text: str) -> None:
     """Write-to-temp-then-rename, so an interrupted run never leaves a truncated file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as f:
-            json.dump(results, f, indent=2, default=str)
+            f.write(text)
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+def save_results(results: dict, path: Path) -> None:
+    _atomic_write_text(path, json.dumps(results, indent=2, default=str))
 
 
 def merge_models(results: dict, file_models: list[dict]) -> None:
@@ -112,13 +117,14 @@ def merge_models(results: dict, file_models: list[dict]) -> None:
 
 
 def tools_sha() -> str:
-    """`git rev-parse HEAD`, with `+dirty` when the working tree has changes."""
+    """`git rev-parse HEAD`, with `+dirty` when the working tree has changes. The
+    generated scoreboard is ignored: the runner itself rewrites it after every cell."""
     def git(*a: str) -> str:
         return subprocess.run(  # noqa: S603 - argument list, no shell
             ["git", *a], cwd=REPO_ROOT, capture_output=True, text=True, check=True,  # noqa: S607
         ).stdout.strip()
     sha = git("rev-parse", "HEAD")
-    return sha + ("+dirty" if git("status", "--porcelain") else "")
+    return sha + ("+dirty" if git("status", "--porcelain", "--", ".", ":!evals/AGENTIC.md") else "")
 
 
 # --- scoring a cell ------------------------------------------------------------------
@@ -179,8 +185,10 @@ def rescore(results: dict) -> dict:
             continue
         _, stem, _ = _split_key(key)
         scenario = load_scenario(SCENARIOS_DIR / f"{stem}.yaml")
-        ref = cell.get("skills_ref", "worktree")
-        body = load_skill_body(scenario["skill"], None if ref == "worktree" else ref)
+        body = cell.get("skill_body")
+        if body is None:  # a cell stored before skill_body existed: read by its ref
+            ref = cell.get("skills_ref", "worktree")
+            body = load_skill_body(scenario["skill"], None if ref == "worktree" else ref)
         scored = []
         for d in cell["details"]:
             run = AgentRun(
@@ -201,12 +209,14 @@ def _pct(x: float | None) -> str:
 
 
 def _row_values(cell: dict | None) -> list[str]:
-    """The six values for one cell: coverage, goal, grounded, attribution, median s,
-    median completion tokens. A missing value is a dash; an all-error cell is `err`."""
+    """The seven values for one cell: coverage, goal, grounded, attribution, median s,
+    median completion tokens, errors/runs. A missing value is a dash; in an all-error
+    cell the six measures are `err`."""
     if cell is None:
-        return [_DASH] * 6
+        return [_DASH] * 7
+    errors = f"{cell.get('errors', 0)}/{cell.get('runs', 0)}"
     if cell.get("runs") and cell.get("errors", 0) >= cell["runs"]:
-        return ["err"] * 6
+        return ["err"] * 6 + [errors]
     att = cell.get("attribution")
     attribution = (_DASH if not att else
                    f"{att['right']:.0%}/{att['declined']:.0%}/{att['wrong']:.0%}")
@@ -215,7 +225,7 @@ def _row_values(cell: dict | None) -> list[str]:
     return [_pct(cell.get("coverage")), _pct(cell.get("goal_rate")),
             _pct(cell.get("grounded_rate")), attribution,
             _DASH if sec is None else f"{sec:.1f}",
-            _DASH if tok is None else f"{tok:.0f}"]
+            _DASH if tok is None else f"{tok:.0f}", errors]
 
 
 def render_agentic_md(results: dict) -> str:
@@ -241,15 +251,16 @@ def render_agentic_md(results: dict) -> str:
         "used). Columns: **coverage** and **goal** over all runs; **grounded** (the answer "
         "names nothing the tools did not return) and **attribution** (`right/declined/wrong`) "
         "over runs that did not error; **median s** and **median completion tokens** per "
-        "run. `err` = every run errored; `–` = not run or not available.",
+        "run; **errors** is errored runs / runs. `err` = every run errored; "
+        "`–` = not run or not available.",
     ]
     for scn in scenarios:
         arms = sorted({a for _, s, a in keys if s == scn},
                       key=lambda a: (a != DEFAULT_ARM, a))
         lines += ["", f"## {scn}", "",
                   "| Model | Arm | Coverage | Goal | Grounded | Attribution "
-                  "| Median s | Median tokens |",
-                  "|---|---|---|---|---|---|---|---|"]
+                  "| Median s | Median tokens | Errors |",
+                  "|---|---|---|---|---|---|---|---|---|"]
         for m in models:
             for arm in arms:
                 vals = _row_values(cells.get(cell_key(m["tag"], scn, arm)))
@@ -295,7 +306,7 @@ def write_agentic_md(results: dict, path: Path | None = None) -> None:
         tail = _FINDINGS_MARKER + existing.split(_FINDINGS_MARKER, 1)[1]
     else:
         tail = _FINDINGS_MARKER + "\n"
-    path.write_text(table + "\n" + tail)
+    _atomic_write_text(path, table + "\n" + tail)
 
 
 # --- command line --------------------------------------------------------------------
@@ -304,13 +315,29 @@ def _selected_scenarios(pattern: str) -> list[tuple[str, dict]]:
     return [(p.stem, load_scenario(p)) for p in sorted(SCENARIOS_DIR.glob(f"{pattern}.yaml"))]
 
 
-async def _amain(args: argparse.Namespace) -> None:
+def _select(args: argparse.Namespace) -> tuple[list[dict], list[dict], list[tuple[str, dict]]]:
+    """The models file, the chosen models and the chosen scenarios; exits with a clear
+    message (before any model call) when the selection matches nothing."""
     file_models = load_models(Path(args.models_file))
     models = file_models
     if args.models:
-        wanted = {t.strip() for t in args.models.split(",")}
+        wanted = [t.strip() for t in args.models.split(",") if t.strip()]
+        valid = [m["tag"] for m in file_models]
+        unknown = [t for t in wanted if t not in valid]
+        if unknown:
+            raise SystemExit(f"unknown model tag(s) {', '.join(unknown)} for "
+                             f"{args.models_file}; valid tags: {', '.join(valid)}")
         models = [m for m in file_models if m["tag"] in wanted]
     scenarios = _selected_scenarios(args.scenarios)
+    if not scenarios:
+        stems = sorted(p.stem for p in SCENARIOS_DIR.glob("*.yaml"))
+        raise SystemExit(f"--scenarios {args.scenarios!r} matches no scenario; "
+                         f"valid stems: {', '.join(stems)}")
+    return file_models, models, scenarios
+
+
+async def _amain(args: argparse.Namespace) -> None:
+    file_models, models, scenarios = _select(args)
     ref_sha = resolve_ref(args.skills_ref) if args.skills_ref else None
     stored_ref = ref_sha or "worktree"
     sha = tools_sha()
@@ -328,10 +355,16 @@ async def _amain(args: argparse.Namespace) -> None:
             for name, scenario in scenarios:
                 key = cell_key(m["tag"], name, args.arm)
                 if key in cells and not args.force:
+                    if cells[key].get("skills_ref") != stored_ref:
+                        print(f"warning: {key} already exists with skills_ref "
+                              f"{cells[key].get('skills_ref')}, this command uses {stored_ref}; "
+                              "skipped (use --force to re-run)", file=sys.stderr)
                     continue
+                skill_body = load_skill_body(scenario["skill"], ref_sha)
                 scored = [await run_scenario(client, scenario, skills_ref=ref_sha)
                           for _ in range(args.runs)]
-                cells[key] = {**summarise(scored), "skills_ref": stored_ref, "tools_sha": sha}
+                cells[key] = {**summarise(scored), "skills_ref": stored_ref, "tools_sha": sha,
+                              "skill_body": skill_body}
                 merge_models(results, file_models)
                 save_results(results, results_path)
                 write_agentic_md(results)
@@ -356,12 +389,19 @@ def _rescore_main(args: argparse.Namespace) -> None:
     print(f"Re-scored {results_path.name}; wrote {AGENTIC_MD}")
 
 
+def _positive_int(text: str) -> int:
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return n
+
+
 def main() -> None:
     p = argparse.ArgumentParser(
         description="f0_sectools agentic skill scorecard (skill x model x arm)"
     )
     p.add_argument("--base-url", default="http://localhost:11434/v1")
-    p.add_argument("--runs", type=int, default=1)
+    p.add_argument("--runs", type=_positive_int, default=1)
     p.add_argument(
         "--models",
         default=None,

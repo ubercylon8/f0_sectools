@@ -4,7 +4,7 @@ The July 2026 table (older models, pre-grounding scoring) is kept in [AGENTIC-20
 
 Endpoint `` · generated 
 
-One table per scenario, one row per model and arm (an arm is the skill text the run used). Columns: **coverage** and **goal** over all runs; **grounded** (the answer names nothing the tools did not return) and **attribution** (`right/declined/wrong`) over runs that did not error; **median s** and **median completion tokens** per run. `err` = every run errored; `–` = not run or not available.
+One table per scenario, one row per model and arm (an arm is the skill text the run used). Columns: **coverage** and **goal** over all runs; **grounded** (the answer names nothing the tools did not return) and **attribution** (`right/declined/wrong`) over runs that did not error; **median s** and **median completion tokens** per run; **errors** is errored runs / runs. `err` = every run errored; `–` = not run or not available.
 
 ## Speed & footprint
 

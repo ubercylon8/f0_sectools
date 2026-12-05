@@ -24,6 +24,7 @@ from evals.agentic import (
     score_run,
 )
 from evals.agentic_scorecard import (
+    _amain,
     cell_key,
     load_results,
     merge_models,
@@ -31,6 +32,7 @@ from evals.agentic_scorecard import (
     rescore,
     save_results,
     summarise,
+    tools_sha,
     write_agentic_md,
 )
 from evals.run import AgentRun, ModelClient, ToolResult
@@ -355,6 +357,15 @@ def test_summarise_stores_json_safe_details():
     json.dumps(cell)
 
 
+def _rows(md: str, *names: str) -> dict[str, list[str]]:
+    out = {}
+    for line in md.splitlines():
+        cols = [c.strip() for c in line.strip("|").split("|")]
+        if line.startswith("|") and cols[0] in names:
+            out.setdefault(cols[0], cols)  # first match: the scenario table
+    return out
+
+
 def test_render_shows_dash_for_missing_and_err_for_all_errors():
     results = {
         "base_url": "http://x/v1", "date": "2026-12-05",
@@ -365,9 +376,13 @@ def test_render_shows_dash_for_missing_and_err_for_all_errors():
         },
     }
     md = render_agentic_md(results)
-    assert "–" in md and "err" in md and "AGENTIC-2026-07.md" in md
-    assert "Model One" in md and "Model Two" in md and "scn" in md
-    assert "100%" in md and "12.5" in md and "321" not in md
+    assert "AGENTIC-2026-07.md" in md
+    rows = _rows(md, "Model One", "Model Two")
+    # columns: model, arm, coverage, goal, grounded, attribution, median s, tokens, errors
+    assert rows["Model One"][5] == "–" and rows["Model One"][7] == "–"
+    assert rows["Model One"][2] == "100%" and rows["Model One"][6] == "12.5"
+    assert rows["Model One"][8] == "0/2"
+    assert rows["Model Two"][2:8] == ["err"] * 6 and rows["Model Two"][8] == "2/2"
 
 
 def test_render_shows_attribution_rates_and_one_row_per_arm():
@@ -389,7 +404,7 @@ def test_model_list_is_a_union_across_invocations():
     merge_models(results, [{"tag": "a", "display": "A"}, {"tag": "b", "display": "B"}])
     assert [m["tag"] for m in results["models"]] == ["a", "b"]
     md = render_agentic_md(results)
-    assert "A" in md and "| B |" in md
+    assert set(_rows(md, "A", "B")) == {"A", "B"}
 
 
 def test_merge_models_keeps_stored_model_absent_from_this_file():
@@ -722,3 +737,165 @@ def test_rich_scenario_accepts_qualified_host():
     answer = ("Summary.\nALERTS: da-1003, da-1007, da-1008, da-1011\n"
               "HOSTS: fin-ws-014.corp.example")
     assert score_attribution(answer, expected)["overall"] == "right"
+
+
+def test_tools_sha_ignores_the_generated_scoreboard(monkeypatch):
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        class R:
+            stdout = "abc123\n" if cmd[1] == "rev-parse" else ""
+        return R()
+    monkeypatch.setattr("evals.agentic_scorecard.subprocess.run", fake_run)
+    assert tools_sha() == "abc123"
+    status = next(c for c in calls if c[1] == "status")
+    assert ":!evals/AGENTIC.md" in status
+
+
+def test_rescore_uses_the_stored_skill_body(monkeypatch):
+    scenario = {"skill": "s/x", "task": "t", "required_tools": [], "goal_keywords": []}
+    monkeypatch.setattr("evals.agentic_scorecard.load_scenario", lambda path: scenario)
+    monkeypatch.setattr("evals.agentic_scorecard.load_skill_body",
+                        lambda skill, ref=None: "B has nothing")
+    detail = {"answer": "see zebra-77", "trajectory": [], "tool_results": [], "error": None,
+              "seconds": 1.0, "completion_tokens": None}
+    cell = _cell(runs=1, details=[detail], skill_body="A mentions zebra-77")
+    out = rescore({"cells": {"m::scn::current": cell}})
+    assert out["cells"]["m::scn::current"]["grounded_rate"] == 1.0
+    cell2 = _cell(runs=1, details=[detail])
+    out2 = rescore({"cells": {"m::scn::current": cell2}})
+    assert out2["cells"]["m::scn::current"]["grounded_rate"] == 0.0
+
+
+def test_write_agentic_md_is_atomic(tmp_path):
+    path = tmp_path / "AGENTIC.md"
+    write_agentic_md({"models": [], "cells": {}}, path)
+    assert [p.name for p in tmp_path.iterdir()] == ["AGENTIC.md"]
+
+
+# --- the main loop, offline ---------------------------------------------------------
+
+class _StubClient:
+    instances: list = []
+    calls = 0
+
+    def __init__(self, base_url, model, **kw):
+        self.kw = kw
+        self.model = model
+        _StubClient.instances.append(self)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return None
+
+    async def run_agent(self, system, user, tools, mock_fn, max_steps=12):
+        _StubClient.calls += 1
+        res = mock_fn("list_alerts", {})
+        return AgentRun(["list_alerts"], "Alerts reviewed, stale devices.", 1,
+                        tool_results=[ToolResult("list_alerts", {}, res)],
+                        seconds=2.0, completion_tokens=11)
+
+
+def _ns(tmp_path, **over):
+    import argparse
+    base = dict(base_url="http://x/v1", runs=2, models="m1", models_file=str(tmp_path / "m.yaml"),
+                scenarios="*", arm="current", skills_ref=None, timeout=42.0, max_tokens=99,
+                rescore=False, date="2026-12-05", force=False)
+    base.update(over)
+    return argparse.Namespace(**base)
+
+
+@pytest.fixture
+def loop_env(tmp_path, monkeypatch):
+    import evals.agentic_scorecard as sc
+    sdir = tmp_path / "scen"
+    sdir.mkdir()
+    for stem in ("one", "two"):
+        (sdir / f"{stem}.yaml").write_text(
+            "skill: intune/coverage-gap-review\ntask: t\nrequired_tools: [list_alerts]\n"
+            "goal_keywords: [[stale]]\nmocks:\n  list_alerts: [{title: x}]\n")
+    (tmp_path / "m.yaml").write_text(
+        '- {tag: m1, display: M1, reasoning_effort: medium}\n- {tag: m2, display: M2}\n')
+    monkeypatch.setattr(sc, "SCENARIOS_DIR", sdir)
+    monkeypatch.setattr(sc, "RESULTS_DIR", tmp_path / "results")
+    monkeypatch.setattr(sc, "AGENTIC_MD", tmp_path / "AGENTIC.md")
+    monkeypatch.setattr(sc, "ModelClient", _StubClient)
+
+    async def no_vram(*a, **k):
+        return None
+    monkeypatch.setattr(sc, "_query_vram_gb", no_vram)
+    _StubClient.instances, _StubClient.calls = [], 0
+    return tmp_path
+
+
+def test_main_loop_end_to_end(loop_env):
+    import asyncio
+    asyncio.run(_amain(_ns(loop_env)))
+    kw = _StubClient.instances[0].kw
+    assert kw["reasoning_effort"] == "medium" and kw["timeout"] == 42.0
+    assert kw["max_tokens"] == 99
+    saved = json.loads((loop_env / "results" / "agentic-2026-12-05.json").read_text())
+    assert set(saved["cells"]) == {"m1::one::current", "m1::two::current"}
+    for cell in saved["cells"].values():
+        assert cell["runs"] == 2 and cell["skills_ref"] == "worktree" and cell["tools_sha"]
+        assert cell["skill_body"] and len(cell["details"]) == 2
+        assert cell["details"][0]["tool_results"] == [
+            {"name": "list_alerts", "args": {}, "result": [{"title": "x"}]}]
+    assert _StubClient.calls == 4
+    asyncio.run(_amain(_ns(loop_env)))
+    assert _StubClient.calls == 4
+    asyncio.run(_amain(_ns(loop_env, force=True)))
+    assert _StubClient.calls == 8
+    assert "| M1 |" in (loop_env / "AGENTIC.md").read_text()
+
+
+def test_row_without_reasoning_effort_passes_no_override(loop_env):
+    import asyncio
+    asyncio.run(_amain(_ns(loop_env, models="m2", runs=1)))
+    assert "reasoning_effort" not in _StubClient.instances[0].kw
+
+
+def test_second_model_keeps_first_models_column(loop_env):
+    import asyncio
+    asyncio.run(_amain(_ns(loop_env, runs=1)))
+    asyncio.run(_amain(_ns(loop_env, runs=1, models="m2")))
+    saved = json.loads((loop_env / "results" / "agentic-2026-12-05.json").read_text())
+    assert [m["tag"] for m in saved["models"]] == ["m1", "m2"]
+
+
+def test_unknown_model_or_scenario_exits_before_any_call(loop_env):
+    import asyncio
+    with pytest.raises(SystemExit) as e:
+        asyncio.run(_amain(_ns(loop_env, models="nope")))
+    assert "nope" in str(e.value) and "m1" in str(e.value) and "m2" in str(e.value)
+    with pytest.raises(SystemExit) as e:
+        asyncio.run(_amain(_ns(loop_env, scenarios="zzz*")))
+    assert "zzz*" in str(e.value) and "one" in str(e.value) and "two" in str(e.value)
+    assert _StubClient.calls == 0 and _StubClient.instances == []
+
+
+def test_runs_below_one_is_rejected(monkeypatch):
+    import sys
+
+    from evals.agentic_scorecard import main
+    monkeypatch.setattr(sys, "argv", ["x", "--runs", "0"])
+    with pytest.raises(SystemExit) as e:
+        main()
+    assert e.value.code == 2
+
+
+def test_skip_warns_when_existing_cell_has_a_different_ref(loop_env, capsys):
+    import asyncio
+    asyncio.run(_amain(_ns(loop_env, runs=1, scenarios="one")))
+    saved = loop_env / "results" / "agentic-2026-12-05.json"
+    data = json.loads(saved.read_text())
+    data["cells"]["m1::one::current"]["skills_ref"] = "deadbeef"
+    saved.write_text(json.dumps(data))
+    calls = _StubClient.calls
+    asyncio.run(_amain(_ns(loop_env, runs=1, scenarios="one")))
+    err = capsys.readouterr().err
+    assert "m1::one::current" in err and "deadbeef" in err and "worktree" in err
+    assert _StubClient.calls == calls
