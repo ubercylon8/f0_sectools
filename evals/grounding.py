@@ -65,24 +65,33 @@ _HEADING_NUMBER = re.compile(
 # is still checked.
 _GENERIC_TERMS = frozenset({
     "ipv4", "ipv6", "sha1", "sha256", "sha512", "md5", "m365", "o365", "oauth2",
-    "ntlmv1", "ntlmv2", "smbv1", "smbv2", "smbv3", "http2",
+    "ntlmv1", "ntlmv2", "smbv1", "smbv2", "smbv3", "http2", "c2",
 })
 
 
 _ALWAYS_HYPHEN = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2212": "-"})
 _SPACES = str.maketrans({c: " " for c in "\u00a0\u2007\u2009\u200a\u202f"})
 _INVISIBLE = str.maketrans({c: None for c in "\u200b\u200c\u200d\u2060\ufeff"})
-# A figure or en dash between two alphanumerics is a hyphen typed by a model
-# (`da\u20131003`); with spaces around it, it is punctuation and stays.
+# A figure or en dash between two alphanumerics joins two values (`da\u20131003`,
+# `09:12\u201310:05`); it becomes ` - ` so each side is read on its own. With spaces
+# around it, it is punctuation and stays.
 _INNER_DASH = re.compile(r"(?<=[^\W_])[\u2012\u2013](?=[^\W_])")
+# One to three digits, then groups of a no-break, thin or narrow no-break space and
+# exactly three digits: a number written with a typographic thousands separator.
+_SPACED_THOUSANDS = re.compile(
+    r"(?<![\d.,])(\d{1,3})((?:[\u00a0\u2009\u202f]\d{3})+)(?!\d)")
 
 
 def normalise_text(text: str) -> str:
     """Undo typographic characters models write inside identifiers: Unicode
     hyphens become `-`, no-break and thin spaces become a space, zero-width
     characters go. Not `unicodedata.normalize`: that turns `\u00b2` and `\u00bd` into digits."""
-    text = text.translate(_ALWAYS_HYPHEN).translate(_SPACES).translate(_INVISIBLE)
-    return _INNER_DASH.sub("-", text)
+    text = text.translate(_ALWAYS_HYPHEN).translate(_INVISIBLE)
+    text = _SPACED_THOUSANDS.sub(
+        lambda m: m.group(1) + re.sub(r"\D", "", m.group(2)), text)
+    text = text.translate(_SPACES)
+    # An en dash between two values is a range (`09:12\u201310:05`), not part of a name.
+    return _INNER_DASH.sub(" - ", text)
 
 
 def _defang_and_strip(text: str) -> str:
@@ -233,8 +242,9 @@ _NAME_PATTERNS: list[tuple[str, re.Pattern[str], _KeyFn]] = [
         rf"(?<![\w.])(?P<mon>{_MONTH_CAP})\s+(?P<d>\d{{1,2}}){_ORDINAL}(?![\w:])"), _keys_yearless),
     # Also the time after the `T` of an ISO date-time, once the date is blanked.
     ("time of day (`14:05`, `03:14:07Z`, `2:30 pm`, `02:00 UTC`)", re.compile(
-        r"(?:(?<![\w:.])|(?<=(?<!\w)T))(?P<h>\d{1,2}):(?P<mi>\d{2})(?::\d{2}(?:\.\d+)?)?"
-        r"(?:\s?(?P<ap>[AaPp])(?:\.[Mm]\.|[Mm]\b))?(?:\s?(?:Z|UTC|GMT)\b|[+-]\d{2}:?\d{2})?"
+        r"(?:(?<![\w:.])|(?<=(?<!\w)T))(?P<h>\d{1,2}):(?P<mi>\d{2})"
+        r"(?:(?::\d{2}(?:\.\d+)?)(?P<zs>[+-]\d{2}:?\d{2})?|(?P<zp>\+\d{2}:?\d{2}))?"
+        r"(?:\s?(?P<ap>[AaPp])(?:\.[Mm]\.|[Mm]\b))?(?:\s?(?:Z|UTC|GMT)\b)?"
         r"(?![\w:])"), _keys_time),
     ("IPv4 address", re.compile(
         r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)(?![A-Za-z])"), _keys_text),
@@ -276,16 +286,46 @@ class _Item:
     keys: frozenset[str]
 
 
-def _extract(text: str) -> tuple[list[_Item], list[_Item]]:
+# `Nov 30/29`: a month-name date followed by further days of the same month.
+_DAY_LIST = re.compile(
+    rf"(?<![\w.])(?P<mon>{_MONTH_CAP})\s+(?P<d>\d{{1,2}}){_ORDINAL}(?P<more>(?:/\d{{1,2}})+)(?![\w:/])")
+# The hour of an ISO date-time whose minutes are a placeholder (`2026-12-04T15:xx`):
+# not a technique id. A `T15` followed by real minutes is left to the time row.
+_ISO_HOUR = re.compile(r"(\d{4}-\d{1,2}-\d{1,2})T\d{2}(?!\d|:\d)")
+# A month and day written without a year (`11-28`, `11/28`). When it reads as a
+# month and day of a date in the sources it is not checked. This also swallows a
+# ratio such as `11/28 of hosts`: accepted, it is the price of the rule.
+_MONTH_DAY = re.compile(r"(?<![\w.:/-])(\d{1,2})[-/](\d{1,2})(?![\w:/-]|\.\d)")
+
+
+def _extract(text: str, month_days: Collection[str] = ()) -> tuple[list[_Item], list[_Item]]:
     """The names and the numbers in `text`. Each name is blanked (same length,
-    so positions stay comparable) before the next pattern runs."""
+    so positions stay comparable) before the next pattern runs. `month_days`
+    (keys like `--11-28`, from the sources) lets a bare `11-28` pass unchecked."""
     names: list[_Item] = []
+
+    def day_list(m: re.Match[str]) -> str:
+        month = _month_of(m["mon"])
+        written = f"{m['mon']} {m['d']}"
+        days = [int(m["d"]), *(int(d) for d in m["more"].split("/")[1:])]
+        for i, day in enumerate(days):
+            key = _month_day(month, day)
+            names.append(_Item("date", m.start() + i, written if i == 0 else str(day),
+                               frozenset({key or str(day)})))
+        return " " * len(m.group())
+
+    text = _DAY_LIST.sub(day_list, text)
+    text = _ISO_HOUR.sub(lambda m: m[1] + " " * (len(m.group()) - len(m[1])), text)
     for kind, pattern, key_fn in _NAME_PATTERNS:
         def record(m: re.Match[str], kind: str = kind, key_fn: _KeyFn = key_fn) -> str:
             keys = key_fn(m) or {m.group().lower()}
             names.append(_Item(kind, m.start(), m.group(), frozenset(keys)))
             return " " * len(m.group())
         text = pattern.sub(record, text)
+    if month_days:
+        text = _MONTH_DAY.sub(
+            lambda m: " " * len(m.group())
+            if f"--{int(m[1]):02d}-{int(m[2]):02d}" in month_days else m.group(), text)
     numbers = [_Item(_number_kind(m, text), m.start(), m.group(),
                      frozenset({_normalise_number(m.group())}))
                for m in _NUMBER.finditer(text)]
@@ -360,6 +400,40 @@ def _unsupported(items: list[_Item], supported: set[str]) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _whole_name(part: str) -> _Item | None:
+    """The one name the check recognises in `part` when it is exactly that name."""
+    found, _ = _extract(_defang_and_strip(part))
+    if len(found) == 1 and found[0].written == part:
+        return found[0]
+    return None
+
+
+def _split_compound(name: str, names: set[str], numbers: set[str]
+                    ) -> tuple[list[str], list[str]] | None:
+    """Reading of a hyphenated name that is not one name, as (unsupported names,
+    unsupported numbers); None when none of the three readings applies.
+
+    1. a range of two names (`da-1010-da-1014`): each side judged on its own;
+    2. a supported name plus a plain word (`Log4Shell-affected`): nothing;
+    3. `top-N`: the integer judged by the number rules.
+    """
+    hyphens = [i for i, c in enumerate(name) if c == "-"]
+    for i in hyphens:
+        left, right = _whole_name(name[:i]), _whole_name(name[i + 1:])
+        if left and right:
+            return [x.written for x in (left, right) if not x.keys & names], []
+    for i in hyphens:
+        left = _whole_name(name[:i])
+        if left and left.keys & names and name[i + 1:].isalpha():
+            return [], []
+    head, _, rest = name.partition("-")
+    if head.lower() == "top" and rest.isdigit():
+        if int(rest) <= 10 or _normalise_number(rest) in numbers:
+            return [], []
+        return [], [rest]
+    return None
+
+
 def _allowed_name_keys(allowed_names: Collection[str]) -> set[str]:
     keys: set[str] = set()
     for allowed in allowed_names:
@@ -395,9 +469,20 @@ def check_answer(answer: str, sources: Sequence[str], *,
     source_names, source_numbers = _source_support(sources)
     source_names |= _allowed_name_keys(allowed_names) | _GENERIC_TERMS
     source_numbers |= _allowed_number_keys(finding_counts, allowed_derived)
-    names, numbers = _extract(_defang_and_strip(_blank_numbering(answer)))
+    month_days = {k for k in source_names if k.startswith("--")}
+    names, numbers = _extract(_defang_and_strip(_blank_numbering(answer)), month_days)
+    unsupported_names: list[str] = []
+    extra_numbers: list[str] = []
+    for written in _unsupported(names, source_names):
+        reading = _split_compound(written, source_names, source_numbers) if "-" in written else None
+        if reading is None:
+            unsupported_names.append(written)
+        else:
+            unsupported_names += reading[0]
+            extra_numbers += reading[1]
+    unsupported_numbers = _unsupported(
+        [n for n in numbers if n.kind != _SMALL_INTEGER], source_numbers)
     return Grounding(
-        unsupported_names=_unsupported(names, source_names),
-        unsupported_numbers=_unsupported(
-            [n for n in numbers if n.kind != _SMALL_INTEGER], source_numbers),
+        unsupported_names=tuple(dict.fromkeys(unsupported_names)),
+        unsupported_numbers=tuple(dict.fromkeys([*unsupported_numbers, *extra_numbers])),
     )

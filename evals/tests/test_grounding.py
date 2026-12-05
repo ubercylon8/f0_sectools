@@ -161,16 +161,99 @@ def test_unicode_hyphen_name_still_reported_when_absent():
 
 @pytest.mark.parametrize(("text", "want"), [
     ("a \u2013 b", "a \u2013 b"),
-    ("da\u20131003", "da-1003"),
-    ("da\u20121003", "da-1003"),
+    ("da\u20131003", "da - 1003"),
+    ("da\u20121003", "da - 1003"),
     ("1 240", "1 240"),
     ("x\u200by", "xy"),
     ("a\u2014b", "a\u2014b"),
     ("a\u2015b", "a\u2015b"),
     ("a\u2010b\u2011c\u2212d", "a-b-c-d"),
-    ("1\u202f240\u00a0x\u2007y\u2009z\u200aw", "1 240 x y z w"),
+    ("1\u202f240\u00a0x\u2007y\u2009z\u200aw", "1240 x y z w"),
     ("\ufeffa\u200cb\u200dc\u2060d", "abcd"),
     ("m\u00b2 and \u00bd", "m\u00b2 and \u00bd"),
 ])
 def test_normalise_text(text, want):
     assert normalise_text(text) == want
+
+
+# --- round 2: more false alarms from the sampled run ----------------------------------
+
+S = ['{"observed_at": "2026-11-28T14:30:00Z", "last_run": "2026-11-30T02:00:00Z", '
+     '"x": "2026-11-29T02:00:00Z", "id": "da-1010", "id2": "da-1014", '
+     '"t": "2026-12-04T09:12:00Z", "t2": "2026-12-04T10:05:00Z", '
+     '"t3": "2026-12-04T15:43:00Z", "title": "Apache Log4Shell remote code execution", '
+     '"n": "1240", "hosts": "27", "limit": 25}']
+
+
+def _report(answer):
+    g = check_answer(answer, S)
+    return g.unsupported_names, g.unsupported_numbers
+
+
+@pytest.mark.parametrize(("text", "want"), [
+    ("1\u202f240", "1240"),
+    ("1\u2009240", "1240"),
+    ("1\u00a0240", "1240"),
+    ("12\u202f345\u202f678 hosts", "12345678 hosts"),
+    ("in 2026\u202f12 hosts", "in 2026 12 hosts"),
+    ("in 2026 12 hosts", "in 2026 12 hosts"),
+    ("5\u202fGB", "5 GB"),
+    ("1\u202f2400", "1 2400"),
+])
+def test_thousands_separator_written_as_a_typographic_space(text, want):
+    assert normalise_text(text) == want
+
+
+def test_thousands_space_in_answers():
+    assert _report("Total 1\u202f240 findings") == ((), ())
+    assert _report("Total 1\u202f250 findings") == ((), ("1250",))
+
+
+def test_en_dash_between_values_is_a_range():
+    assert normalise_text("da\u20131003") == "da - 1003"
+    assert _report("between 09:12\u201310:05") == ((), ())
+    assert _report("alerts (da-1010\u2013da-1014) cluster") == ((), ())
+    assert _report("window 09:00\u201310:05") == (("09:00",), ())
+    g = check_answer("Host pc\u20119.corp.local", ['{"h": "pc-9.corp.local"}'])
+    assert g.grounded
+
+
+def test_hyphenated_ranges_and_compounds():
+    assert _report("alerts (da-1010-da-1014) cluster") == ((), ())
+    assert _report("alerts (da-1010-da-1099) cluster") == (("da-1099",), ())
+    assert _report("window ~09:00-10:05") == (("09:00",), ())
+    assert _report("between 09:12-10:05") == ((), ())
+    assert _report("the 27 Log4Shell-affected hosts") == ((), ())
+    assert _report("the 27 Log4Shock-affected hosts")[0]
+    assert _report("the weak-technique top-25 list") == ((), ())
+    assert _report("the top-40 list") == ((), ("40",))
+    assert _report("top-6 weak list") == ((), ())
+
+
+@pytest.mark.parametrize("name", ["web-01", "srv-27", "fin-ws-099", "evil-host-77"])
+def test_invented_hyphenated_names_stay_reported_whole(name):
+    assert _report(f"host {name} is affected") == ((name,), ())
+
+
+def test_time_zone_offset_is_still_part_of_the_time():
+    g = check_answer("seen at 2026-12-04T09:12:00-05:00", S)
+    assert g.grounded
+
+
+def test_month_and_day_without_a_year():
+    assert _report("compromised since 11-28") == ((), ())
+    assert _report("since 11/28") == ((), ())
+    assert _report("ran Nov 30/29") == ((), ())
+    assert _report("since 10-17") == ((), ("17",))
+    assert _report("ran Nov 30/21") == (("21",), ())
+    # Accepted price of the rule: a ratio that reads as a date is not checked.
+    assert _report("ratio 11/28 of hosts") == ((), ())
+
+
+def test_iso_date_with_a_placeholder_for_the_minutes():
+    assert _report("fall on 2026-12-04T15:xx") == ((), ())
+    assert _report("technique T15 was used") == (("T15",), ())
+
+
+def test_c2_is_a_generic_term():
+    assert _report("went past brute force into C2") == ((), ())
