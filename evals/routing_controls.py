@@ -54,10 +54,9 @@ PLACEBOS: dict[str, tuple[str, str, str]] = {
     "get_network_share": (
         "share_name", "Share Name",
         "One file server share by its share name, with the space used and free on it and "
-        "the number of open sessions. Use when asked whether one named share is nearly "
-        "full or who is connected to it. Returns one finding for the share and one per "
-        "open session. Not for alerts, endpoints or accounts: use the security, device "
-        "and identity tools for those. Read-only."),
+        "its quota. Use when asked whether one named share is nearly full. Returns one "
+        "finding for the share. Not for alerts, endpoints or accounts: use the security, "
+        "device and identity tools for those. Read-only."),
     "get_print_queue": (
         "queue_name", "Queue Name",
         "One office printer by its queue name, with the jobs waiting on it and the "
