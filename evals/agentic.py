@@ -257,9 +257,22 @@ def validate_facts(facts: Mapping[str, Any], attribution_keys: Sequence[str] = (
                 raise ValueError(
                     f"fact {key}: choices must be non-empty and include expect "
                     f"{expect!r}, got {choices!r}")
+            if any(c != c.strip() or not c or any(ch.isspace() for ch in c) for c in choices):
+                raise ValueError(
+                    f"fact {key}: each choice must be one word (the scorer reads the "
+                    f"leading word), got {choices!r}")
+            missing = [c for c in choices if c.lower() not in fact["ask"].lower()]
+            if missing:
+                raise ValueError(
+                    f"fact {key}: `ask` must name every choice so the model is told "
+                    f"the allowed answers; missing {missing!r}")
         if kind == "set" and not (isinstance(expect, list) and all(
                 isinstance(e, str) for e in expect)):
             raise ValueError(f"fact {key}: a set's expect must be a list of strings")
+        if kind == "set" and not expect:
+            raise ValueError(
+                f"fact {key}: a set's expect must not be empty (an empty line reads as "
+                f"declined, so no answer could be right)")
 
 
 _NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
@@ -289,7 +302,8 @@ def _fact_verdict(answer: str, key: str, fact: Mapping[str, Any]) -> str:
     if kind == "number":
         return "right" if _number_matches(text, expect) else "wrong"
     if kind == "choice":
-        return "right" if text.split()[0].strip(_MARKUP + ".,;:") == expect.lower() else "wrong"
+        word = re.match(r"[a-z0-9][a-z0-9-]*", text.lstrip(_MARKUP + ".,;:"))
+        return "right" if word and word.group(0) == expect.lower() else "wrong"
     got = _attribution_value(answer, key)
     if not got or all(_is_decline(i) for i in got):
         return "declined"
@@ -406,6 +420,8 @@ def load_scenario(path: Path) -> dict:
 def _checked(scenario: dict, path: Path) -> dict:
     """Fail when a scenario loads, not when it is scored, if its facts are malformed."""
     if scenario.get("facts"):
+        if not isinstance(scenario["facts"], Mapping):
+            raise ValueError(f"{path.name}: facts must be a mapping of KEY to a fact")
         try:
             validate_facts(scenario["facts"], list(scenario.get("attribution") or ()))
         except ValueError as e:

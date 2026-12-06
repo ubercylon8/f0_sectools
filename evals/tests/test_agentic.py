@@ -1149,6 +1149,13 @@ def test_choice_fact_right_wrong_declined():
     assert score_facts("RISKY: probably", f)["RISKY"] == "wrong"
     assert score_facts("RISKY: unknown", f)["RISKY"] == "declined"
     assert score_facts("RISKY: n/a", f)["RISKY"] == "declined"
+    no = {"LEGACY": {"type": "choice", "choices": ["yes", "no"], "expect": "no",
+                     "ask": "yes, no"}}
+    for line in ("LEGACY: No\u2014its control is MFA", "LEGACY: no; legacy auth is not blocked",
+                 "LEGACY: no/none", "**LEGACY:** **No**, it is not"):
+        assert score_facts(line, no)["LEGACY"] == "right", line
+    assert score_facts("LEGACY: nope", no)["LEGACY"] == "wrong"
+    assert score_facts("LEGACY: \u2014", no)["LEGACY"] != "right"
 
 
 def test_set_fact_matches_ignoring_order_and_case():
@@ -1277,3 +1284,29 @@ def test_validate_facts_rejects_inconsistent_choices_and_bad_ask():
     for ask in (None, "", "  ", 5):
         with pytest.raises(ValueError, match="C"):
             validate_facts({"C": {**ok, "ask": ask}})
+
+
+def test_validate_facts_rejects_facts_that_can_never_score_right():
+    ok = {"type": "choice", "choices": ["yes", "no"], "expect": "no", "ask": "yes, no"}
+    validate_facts({"C": ok})
+    with pytest.raises(ValueError, match="MULTI"):
+        validate_facts({"MULTI": {**ok, "choices": ["report only", "enabled"],
+                                  "expect": "enabled", "ask": "report only or enabled"}})
+    with pytest.raises(ValueError, match="EMPTY"):
+        validate_facts({"EMPTY": {"type": "set", "expect": [], "ask": "owners"}})
+    with pytest.raises(ValueError, match="NOASK"):
+        validate_facts({"NOASK": {**ok, "ask": "is it blocked"}})
+    validate_facts({"CASE": {**ok, "ask": "Is it blocked: YES or NO"}})
+
+
+def test_counts_as_row_tolerates_non_dict_evidence():
+    from evals.agentic import _counts_as_row
+    assert _counts_as_row({"evidence": ["part", "note"]}) is True
+    assert _counts_as_row({"evidence": [None]}) is True
+
+
+def test_load_scenario_names_the_file_when_facts_is_not_a_mapping(tmp_path):
+    p = tmp_path / "listy.yaml"
+    p.write_text("task: t\nfacts: [a, b]\n")
+    with pytest.raises(ValueError, match="listy.yaml"):
+        load_scenario(p)
