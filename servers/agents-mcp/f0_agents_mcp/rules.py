@@ -36,15 +36,22 @@ class Rule:
     applies_to: str  # "endpoint" | "cloud"
     needs: frozenset[str]  # reads this rule cannot be decided without
     action: str  # one sentence for recommended_action
+    # Reads whose absence leaves the rule evaluated but its member list possibly short.
+    partial_without: frozenset[str] = frozenset()
 
+
+# The reads reach is built from; without one, a reach-based list may be short.
+_REACH_READS = frozenset({"roles", "app_permissions", "grants", "agent_users"})
 
 RULES: tuple[Rule, ...] = (
     Rule("unowned_with_reach", "Unowned agent with reach", Severity.high, "cloud",
          frozenset({"owners"}),
-         "Assign an owner or sponsor to this agent, or remove its roles, permissions and grants."),
+         "Assign an owner or sponsor to this agent, or remove its roles, permissions and grants.",
+         _REACH_READS),
     Rule("takeover", "Agent can take over the tenant", Severity.high, "cloud",
          frozenset({"roles", "app_permissions"}),
-         "Remove the privileged role or Graph permission, or confirm the agent needs it."),
+         "Remove the privileged role or Graph permission, or confirm the agent needs it.",
+         frozenset({"agent_users"})),
     Rule("auto_approve_on_server", "Self-approving agent on a server", Severity.high,
          "endpoint", frozenset({"agent_table"}),
          "Turn auto-approve off for this agent or remove it from the server."),
@@ -61,7 +68,8 @@ RULES: tuple[Rule, ...] = (
          "Confirm an AI agent belongs on this server, or remove it."),
     Rule("idle_with_reach", "Idle agent with reach", Severity.medium, "cloud",
          frozenset({"sign_ins"}),
-         "Disable or delete this agent if it is no longer used, or record why it is kept."),
+         "Disable or delete this agent if it is no longer used, or record why it is kept.",
+         _REACH_READS),
     Rule("disabled", "Disabled agent", Severity.info, "cloud", frozenset({"principals"}),
          "Delete the agent if it is not coming back."),
 )
@@ -168,3 +176,8 @@ def severity_of(record: AgentRecord, coverage: frozenset[str], now: datetime) ->
 
 def not_evaluated(coverage: frozenset[str]) -> list[Rule]:
     return [r for r in RULES if not r.needs <= coverage]
+
+
+def incomplete(coverage: frozenset[str]) -> list[Rule]:
+    """Evaluated rules whose member list may be short for want of a read."""
+    return [r for r in RULES if r.needs <= coverage and not r.partial_without <= coverage]

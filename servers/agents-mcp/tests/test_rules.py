@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from f0_agents_mcp import rules
 from f0_agents_mcp.inventory import READS
 from f0_agents_mcp.records import AgentRecord
@@ -272,3 +273,32 @@ def test_missing_sponsors_does_not_make_the_unowned_rules_unevaluated():
     cov = ALL - {"sponsors"}
     keys = [x.key for x in rules.not_evaluated(cov)]
     assert "unowned" not in keys and "unowned_with_reach" not in keys
+
+
+# --- incomplete (P7) ----------------------------------------------------------
+def test_takeover_is_incomplete_without_the_agent_user_read():
+    cov = ALL - {"agent_users"}
+    r = _cloud(reach="role:Global Administrator")
+    assert "takeover" in _keys(r, cov)
+    assert "takeover" in [x.key for x in rules.incomplete(cov)]
+
+
+@pytest.mark.parametrize("read", ["roles", "app_permissions", "grants", "agent_users"])
+@pytest.mark.parametrize("key", ["unowned_with_reach", "idle_with_reach"])
+def test_reach_rules_are_incomplete_when_a_reach_read_is_missing(key, read):
+    cov = ALL - {read}
+    assert key in [x.key for x in rules.incomplete(cov)]
+    assert key not in [x.key for x in rules.not_evaluated(cov)]
+
+
+def test_a_rule_is_never_both_not_evaluated_and_incomplete():
+    cov = ALL - {"sign_ins", "grants"}
+    assert "idle_with_reach" in [x.key for x in rules.not_evaluated(cov)]
+    assert "idle_with_reach" not in [x.key for x in rules.incomplete(cov)]
+    for c in (frozenset(), cov, ALL - {"owners", "roles"}, ALL - {"roles", "sign_ins"}):
+        both = {x.key for x in rules.not_evaluated(c)} & {x.key for x in rules.incomplete(c)}
+        assert not both
+
+
+def test_full_coverage_has_nothing_incomplete():
+    assert rules.incomplete(ALL) == []
