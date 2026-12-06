@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -115,3 +117,38 @@ async def collect_snapshot(gc: Any, *, days: int = 7, now: datetime | None = Non
     records = merge_agent_table(table, cloud) + process
     stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat()
     return Snapshot(tuple(records), frozenset(coverage), tuple(notes), stamp)
+
+
+class SnapshotCache:
+    """Keep one snapshot for `ttl_seconds`; concurrent callers share one collection.
+
+    A collection that raises is not stored, so the next call collects again. A
+    snapshot in which some reads failed is a successful collection and is stored.
+    """
+
+    def __init__(
+        self, ttl_seconds: float = 300.0, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self._ttl = ttl_seconds
+        self._clock = clock
+        self._lock = asyncio.Lock()
+        self._snapshot: Snapshot | None = None
+        self._stored_at = 0.0
+
+    def _fresh(self) -> Snapshot | None:
+        if self._snapshot is not None and self._clock() - self._stored_at < self._ttl:
+            return self._snapshot
+        return None
+
+    async def get(self, collect: Callable[[], Awaitable[Snapshot]]) -> Snapshot:
+        snap = self._fresh()
+        if snap is not None:
+            return snap
+        async with self._lock:
+            snap = self._fresh()  # another caller may have collected while we waited
+            if snap is not None:
+                return snap
+            snap = await collect()
+            self._snapshot = snap
+            self._stored_at = self._clock()
+            return snap

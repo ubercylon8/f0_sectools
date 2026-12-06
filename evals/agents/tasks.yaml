@@ -1,0 +1,53 @@
+# Small-model tool-calling eval task set — AI-agent inventory server (f0-agents).
+#
+# See evals/defender/tasks.yaml for the field schema. evals/test_eval_coverage.py
+# enforces that every agents tool has at least one task and every task names a
+# real tool. Confusers whose right answer is ANOTHER server's tool cannot live in
+# a per-server file (it may only name its own tools); they are in
+# evals/combined/probes.yaml.
+
+- prompt: "How many AI agents do we have, and which risks apply to them?"
+  expect_tool: get_agent_summary
+
+- prompt: "Give me an overview of AI agents in the tenant."
+  expect_tool: get_agent_summary
+
+- prompt: "Which coding agents are running on our devices with auto-approve turned on?"
+  expect_tool: list_endpoint_agents
+  expect_args: { kind: coding_agent, risk: auto_approve }
+
+- prompt: "List the AI tools on our servers."
+  expect_tool: list_endpoint_agents
+  expect_args: { risk: on_server }
+
+- prompt: "Show the local model runners installed on endpoints."
+  expect_tool: list_endpoint_agents
+  expect_args: { kind: model_runner }
+
+- prompt: "Which AI agents on devices are connected to tool servers?"
+  expect_tool: list_endpoint_agents
+  expect_args: { risk: has_tool_servers }
+
+- prompt: "Which of our cloud AI agents have no owner?"
+  expect_tool: list_cloud_agents
+  expect_args: { risk: unowned }
+
+- prompt: "Show the AI agents that hold privileged roles or permissions."
+  expect_tool: list_cloud_agents
+  expect_args: { risk: privileged }
+
+- prompt: "Which cloud agents have not signed in for months?"
+  expect_tool: list_cloud_agents
+  expect_args: { risk: idle }
+
+- prompt: "List the agents with a tenant-wide delegated permission grant."
+  expect_tool: list_cloud_agents
+  expect_args: { risk: tenant_wide_grant }
+
+- prompt: "Show everything about the agent with id proc-1a2b3c4d."
+  expect_tool: get_agent
+  expect_args: { agent_id: proc-1a2b3c4d }
+
+- prompt: "Tell me the full reach of the cloud agent 5e1d0c9a-0b7e-4c1f-9a55-3f2f6c1d7a10."
+  expect_tool: get_agent
+  expect_args: { agent_id: 5e1d0c9a-0b7e-4c1f-9a55-3f2f6c1d7a10 }
