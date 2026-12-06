@@ -92,7 +92,12 @@ def test_summary_finding_is_marked_and_leads_with_the_mark():
 
 def test_more_available_note_is_marked():
     f = more_available_finding("defender", shown=25, total=210)
-    assert [(e.key, e.value) for e in f.evidence] == [("part", "note")]
+    assert [(e.key, e.value) for e in f.evidence] == [
+        ("part", "note"), ("shown", "25"), ("total", "210"),
+    ]
+    assert [e.key for e in more_available_finding("defender", shown=25).evidence] == [
+        "part", "shown",
+    ]
 
 
 def test_is_row_reads_models_and_dumped_dicts():
@@ -111,3 +116,26 @@ def test_is_row_reads_models_and_dumped_dicts():
 
 def test_permission_missing_finding_is_a_row():
     assert is_row(Finding.permission_missing("defender", "Machine.Read.All", "read devices"))
+
+
+def test_is_row_mark_is_only_the_first_pair_with_a_known_value():
+    def mk(*pairs):
+        return Finding(
+            source="x", finding_type="posture", severity="info", title="t",
+            evidence=[Evidence(key=k, value=v) for k, v in pairs],
+        )
+
+    for f in (
+        mk(("host", "a"), ("part", "note")),          # part elsewhere
+        mk(("part", "stdout"), ("host", "a")),        # first, other value
+        mk(("part", "row")),
+    ):
+        assert is_row(f)
+        assert is_row(f.model_dump())
+    assert not is_row(mk(("part", "summary"), ("n", "1")))
+    assert not is_row(mk(("part", "note")).model_dump())
+
+
+def test_is_row_tolerates_non_dict_evidence_in_a_dict_finding():
+    assert is_row({"evidence": ["part", "note"]})
+    assert is_row({"evidence": [None]})

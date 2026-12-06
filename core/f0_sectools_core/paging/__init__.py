@@ -45,16 +45,27 @@ def summary_finding(
     )
 
 
-def is_row(finding: Finding | Mapping[str, Any]) -> bool:
-    """True for a real row; false for a summary or note (evidence has a `part` key).
+_NOT_ROW_MARKS = frozenset({"summary", "note"})
 
-    Accepts a Finding or its dumped dict (`model_dump()` shape).
+
+def is_row(finding: Finding | Mapping[str, Any]) -> bool:
+    """True for a real row; false for a summary or note.
+
+    The mark is the FIRST evidence pair, `part=summary` or `part=note`; a `part`
+    key anywhere else, or first with another value, is ordinary row data.
+    Accepts a Finding or its dumped dict (`model_dump()` shape); malformed
+    evidence in a dict is treated as a row.
     """
     if isinstance(finding, Finding):
-        keys = [e.key for e in finding.evidence]
+        first_key = finding.evidence[0].key if finding.evidence else None
+        first_value = finding.evidence[0].value if finding.evidence else None
     else:
-        keys = [e.get("key") for e in finding.get("evidence") or []]
-    return PART_KEY not in keys
+        evidence = finding.get("evidence") or []
+        first = evidence[0] if isinstance(evidence, Sequence) and evidence else None
+        if not isinstance(first, Mapping):
+            return True
+        first_key, first_value = first.get("key"), first.get("value")
+    return not (first_key == PART_KEY and first_value in _NOT_ROW_MARKS)
 
 
 def clamp_limit(limit: object, default: int = DEFAULT_LIMIT, maximum: int = MAX_LIMIT) -> int:
@@ -125,7 +136,11 @@ def more_available_finding(
         severity=Severity.info,
         title=title,
         entity=Entity(kind=EntityKind.tenant, id=source),
-        evidence=[Evidence(key=PART_KEY, value="note")],
+        evidence=[
+            Evidence(key=PART_KEY, value="note"),
+            Evidence(key="shown", value=str(shown)),
+            *([Evidence(key="total", value=str(total))] if total is not None else []),
+        ],
         recommended_action=RecommendedAction(
             summary=hint or "Add a filter (severity_min, hostname) or raise limit to page further.",
         ),
