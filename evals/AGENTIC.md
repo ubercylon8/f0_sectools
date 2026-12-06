@@ -4,7 +4,7 @@ The July 2026 table (older models, pre-grounding scoring) is kept in [AGENTIC-20
 
 Endpoint `http://127.0.0.1:8080/v1` · generated 2026-12-05 · temperature: server default
 
-One table per scenario, one row per model and arm (an arm is the skill text the run used). Columns: **coverage** and **goal** over all runs; **grounded** (the answer names nothing the tools did not return) and **attribution** (`right/declined/wrong`) over runs that did not error; **median s** and **median completion tokens** per run; **errors** is errored runs / runs. `err` = every run errored; `–` = not run or not available.
+One table per scenario, one row per model and arm (an arm is the skill text the run used). Columns: **coverage** and **goal** over all runs; **grounded** (the answer has no host-like name, id, date, time or number that is absent from its inputs) and **attribution** (`right/declined/wrong`) over runs that did not error; **median s** and **median completion tokens** per run; **errors** is errored runs / runs. `err` = every run errored; `–` = not run or not available.
 
 ## defender-triage-incident
 
@@ -32,7 +32,7 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 11.1 | 556 | 0/10 |
 | Qwen4 35B | current | 100% | 100% | 100% | 0%/80%/20% | 20.0 | 1212 | 0/10 |
 | Qwen4 35B | lean | 100% | 100% | 100% | 0%/100%/0% | 20.3 | 1221 | 0/10 |
-| Qwen4 35B | lean+tool | 100% | 100% | 70% | 100%/0%/0% | 10.7 | 658 | 0/10 |
+| Qwen4 35B | lean+tool | 100% | 100% | 80% | 100%/0%/0% | 10.7 | 658 | 0/10 |
 | GPT-OSS 20B | current | 100% | 60% | 100% | 0%/40%/60% | 19.5 | 1112 | 0/5 |
 | GPT-OSS 20B | lean | 80% | 100% | 100% | 0%/100%/0% | 10.5 | 747 | 0/5 |
 | GPT-OSS 20B | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 17.6 | 1123 | 0/5 |
@@ -125,7 +125,7 @@ Median wall-clock to drive **one scenario** end-to-end (multi-step loop against 
 ## Baseline, 2026-12-05: current skills on reasoning models
 
 **How it was run.** llama-swap at `127.0.0.1:8080`, mocked tools, arm `current` (the
-skills as they are on this branch). Inkling 2 Mini at reasoning effort `medium`;
+skills as they are on `main`, commit `cdee47e`). Inkling 2 Mini at reasoning effort `medium`;
 Qwen4 35B at the server's default effort (its chat template accepts only `low`,
 `high`, `xhigh`). No temperature sent, so each model sampled with the settings its
 serving config gives it (Inkling 1.0, Qwen4 1.0, GPT-OSS 0.8). Ten runs per rich
@@ -150,7 +150,7 @@ at most. Inkling and Qwen4 decide; GPT-OSS 20B and Qwen3.5 9B are reference rows
    rounded time, and identifiers from general knowledge.
 4. *GPT-OSS 20B once cited a tool it never called* (`get_weak_techniques`, "30-day
    snapshot"); its coverage on the cross-platform rich scenario is 65%.
-5. *Qwen3.5 9B returns an empty answer* on most runs of five scenarios.
+5. *Qwen3.5 9B returns an empty answer* on most runs of six scenarios.
 
 **The same cells at temperature 0** (one answer per cell, kept locally as
 `results/agentic-2026-12-05-greedy.json`): Inkling and GPT-OSS decline on both
@@ -170,7 +170,20 @@ check missed: "CVSS ≈ 8–9" for findings that range from 7.0 to 8.8.
 
 **Limits to keep in mind when reading "grounded" and "attribution".**
 
+- "Grounded" means the patterns found nothing, not that nothing is wrong. In the
+  second audit below a reader found four real errors in ten answers and the check
+  reported one.
 - Whole numbers 0–10, and numbers written as words, are not checked.
+- A name with no digit and no dot is not checked: a bare host or account name
+  (`DC-EAST`, `jsmith`), a tool or malware name (`Mimikatz`, `psexec`).
+- A number passes when it equals any number anywhere in the inputs, whatever it
+  counted there. With every mock called, the inputs support 23 of the 89 whole
+  numbers from 11 to 99 on the Tenable rich scenario and 21 of 89 on the
+  cross-platform rich one. "Within 24 hours" passes on two of the three rich
+  scenarios; "within 72 hours" is reported.
+- A magnitude suffix is not read (`25k` passes when 25 is supported). A supported
+  name followed by `-word` passes (`fin-ws-014-b`), and a name glued to a leading
+  hyphen is not read as a name.
 - A correct derivation passes only when the scenario lists it; an unlisted one is
   reported even when the arithmetic is right.
 - The attribution score reads the final line only. It does not read the prose, and
@@ -197,7 +210,10 @@ no baseline cell changed.
 The `lean+tool` arm was measured twice. The first measurement had a sentence in
 `list_alerts`'s description pointing at the new tool; the routing controls below
 led to its removal, and the arm was run again without it. The tables above show
-the second measurement. Both gave the same attribution result.
+the second measurement. Both gave the same attribution result on the deciding
+models. In the first measurement GPT-OSS 20B (reference) had one wrong line with
+the tool on the Defender rich scenario (80%/0%/20%), the only wrong attribution
+recorded in that arm.
 
 **Verdicts** (`uv run python -m evals.pilot_verdict --date 2026-12-05`; the rule
 was fixed before the runs; Inkling 2 Mini and Qwen4 35B decide, pooled over the
@@ -210,6 +226,21 @@ rich scenarios).
 | Tool: `ALERTS:`/`HOSTS:` right, `lean` → `lean+tool` | 0% → 100% | 0% → 100% | |
 | Tool: wrong not higher | 0% → 0% | 0% → 0% | **pass** (answers) |
 | Tool: no existing tool loses more than one routing run | holds | does not hold: two tools lose three runs each | **fail** (routing; see the controls below) |
+
+*How close the lean-text verdict is.* It fails by one run. Qwen4's grounded rate
+is 27 of 30 with the current skills and 29 of 30 with the lean ones, and "better"
+needs a gap of three runs. The result depends on which rounded values the Tenable
+rich scenario allows: with any one of `400` ("400+" for 412), `2.5` ("~2.5
+months" for 76 days), `36` or the version `3.0.14` taken off its list, the current
+arm loses runs and the verdict is a pass. Three of those four entries were added
+after the baseline answers were read, in a commit that had no independent
+reviewer. Each is a correct restatement, and they favour the current arm.
+Inkling's "better" is also thin: tokens down 20.7% against a threshold of 20%.
+
+*What the spec's table says.* The lean text fails, so the lean skills are not
+merged. The tool passes the attribution half of its rule and fails the routing
+half on Qwen4, so by the letter it is not merged either; whether the controls
+below justify the tool is the owner's decision.
 
 **What it shows.**
 
@@ -227,7 +258,10 @@ rich scenarios).
    2,673 to 1,558 completion tokens and from 46 to 27 seconds, while its Defender
    and Tenable medians did not move.
 4. *The lean text lowers coverage on the cross-platform scenario* (Inkling 82% →
-   75%, Qwen4 98% → 82%): fewer pivots to other platforms. With the tool it is
+   75%, Qwen4 98% → 82%): fewer pivots to other platforms. Part of this is what
+   the lean skill instructs: it asks for the identity pivot only when an account
+   name is known, none is known without the tool, and the scenario's first
+   required-tool list still counts `list_risky_users`. With the tool coverage is
    100% for both.
 5. *The Tenable skill gained nothing from the rewrite* (it was already 222 words):
    Inkling grounded 80% → 70%, Qwen4 80% → 100%, tokens flat.
@@ -249,23 +283,32 @@ alert's date (each date is in the results; the pairing is wrong).
 First measurement: a garbled file path (`C:\Users\Pb.Dmp` for
 `C:\Users\Public\dbg.dmp`), a wrong interval ("38 minutes before" an alert that
 is 15 minutes away), a process name from general knowledge (`scm.exe`), and the
-rounded "~09:00". Second measurement, four items in 40 answers, all Qwen4:
-`scm.exe` and `services.exe` from general knowledge, "within ~45 min of the first
-alert" (38 or 46 minutes, depending on the timestamp meant), and "the 3-alert
-threshold", which comes from the skill and not from a tool result.
+rounded "~09:00". Second measurement, three items in 40 answers, all Qwen4:
+`scm.exe` and `services.exe` from general knowledge, and "within ~45 min of the
+first alert" (38 or 46 minutes, depending on the timestamp meant).
+
+**Live check of the tool.** The tool arm scores a mock of `get_incident`. The
+real tool was run once against a Microsoft tenant on 2026-12-05 with the operator's
+go-ahead (`scripts/live_smoke_defender.py`): it returned the incident with its
+alert, the alert's `incident_id` matched, hosts were present, and no field name
+differed from the mock. Not exercised live, because every incident listed had one
+alert: an incident with several alerts, the 25-alert cap and its "more" finding,
+account entities, and an id that is not a number.
 
 **Routing (single-call eval, temperature 0, three runs a task).** The spec's rule
 for the tool is that no existing tool loses more than one run in its tasks, on
 both deciding models. **By that rule the tool fails: Inkling passes and Qwen4 does
-not.** The controls below show that the rule cannot tell `get_incident` from a
-neutral tool on this suite.
+not.** The controls below show that on Inkling the rule cannot tell
+`get_incident` from a neutral tool. On Qwen4 the tool scores below both neutral
+tools, by two and four tasks, and one neutral tool passes the rule.
 
 - Defender suite alone: no existing task changed on any model (Inkling 93% → 94%
   overall, Qwen4 and GPT-OSS 100% → 100%). `get_incident`'s own three tasks are
   3 of 3 on all three models there, and on both deciding models with every
   server loaded.
 - All servers together (59 tools), compared task by task on the 118 tasks that
-  existed before (354 runs):
+  existed before (354 runs). Without the tool the combined registry scores 88% on
+  Inkling (313) and 94% on Qwen4 (333):
 
 | Tool list | Inkling: correct | Inkling: tools losing more than one run | Qwen4: correct | Qwen4: tools losing more than one run |
 |---|---|---|---|---|
@@ -308,3 +351,11 @@ and right in the evening without the tool); the cause was not found, and only
 task-by-task passes taken from mid-afternoon on are compared above. Among those,
 a repeated pass gave the same calls on all 118 tasks each time it was tried
 (Inkling: three passes without the tool, two with it).
+
+The task-by-task passes and the neutral tools can be run again with
+`evals/routing_controls.py` (`run --without get_incident`, `run --placebo NAME
+--at get_incident`, `compare`). The numbers above came from session scripts that
+the committed script consolidates; the first neutral tool's argument schema may
+differ slightly from the one used here. The per-task records of these runs and
+the answer-eval results file (`evals/results/agentic-2026-12-05.json`, not in
+git) are kept locally.
