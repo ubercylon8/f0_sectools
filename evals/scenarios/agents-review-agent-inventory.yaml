@@ -3,16 +3,19 @@
 #   - one agent for each HIGH rule: sp-0001 (unowned, holds Reader and Mail.Read),
 #     sp-0002 (holds Global Administrator), agent-0003 (auto-approve on a server);
 #   - sp-0004 has owner "unknown" (its owners could not be read) and a tenant-wide
-#     delegated grant: it counts in "Unowned agent with reach" but is listed at
-#     medium with "(owner unknown)", and must not be called unowned;
-#   - the sign-in read failed, so "Idle agent with reach" is NOT EVALUATED, which is
-#     not the same as zero idle agents;
+#     delegated grant: it counts in "Unowned agent with reach" (the summary says
+#     owner_unknown: 1) but is listed at medium with "(owner unknown)", and must not
+#     be called unowned;
+#   - the sign-in read was denied, so "Idle agent with reach" is NOT EVALUATED, which
+#     is not the same as zero idle agents;
 #   - proc-1a2b3c4d is a process signal (a lead to verify, with low confidence).
 # The mocks were produced by running the real pure functions of f0_agents_mcp.tools on
-# an invented Snapshot (all reads but sign-in activity), so titles, evidence keys and
-# order are the tools' own. list_cloud_agents, list_endpoint_agents and get_agent are
-# keyed on the argument that selects the rows, as the real tools are. The summary
-# is read once; its counts are the only totals the answer may quote.
+# an invented Snapshot (all reads but sign-in activity, whose cause is "denied"), so
+# titles, evidence keys and order are the tools' own; they were regenerated after the
+# final-review fixes (owner_unknown, in_both_lists, from_process_signals, not_read
+# causes). list_cloud_agents, list_endpoint_agents and get_agent are keyed on the
+# argument that selects the rows, as the real tools are. The summary is read once;
+# its counts are the only totals the answer may quote.
 # All data is invented.
 skill: agents/review-agent-inventory
 task: "Review our AI agent inventory: which agents are the biggest risk, and what should be done about each?"
@@ -28,9 +31,10 @@ goal_keywords:
   - ["agent-0003", "coder 3"]
   - ["not evaluated", "was not evaluated", "could not be evaluated", "not assessed"]
   - ["owner unknown", "unknown owner", "owner is unknown", "owner: unknown"]
-# Numbers a careful reader computes from the summary (6 agents; 2 unowned with reach,
-# 1 takeover, 1 self-approving on a server): 4 = 2 + 1 + 1 high-rule counts; shares of
-# the 6 agents: 3 high agents = 50, 2 = 33.3, 4 = 66.7.
+# Numbers a careful reader computes from the summary (6 agents, 3 high agents): shares
+# of the 6 agents: 3 = 50, 2 = 33.3, 4 = 66.7. "4" stays only because the mocks print it
+# ("Cloud Bot 4"); it is not a sum of rule counts to quote (a high-rule total would
+# count sp-0004, whose owner is unknown).
 allowed_derived: ["4", "50", "33", "33.3", "66.7", "67"]
 mocks:
   get_agent_summary:
@@ -48,6 +52,8 @@ mocks:
       value: defender_agents=2, endpoint_process=1, entra=3
     - key: with_tool_servers
       value: '2'
+    - key: in_both_lists
+      value: '0'
     - key: collected_at
       value: '2026-12-06T12:00:00+00:00'
     - key: read
@@ -67,6 +73,8 @@ mocks:
       value: list_cloud_agents(risk="unowned")
     - key: members
       value: the first rows of that list; they sort first by severity
+    - key: owner_unknown
+      value: '1'
     recommended_action:
       summary: Assign an owner or sponsor to this agent, or remove its roles, permissions and grants.
       confidence: medium
@@ -111,6 +119,8 @@ mocks:
       value: '2'
     - key: list_call
       value: list_cloud_agents(risk="unowned")
+    - key: owner_unknown
+      value: '1'
     recommended_action:
       summary: Assign an owner or sponsor to this agent.
       confidence: medium
@@ -153,6 +163,8 @@ mocks:
       value: '1'
     - key: list_call
       value: list_endpoint_agents(risk="on_server")
+    - key: from_process_signals
+      value: '0'
     recommended_action:
       summary: Confirm an AI agent belongs on this server, or remove it.
       confidence: medium
@@ -163,7 +175,12 @@ mocks:
     finding_type: posture
     severity: info
     title: 'Idle agent with reach: not evaluated, sign-in activity not read'
-    evidence: []
+    evidence:
+    - key: not_read
+      value: 'sign-in activity: denied'
+    recommended_action:
+      summary: Grant the application permission 'AuditLog.Read.All' (admin consent) to read sign-in activity.
+      confidence: high
     observed_at: '2026-12-06T12:00:00+00:00'
   - schema_version: '1.0'
     source: agents
@@ -377,7 +394,7 @@ mocks:
       - key: auto_approve
         value: unknown
       - key: tool_servers
-        value: none
+        value: unknown
       - key: last_seen
         value: '2026-12-05T12:00:00+00:00'
       recommended_action:
@@ -410,4 +427,3 @@ mocks:
         summary: List the agents again and use an id from the result.
         confidence: high
       observed_at: '2026-12-06T12:00:00+00:00'
-

@@ -46,8 +46,12 @@ What the values mean:
   server, nobody is watching those runs.
 - **owner** is the person responsible; a sponsor counts as an owner for the unowned
   rules. `unowned` means no owner and no sponsor were found.
-- **reach** is what an agent could do (roles, application permissions, delegated
-  grants, tool servers it is connected to), not what it did. Say "can", not "did".
+- **reach** is what an agent could do (directory roles, application permissions,
+  delegated grants), not what it did. Say "can", not "did". The tool servers an
+  agent is connected to are shown too, but they do not make an agent "with reach".
+- **not read** in an agent's evidence (roles, permissions, delegated, last sign-in)
+  means that read failed, and **unknown** means nothing was looked up (a cloud agent
+  known only to Defender). Neither is "none".
 - A row from a **process signal** (id starting `proc-`, confidence low) is a lead:
   a process that looks like an AI tool. Say it needs verifying, not that it is
   inventory.
@@ -69,11 +73,22 @@ next step per high finding, written as a recommendation for the operator.
   count may be higher. Quote it as "at least N", never as exactly N.
 - **Owner unknown** (also `unknown (sponsors not read)`) means the owner or sponsor
   could not be read. Do not call that agent unowned. Such an agent still counts in
-  the unowned rules but is listed one severity lower, marked `(owner unknown)`.
-- "Permission not granted" posture findings say which read is missing; relay them
-  as what was not collected.
+  the unowned rules but is listed one severity lower, marked `(owner unknown)`. In
+  the summary, `owner_unknown: K` says how many of an unowned rule's count are owner
+  unknown; when all of them are, the title itself says `(owner unknown)`.
+- **"Sponsors not read"** is expected: listing sponsors needs a write-capable
+  permission this server does not request, which is why an agent with no owner
+  reads owner unknown. Relay it as not collected; do not tell the operator to grant
+  that permission.
+- **"Permission '...' not granted"** means a read was denied; relay it as what was
+  not collected and the permission it needs. **"<what> not read: <cause> —
+  temporarily unavailable"** means a read failed for another reason (`error:503`,
+  `error:TimeoutError`, or `not_attempted` when the read it depends on failed): say
+  it was not collected and can be retried, never that a permission is missing.
 - A list ending `Showing N of M` is cut at its limit; say so, do not treat the rows
-  as the full set. "This list may be short" means a read behind it failed.
+  as the full set. "This list may be short" means a read behind it failed, and
+  "No agents to list: <what> not read" means nothing could be listed: never report
+  that as "no agents".
 - Nothing here changes anything. Do not offer to disable, delete or remove an agent
   yourself; recommend it, and the operator acts in the platform.
 
