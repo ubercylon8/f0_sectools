@@ -616,7 +616,7 @@ def test_gather_marks_a_cut_list_on_its_count_tile(monkeypatch):
     tiles = {m.label: m for m in meta.pillar_metrics}
     assert tiles["no_total"].value == "10+"
     assert tiles["no_total"].detail.startswith("Showing 10; more results available")
-    assert tiles["with_total"].value == "10 of 40"
+    assert tiles["with_total"].value == "10/40"
     assert tiles["with_total"].detail.startswith("Showing 10 of 40")
     assert tiles["not_cut"].value == "10"
     assert tiles["not_cut"].detail == ""
@@ -643,3 +643,55 @@ def test_detection_coverage_pillar_keeps_a_marked_summary_in_first_position(monk
         result = asyncio.run(report_gather._pillar_detection_coverage(168))
 
     assert result == [summary]
+
+
+def _aged_alerts(inside: int, total_rows: int = 15):
+    from datetime import UTC, datetime, timedelta
+    now = datetime.now(UTC)
+    return [Finding(source="defender", finding_type=FindingType.alert, severity=Severity.high,
+                    title=f"Alert {i}",
+                    observed_at=(now - timedelta(hours=1 + i if i < inside else 24 * 30 + i)
+                                 ).isoformat())
+            for i in range(total_rows)]
+
+
+def _gather_defender_alerts(monkeypatch, page):
+    from unittest.mock import AsyncMock, patch
+    for k in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET"):
+        monkeypatch.setenv(f"DEFENDER_{k}", "x")
+    monkeypatch.setitem(report_gather.GATHER_MAP, "detection_engineer",
+                        {"alerts_mitre": report_gather._defender_alerts})
+    with patch("f0_defender_mcp.tools.list_alerts", AsyncMock(return_value=page)):
+        findings, meta = asyncio.run(report_gather.gather("detection-engineer", 168))
+    return findings, meta.pillar_metrics[0]
+
+
+def test_windowed_group_that_lost_rows_to_the_window_reads_its_plain_count(monkeypatch):
+    from f0_sectools_core.paging import more_available_finding
+    page = [*_aged_alerts(3), more_available_finding("defender", shown=15, total=40)]
+    findings, tile = _gather_defender_alerts(monkeypatch, page)
+    assert tile.value == "3" and tile.detail == ""
+    assert len(findings) == 3
+
+
+def test_windowed_group_with_every_row_inside_keeps_a_cut_mark_without_a_total(monkeypatch):
+    from f0_sectools_core.paging import more_available_finding
+    page = [*_aged_alerts(15), more_available_finding("defender", shown=15, total=40)]
+    _findings, tile = _gather_defender_alerts(monkeypatch, page)
+    assert tile.value == "15+"
+
+
+def test_windowed_group_without_a_note_is_unchanged(monkeypatch):
+    _findings, tile = _gather_defender_alerts(monkeypatch, _aged_alerts(15))
+    assert tile.value == "15" and tile.detail == ""
+
+
+def test_a_tile_never_claims_a_total_it_cannot_support(monkeypatch):
+    from f0_sectools_core.paging import more_available_finding
+
+    async def cut(window_hours):
+        return [*_ten_rows(), more_available_finding("entra", shown=10, total=10)]
+
+    monkeypatch.setitem(report_gather.GATHER_MAP, "security_engineer", {"g": cut})
+    _f, meta = asyncio.run(report_gather.gather("security-engineer", 168))
+    assert meta.pillar_metrics[0].value == "10+"

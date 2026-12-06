@@ -41,8 +41,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pair `part: note` (plus `shown`, and `total` when the platform gave one), and
   a summary carries `part: summary`; the mark is only the first evidence pair.
   In a persona report, notes and summaries are not rows and are not counted. A
-  group whose list was cut shows it on its count tile (`10+`, or `10 of 40`
-  when the total is known) with the note as the tile's detail. No tool returns
+  group whose list was cut reads `10+` on its count tile, or `10/40` when the
+  platform's total is known and larger than the rows shown. A group filtered
+  to the report window counts only the window. No tool returns
   a summary yet; the Entra tools are first.
 - **Typed fact lines in the answer eval** — a scenario can declare `facts:`
   (a number, a choice, or a set) that the model must state on a fixed line, each
