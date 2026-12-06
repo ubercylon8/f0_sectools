@@ -8,10 +8,10 @@ Read-only [Model Context Protocol](https://modelcontextprotocol.io) server for
 | Tool | Graph endpoint | Permission |
 |------|----------------|------------|
 | `list_risky_users` | `/identityProtection/riskyUsers` | `IdentityRiskyUser.Read.All` (P2) |
-| `get_user_risk` | `/identityProtection/riskyUsers`, `/identityProtection/riskDetections`, `/users` (existence only) | `IdentityRiskyUser.Read.All` (P2); detections need `IdentityRiskEvent.Read.All`; the user read needs `User.Read.All` (degrades to "not permitted") |
+| `get_user_risk` | `/identityProtection/riskyUsers`, `/identityProtection/riskDetections`, `/users` (existence only) | `IdentityRiskyUser.Read.All` (P2); detections need `IdentityRiskEvent.Read.All`; the user read is covered by `Directory.Read.All` (already required) or `User.Read.All` (degrades to "not permitted") |
 | `list_risk_detections` | `/identityProtection/riskDetections` | `IdentityRiskEvent.Read.All` (P2) |
 | `list_conditional_access_policies` | `/identity/conditionalAccess/policies` | `Policy.Read.All` |
-| `list_privileged_role_assignments` | `/roleManagement/directory/roleAssignments`, `/roleManagement/directory/roleEligibilitySchedules` (counts only) | `RoleManagement.Read.Directory`; eligible count needs `RoleEligibilitySchedule.Read.Directory` (optional: without it the summary says `not read`) |
+| `list_privileged_role_assignments` | `/roleManagement/directory/roleAssignments`, `/roleManagement/directory/roleEligibilitySchedules` (counts only) | `RoleManagement.Read.Directory`; the eligible count is covered by it too (already required) but needs PIM (Entra ID P2 or Governance); if the read is refused the summary says `not read` |
 
 `list_privileged_role_assignments` leads with a summary finding (totals, distinct holders per
 critical role, multi-role principals, group holders, eligible count) counted over every
@@ -19,8 +19,10 @@ assignment, then a bounded page of rows.
 
 `list_conditional_access_policies` leads with a summary (counts by state, plus how many
 enabled policies require MFA for all users and block legacy authentication); each policy row
-carries `grant_controls`, `requires_mfa`, `all_users`, `excluded`, `client_apps` and
-`blocks_legacy_auth`.
+carries `grant_controls`, `requires_mfa`, `all_users`, `excluded`, `all_apps`, `conditions`,
+`client_apps` and `blocks_legacy_auth`. `enabled_mfa_all_users` counts enabled policies that
+require MFA for all users on all applications with no extra condition (exclusions are not
+weighed).
 
 Every tool returns `f0_sectools_core` findings and is **permission-aware**: if a
 permission/license is not present, the tool returns a posture finding naming the

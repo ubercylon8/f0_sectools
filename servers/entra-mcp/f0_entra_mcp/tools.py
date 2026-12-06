@@ -166,6 +166,27 @@ def _str_list(value: Any) -> list[str]:
     return [x for x in value if isinstance(x, str)] if isinstance(value, list) else []
 
 
+# The conditions that narrow a policy, as (words shown, Graph field), in the order shown.
+_CA_CONDITIONS = (
+    ("sign-in risk", "signInRiskLevels"),
+    ("user risk", "userRiskLevels"),
+    ("insider risk", "insiderRiskLevels"),
+    ("locations", "locations"),
+    ("platforms", "platforms"),
+    ("devices", "devices"),
+    ("auth flows", "authenticationFlows"),
+)
+
+
+def _present(value: Any) -> bool:
+    """A condition field is set: a non-empty list or string, or an object with anything set."""
+    if isinstance(value, dict):
+        return any(_present(v) for v in value.values())
+    if isinstance(value, (list, str)):
+        return bool(value)
+    return value is not None and value is not False
+
+
 def _ca_flags(policy: dict[str, Any]) -> dict[str, str]:
     """What one policy does, as flat strings. Pure: a policy dict in, evidence values out.
 
@@ -177,13 +198,19 @@ def _ca_flags(policy: dict[str, Any]) -> dict[str, str]:
     users = _as_dict(cond.get("users"))
 
     controls = _str_list(grant.get("builtInControls"))
+    mfa_like = [c for c in controls if c in ("mfa",)]
     if grant.get("authenticationStrength"):
         controls = [*controls, _AUTH_STRENGTH]
+        mfa_like.append(_AUTH_STRENGTH)
+    # Named in grant_controls, but neither one is MFA.
+    if grant.get("termsOfUse"):
+        controls = [*controls, "terms of use"]
+    if grant.get("customAuthenticationFactors"):
+        controls = [*controls, "custom factor"]
     # Graph's default operator is AND.
     operator = "OR" if str(grant.get("operator") or "").upper() == "OR" else "AND"
     grant_controls = f" {operator} ".join(controls) if controls else "none"
 
-    mfa_like = [c for c in controls if c in ("mfa", _AUTH_STRENGTH)]
     requires_mfa = (
         bool(mfa_like)
         and "block" not in controls
@@ -199,11 +226,15 @@ def _ca_flags(policy: dict[str, Any]) -> dict[str, str]:
     excluded = sum(
         len(_str_list(users.get(k))) for k in ("excludeUsers", "excludeGroups", "excludeRoles")
     )
+    all_apps = "All" in _str_list(_as_dict(cond.get("applications")).get("includeApplications"))
+    narrowed = [words for words, field in _CA_CONDITIONS if _present(cond.get(field))]
     return {
         "grant_controls": grant_controls,
         "requires_mfa": str(requires_mfa).lower(),
         "all_users": str("All" in _str_list(users.get("includeUsers"))).lower(),
         "excluded": str(excluded),
+        "all_apps": str(all_apps).lower(),
+        "conditions": ", ".join(narrowed) or "none",
         "client_apps": client_apps,
         "blocks_legacy_auth": str(blocks_legacy).lower(),
     }
@@ -217,8 +248,11 @@ def _ca_summary(counts: dict[str, int]) -> Finding:
         f"Conditional access: {total} {noun} ({counts['enabled']} enabled, "
         f"{counts['report_only']} report-only, {counts['disabled']} disabled)",
         [Evidence(key=k, value=str(v)) for k, v in counts.items()],
-        "The last two counts cover enabled policies only and do not weigh exclusions or "
-        "narrower scopes: read each policy's all_users, excluded and client_apps. "
+        "enabled_mfa_all_users counts enabled policies that require MFA for all users on all "
+        "applications with no extra condition (risk, location, platform, device); exclusions "
+        "are not weighed: read each policy's excluded. enabled_blocking_legacy_auth counts "
+        "enabled policies that block only the legacy client app types; read each one's "
+        "all_users, all_apps and excluded for whom it covers. "
         "A report-only or disabled policy enforces nothing.",
     )
 
@@ -254,7 +288,10 @@ async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
         if state == "enabled":
             counts["enabled"] += 1
             counts["enabled_mfa_all_users"] += (
-                flags["requires_mfa"] == "true" and flags["all_users"] == "true"
+                flags["requires_mfa"] == "true"
+                and flags["all_users"] == "true"
+                and flags["all_apps"] == "true"
+                and flags["conditions"] == "none"
             )
             counts["enabled_blocking_legacy_auth"] += flags["blocks_legacy_auth"] == "true"
         out.append(
@@ -276,8 +313,6 @@ async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
     return [_ca_summary(counts), *out]
 
 
-_ELIGIBLE_PERM = "RoleEligibilitySchedule.Read.Directory"
-
 
 def _holder_key(role: str) -> str:
     return "holders_" + role.lower().replace(" ", "_")
@@ -293,7 +328,12 @@ async def _eligible_count(gc: GraphClient) -> tuple[str, str]:
         schedules = await gc.get_all("/roleManagement/directory/roleEligibilitySchedules")
     except GraphError as e:
         if e.status == 403:
-            return "not read", f"Eligible assignments were not read: {_ELIGIBLE_PERM} is missing."
+            return "not read", (
+                "Eligible assignments were not read: the application may not read PIM "
+                "eligibility (RoleEligibilitySchedule.Read.Directory or "
+                "RoleManagement.Read.Directory), or the tenant has no PIM licence "
+                "(Entra ID P2 or Governance)."
+            )
         return "not read", (
             f"Eligible assignments were not read: the read failed (HTTP {e.status}); "
             "this is not a missing permission."
@@ -309,14 +349,19 @@ def _role_summary(
 ) -> Finding:
     """The leading finding: every number is counted over all assignments, never the page."""
     # Global Administrator first, then the other critical roles alphabetically.
-    ordered = sorted(holders, key=lambda r: (r != "Global Administrator", r))
+    # The Global Administrator count is always shown, 0 included.
+    ordered = sorted(
+        {*holders, "Global Administrator"}, key=lambda r: (r != "Global Administrator", r)
+    )
     per_principal: dict[str, int] = {}
     for role in ordered:
-        for pid in holders[role]:
+        for pid in holders.get(role, set()):
             per_principal[pid] = per_principal.get(pid, 0) + 1
     global_admins = len(holders.get("Global Administrator", set()))
     evidence = [Evidence(key="assignments_total", value=str(total))]
-    evidence += [Evidence(key=_holder_key(r), value=str(len(holders[r]))) for r in ordered]
+    evidence += [
+        Evidence(key=_holder_key(r), value=str(len(holders.get(r, set())))) for r in ordered
+    ]
     multi = sum(1 for n in per_principal.values() if n > 1)
     evidence += [
         Evidence(key="multi_role_principals", value=str(multi)),
@@ -446,14 +491,78 @@ async def _detections_for(gc: GraphClient, user_id: str) -> tuple[list[Finding],
     return rows, str(len(raw))
 
 
+def _shown(user: str) -> str:
+    """The input as echoed in a title: at most 80 characters."""
+    return user[:80]
+
+
+def _is_sign_in_name(user: str) -> bool:
+    local, at, domain = user.partition("@")
+    return bool(local and at and domain) and not any(c.isspace() or c == "\\" for c in user)
+
+
+async def _record_answer(
+    gc: GraphClient, record: dict[str, Any], fallback_name: str, fallback_id: str
+) -> list[Finding]:
+    """The answer for a risk record Graph returned: at risk (with detections) or not."""
+    name = record.get("userPrincipalName") or fallback_name
+    record_id = str(record.get("id") or fallback_id)
+    entity = Entity(kind=EntityKind.user, id=record_id, name=name)
+    state = str(record.get("riskState", ""))
+    updated = str(record.get("riskLastUpdatedDateTime", ""))
+    if state.lower() in _AT_RISK_STATES:
+        level = str(record.get("riskLevel", "none"))
+        rows, count = await _detections_for(gc, record_id) if record_id else ([], "not read")
+        action = "Review sign-in risk; consider risk-based CA or a password reset."
+        if count == "not read":
+            action += " The active detections were not read; do not report none."
+        head = Finding(
+            source="entra",
+            finding_type=FindingType.risk,
+            severity=_risk(level),
+            title=f"At risk: {name}",
+            entity=entity,
+            evidence=[
+                Evidence(key=PART_KEY, value="summary"),
+                Evidence(key="risk_level", value=level),
+                Evidence(key="risk_state", value=state),
+                Evidence(key="risk_updated", value=updated),
+                Evidence(key="active_detections", value=count),
+            ],
+            recommended_action=RecommendedAction(summary=action),
+            observed_at=record.get("riskLastUpdatedDateTime"),
+        )
+        return [head, *rows]
+    return [
+        _posture(
+            f"No active risk: {name}",
+            [
+                Evidence(key="risk_state", value=state),
+                Evidence(key="risk_updated", value=updated),
+            ],
+            entity,
+        )
+    ]
+
+
+async def _risk_record_by_id(gc: GraphClient, user_id: str) -> dict[str, Any] | None:
+    """The risk record at /riskyUsers/{id}; None on a 404. `user_id` must be a GUID."""
+    try:
+        return await gc.get(f"/identityProtection/riskyUsers/{user_id}")
+    except GraphError as e:
+        if e.status != 404:
+            raise
+        return None
+
+
 async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
     user = (user or "").strip()
     is_id = bool(_GUID.fullmatch(user))
-    if not is_id and not ("@" in user and not any(c.isspace() or c == "\\" for c in user)):
-        shown = user if len(user) <= 80 else user[:80]
+    if not is_id and not _is_sign_in_name(user):
         return [
             _posture(
-                f"Cannot look up '{shown}': give a sign-in name (name@domain) or an object id",
+                f"Cannot look up '{_shown(user)}': give a sign-in name (name@domain) "
+                "or an object id",
                 [],
             )
         ]
@@ -461,14 +570,7 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
     # 1. The risk record. A name is only ever a $filter value, never a path segment.
     try:
         if is_id:
-            try:
-                record: dict[str, Any] | None = await gc.get(
-                    f"/identityProtection/riskyUsers/{user}"
-                )
-            except GraphError as e:
-                if e.status != 404:
-                    raise
-                record = None
+            record = await _risk_record_by_id(gc, user)
         else:
             page = await gc.get(
                 "/identityProtection/riskyUsers",
@@ -483,43 +585,7 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
         raise
 
     if record is not None:
-        name = record.get("userPrincipalName") or user
-        record_id = str(record.get("id") or (user if is_id else ""))
-        entity = Entity(kind=EntityKind.user, id=record_id, name=name)
-        state = str(record.get("riskState", ""))
-        updated = str(record.get("riskLastUpdatedDateTime", ""))
-        if state.lower() in _AT_RISK_STATES:
-            level = str(record.get("riskLevel", "none"))
-            rows, count = await _detections_for(gc, record_id) if record_id else ([], "not read")
-            head = Finding(
-                source="entra",
-                finding_type=FindingType.risk,
-                severity=_risk(level),
-                title=f"At risk: {name}",
-                entity=entity,
-                evidence=[
-                    Evidence(key=PART_KEY, value="summary"),
-                    Evidence(key="risk_level", value=level),
-                    Evidence(key="risk_state", value=state),
-                    Evidence(key="risk_updated", value=updated),
-                    Evidence(key="active_detections", value=count),
-                ],
-                recommended_action=RecommendedAction(
-                    summary="Review sign-in risk; consider risk-based CA or a password reset."
-                ),
-                observed_at=record.get("riskLastUpdatedDateTime"),
-            )
-            return [head, *rows]
-        return [
-            _posture(
-                f"No active risk: {name}",
-                [
-                    Evidence(key="risk_state", value=state),
-                    Evidence(key="risk_updated", value=updated),
-                ],
-                entity,
-            )
-        ]
+        return await _record_answer(gc, record, user, user if is_id else "")
 
     # 2. No record: does the user exist at all?
     try:
@@ -544,14 +610,15 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
             values = page.get("value", [])
             found = values[0] if values else None
     except GraphError as e:
-        if e.status != 403:
-            raise
         return [
             _posture(
-                f"No risk record for {user}; could not confirm the user exists",
+                f"No risk record for {_shown(user)}; could not confirm the user exists",
                 [
                     Evidence(key="risk_state", value="none"),
-                    Evidence(key="user_lookup", value="not permitted"),
+                    Evidence(
+                        key="user_lookup",
+                        value="not permitted" if e.status == 403 else "failed",
+                    ),
                 ],
                 Entity(
                     kind=EntityKind.user, id=user if is_id else "", name=None if is_id else user
@@ -559,12 +626,32 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
             )
         ]
     if found is None:
-        return [_posture(f"No Entra user {user}", [Evidence(key="user_lookup", value="not found")])]
+        return [
+            _posture(
+                f"No Entra user {_shown(user)}", [Evidence(key="user_lookup", value="not found")]
+            )
+        ]
     name = found.get("userPrincipalName") or user
+    found_id = str(found.get("id") or "")
+
+    # 3. The by-name read found nothing but the user exists. The name filter may simply have
+    # missed (case, a renamed UPN): ask for the record by object id before saying "no risk".
+    if not is_id and _GUID.fullmatch(found_id):
+        try:
+            record = await _risk_record_by_id(gc, found_id)
+        except GraphError as e:
+            finding = map_graph_error(
+                e, "entra", "IdentityRiskyUser.Read.All", "Entra risky users"
+            )
+            if finding:
+                return [finding]
+            raise
+        if record is not None:
+            return await _record_answer(gc, record, name, found_id)
     return [
         _posture(
             f"No active risk: {name}",
             [Evidence(key="risk_state", value="none")],
-            Entity(kind=EntityKind.user, id=str(found.get("id") or ""), name=name),
+            Entity(kind=EntityKind.user, id=found_id, name=name),
         )
     ]

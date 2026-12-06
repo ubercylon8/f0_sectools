@@ -30,7 +30,8 @@ Base tool name (runtime may prefix — see the Entra server README):
    (`misconfig`, severity medium) vs **report-only** (not enforcing, severity
    low), plus `enabled_mfa_all_users` and `enabled_blocking_legacy_auth`.
 3. For any claim about what a policy does, read that policy's `grant_controls`,
-   `requires_mfa`, `all_users`, `excluded`, `client_apps` and
+   `requires_mfa`, `all_users`, `excluded`, `all_apps` (all applications),
+   `conditions` (what narrows it: risk, locations, ...), `client_apps` and
    `blocks_legacy_auth` — a policy's name is not evidence of what it does. A
    report-only or disabled policy enforces nothing. Highlight a **disabled**
    policy that looks security-relevant, or a key control stuck in report-only.

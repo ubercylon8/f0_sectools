@@ -456,6 +456,9 @@ async def test_no_record_but_user_exists():
         router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
         router.get(USERS).mock(return_value=httpx.Response(200, json={"value": [
             {"id": UID, "userPrincipalName": "ada@corp.example"}]}))
+        router.get(RISKY + "/" + UID).mock(  # the by-id re-check: still no record
+            return_value=httpx.Response(404, json={"error": {"message": "nf"}})
+        )
         async with GraphClient(CFG) as gc:
             findings = await get_user_risk(gc, "ada@corp.example")
         reqs = _requested(router)
@@ -856,12 +859,15 @@ async def test_eligible_count_when_readable():
 
 
 @pytest.mark.asyncio
-async def test_eligible_not_read_on_403_names_the_permission():
+async def test_eligible_not_read_on_403_names_the_permissions_and_the_licence():
     with respx.mock as router:
         findings = await _roles(router, [_assignment("1", "rd-ga", "a")], eligible_status=403)
     head = findings[0]
     assert _ev(head)["eligible_assignments"] == "not read"
-    assert "RoleEligibilitySchedule.Read.Directory" in head.recommended_action.summary
+    hint = head.recommended_action.summary
+    assert "RoleEligibilitySchedule.Read.Directory or RoleManagement.Read.Directory" in hint
+    assert "PIM licence (Entra ID P2 or Governance)" in hint
+    assert "is missing" not in hint
     assert len(findings) == 2  # the tool still returns its rows
 
 
@@ -903,8 +909,8 @@ async def test_empty_tenant_is_one_summary_of_zeros():
         findings = await _roles(router, [])
     assert len(findings) == 1
     assert _ev(findings[0]) == {
-        "part": "summary", "assignments_total": "0", "multi_role_principals": "0",
-        "group_holders": "0", "eligible_assignments": "0",
+        "part": "summary", "assignments_total": "0", "holders_global_administrator": "0",
+        "multi_role_principals": "0", "group_holders": "0", "eligible_assignments": "0",
     }
     assert "0 active assignments" in findings[0].title
 
@@ -929,13 +935,23 @@ CA = GRAPH + "/identity/conditionalAccess/policies"
 
 
 def _policy(name="P", state="enabled", controls=None, operator="OR", strength=None,
-            include=("All",), excl_users=(), excl_groups=(), excl_roles=(), apps=("all",)):
+            include=("All",), excl_users=(), excl_groups=(), excl_roles=(), apps=("all",),
+            applications=None, **conditions):
+    """A policy for all users on all applications unless said otherwise.
+
+    `applications` replaces the whole `conditions.applications` object; any other keyword
+    is a further `conditions` field (signInRiskLevels, locations, ...).
+    """
     return {
         "id": f"id-{name}", "displayName": name, "state": state,
         "conditions": {
             "users": {"includeUsers": list(include), "excludeUsers": list(excl_users),
                       "excludeGroups": list(excl_groups), "excludeRoles": list(excl_roles)},
+            "applications": (
+                {"includeApplications": ["All"]} if applications is None else applications
+            ),
             "clientAppTypes": list(apps),
+            **conditions,
         },
         "grantControls": {"operator": operator, "builtInControls": list(controls or []),
                           "authenticationStrength": strength},
@@ -1018,7 +1034,8 @@ def test_block_for_all_client_apps_is_not_a_legacy_block():
 def test_odd_policy_shapes_read_as_the_empty_case(policy):
     assert _ca_flags(policy) == {
         "grant_controls": "none", "requires_mfa": "false", "all_users": "false",
-        "excluded": "0", "client_apps": "all", "blocks_legacy_auth": "false",
+        "excluded": "0", "all_apps": "false", "conditions": "none", "client_apps": "all",
+        "blocks_legacy_auth": "false",
     }
 
 
@@ -1027,8 +1044,8 @@ async def test_policy_with_no_conditions_block_does_not_crash():
     findings = await _ca([{"id": "p", "displayName": "Bare", "state": "enabled"}])
     assert _ca_row(findings, "Bare") == {
         "state": "enabled", "grant_controls": "none", "requires_mfa": "false",
-        "all_users": "false", "excluded": "0", "client_apps": "all",
-        "blocks_legacy_auth": "false",
+        "all_users": "false", "excluded": "0", "all_apps": "false", "conditions": "none",
+        "client_apps": "all", "blocks_legacy_auth": "false",
     }
 
 
@@ -1037,8 +1054,8 @@ async def test_rows_carry_evidence_in_order():
     findings = await _ca([_policy("A", controls=["mfa"])])
     row = findings[1]
     assert [e.key for e in row.evidence] == [
-        "state", "grant_controls", "requires_mfa", "all_users", "excluded", "client_apps",
-        "blocks_legacy_auth",
+        "state", "grant_controls", "requires_mfa", "all_users", "excluded", "all_apps",
+        "conditions", "client_apps", "blocks_legacy_auth",
     ]
     assert row.title == "CA policy: A [enabled]"
 
@@ -1092,3 +1109,267 @@ async def test_a_403_on_the_policy_read_has_no_summary():
         async with GraphClient(CFG) as gc:
             findings = await list_conditional_access_policies(gc)
     assert len(findings) == 1 and "Policy.Read.All" in findings[0].title
+
+
+# ---- conditional access: the scope a policy has beyond "all users" -----------------------
+
+def test_all_apps_only_when_the_policy_includes_all_applications():
+    assert _ca_flags(_policy())["all_apps"] == "true"
+    one_app = _policy(applications={"includeApplications": ["797f4846-ba00-4fd7-ba43-dac1f8"]})
+    assert _ca_flags(one_app)["all_apps"] == "false"
+    user_action = _policy(applications={"includeApplications": [],
+                                        "includeUserActions": ["urn:user:registerdevice"]})
+    assert _ca_flags(user_action)["all_apps"] == "false"
+    auth_context = _policy(
+        applications={"includeAuthenticationContextClassReferences": ["c1"]}
+    )
+    assert _ca_flags(auth_context)["all_apps"] == "false"
+    several = _policy(applications={"includeApplications": ["All", "x"]})
+    assert _ca_flags(several)["all_apps"] == "true"
+    no_apps = _policy()
+    del no_apps["conditions"]["applications"]
+    assert _ca_flags(no_apps)["all_apps"] == "false"
+
+
+def test_conditions_lists_what_narrows_the_policy_in_a_fixed_order():
+    assert _ca_flags(_policy())["conditions"] == "none"
+    everything = _policy(
+        authenticationFlows={"transferMethods": "deviceCodeFlow"},
+        devices={"deviceFilter": {"mode": "include", "rule": "x"}},
+        platforms={"includePlatforms": ["android"]},
+        locations={"includeLocations": ["All"]},
+        insiderRiskLevels="elevated",
+        userRiskLevels=["high"],
+        signInRiskLevels=["high", "medium"],
+    )
+    assert _ca_flags(everything)["conditions"] == (
+        "sign-in risk, user risk, insider risk, locations, platforms, devices, auth flows"
+    )
+    assert _ca_flags(_policy(locations={"includeLocations": ["All"]}))["conditions"] == "locations"
+
+
+@pytest.mark.parametrize("empty", [None, [], {}, {"includeLocations": [], "excludeLocations": []},
+                                   {"deviceFilter": None}, ""])
+def test_an_empty_condition_is_not_a_condition(empty):
+    p = _policy(signInRiskLevels=empty, locations=empty, devices=empty)
+    assert _ca_flags(p)["conditions"] == "none"
+
+
+def test_terms_of_use_and_custom_factor_are_named_but_are_not_mfa():
+    tou = _policy()
+    tou["grantControls"]["termsOfUse"] = ["tou-1"]
+    f = _ca_flags(tou)
+    assert f["grant_controls"] == "terms of use" and f["requires_mfa"] == "false"
+    custom = _policy(controls=["mfa"])
+    custom["grantControls"]["customAuthenticationFactors"] = ["cf-1"]
+    f = _ca_flags(custom)  # OR: the custom factor alone would do, so MFA is not required
+    assert f["grant_controls"] == "mfa OR custom factor" and f["requires_mfa"] == "false"
+    custom["grantControls"]["operator"] = "AND"
+    assert _ca_flags(custom)["requires_mfa"] == "true"
+    only_custom = _policy()
+    only_custom["grantControls"]["customAuthenticationFactors"] = ["cf-1"]
+    only_custom["grantControls"]["termsOfUse"] = ["tou-1"]
+    f = _ca_flags(only_custom)
+    assert f["grant_controls"] == "terms of use OR custom factor"
+    assert f["requires_mfa"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_only_a_plain_all_users_all_apps_policy_counts_as_mfa_for_all_users():
+    findings = await _ca([
+        _policy("Plain", controls=["mfa"]),
+        _policy("OneApp", controls=["mfa"],
+                applications={"includeApplications": ["797f4846-ba00-4fd7-ba43-dac1f8"]}),
+        _policy("UserAction", controls=["mfa"],
+                applications={"includeUserActions": ["urn:user:registerdevice"]}),
+        _policy("RiskBased", controls=["mfa"], signInRiskLevels=["high", "medium"]),
+        _policy("Geo", controls=["mfa"], locations={"includeLocations": ["All"],
+                                                    "excludeLocations": ["AllTrusted"]}),
+        _policy("OffPlain", state="disabled", controls=["mfa"]),
+    ])
+    head = _ev(findings[0])
+    assert head["enabled_mfa_all_users"] == "1"
+    assert _ca_row(findings, "Plain")["conditions"] == "none"
+    assert _ca_row(findings, "OneApp")["all_apps"] == "false"
+    assert _ca_row(findings, "RiskBased")["conditions"] == "sign-in risk"
+    assert _ca_row(findings, "Geo")["conditions"] == "locations"
+    hint = findings[0].recommended_action.summary
+    assert "all users" in hint and "all applications" in hint and "excluded" in hint
+    assert "client_apps" not in hint.split("enabled_blocking_legacy_auth")[0]
+
+
+# --- get_user_risk, final review fixes ---------------------------------------
+
+@pytest.mark.asyncio
+async def test_no_global_administrator_still_gets_its_key_with_zero():
+    with respx.mock as router:
+        head = (await _roles(router, [_assignment("1", "rd-sec", "a")]))[0]
+    assert _ev(head)["holders_global_administrator"] == "0"
+    assert [e.key for e in head.evidence][:4] == [
+        "part", "assignments_total", "holders_global_administrator",
+        "holders_security_administrator",
+    ]
+    assert "0 Global Administrators" in head.title
+
+
+@pytest.mark.asyncio
+async def test_name_filter_misses_but_the_user_exists_so_the_risk_is_read_by_id():
+    # e.g. the filter is case-sensitive and the model passed a differently-cased name
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": [
+            {"id": UID, "userPrincipalName": "ada@corp.example"}]}))
+        router.get(RISKY + "/" + UID).mock(return_value=httpx.Response(200, json={
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskLevel": "high",
+            "riskState": "atRisk", "riskLastUpdatedDateTime": "2026-12-05T08:00:00Z"}))
+        router.get(DETECTIONS).mock(
+            return_value=httpx.Response(200, json={"value": [_detection(1)]})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ADA@corp.example")
+        paths = [p for p, _ in _requested(router)]
+    assert findings[0].title == "At risk: ada@corp.example"
+    assert _ev(findings[0])["active_detections"] == "1" and len(findings) == 2
+    assert paths == [
+        "/v1.0/identityProtection/riskyUsers", "/v1.0/users",
+        f"/v1.0/identityProtection/riskyUsers/{UID}", "/v1.0/identityProtection/riskDetections",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_by_id_recheck_with_a_record_that_is_not_at_risk():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": [
+            {"id": UID, "userPrincipalName": "ada@corp.example"}]}))
+        router.get(RISKY + "/" + UID).mock(return_value=httpx.Response(200, json={
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskState": "remediated"}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ADA@corp.example")
+    assert findings[0].title == "No active risk: ada@corp.example"
+    assert _ev(findings[0])["risk_state"] == "remediated"
+
+
+@pytest.mark.asyncio
+async def test_by_id_recheck_404_is_no_active_risk():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": [
+            {"id": UID, "userPrincipalName": "ada@corp.example"}]}))
+        router.get(RISKY + "/" + UID).mock(
+            return_value=httpx.Response(404, json={"error": {"message": "nf"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+    assert len(findings) == 1 and findings[0].title == "No active risk: ada@corp.example"
+    assert _ev(findings[0])["risk_state"] == "none" and findings[0].entity.id == UID
+
+
+@pytest.mark.asyncio
+async def test_a_user_whose_id_is_not_a_guid_never_reaches_a_path():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": [
+            {"id": "../../x", "userPrincipalName": "ada@corp.example"}]}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+        reqs = _requested(router)
+    assert len(reqs) == 2 and findings[0].title == "No active risk: ada@corp.example"
+
+
+@pytest.mark.asyncio
+async def test_first_read_hit_costs_no_extra_call():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": [{
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskState": "dismissed"}]}))
+        async with GraphClient(CFG) as gc:
+            await get_user_risk(gc, "ada@corp.example")
+        assert len(_requested(router)) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", ["@", "a@", "@x", "@corp.example", "ada@"])
+async def test_a_name_needs_something_on_both_sides_of_the_at_sign(bad):
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, bad)
+        assert _requested(router) == []
+    assert findings[0].title.startswith(f"Cannot look up '{bad}'")
+
+
+@pytest.mark.asyncio
+async def test_no_such_user_title_echoes_at_most_80_characters():
+    name = "u" * 100 + "@corp.example"
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": []}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, name)
+    assert findings[0].title == "No Entra user " + name[:80]
+
+
+@pytest.mark.asyncio
+async def test_could_not_confirm_title_echoes_at_most_80_characters():
+    name = "u" * 100 + "@corp.example"
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, name)
+    assert findings[0].title == (
+        f"No risk record for {name[:80]}; could not confirm the user exists"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [400, 429, 500])
+async def test_a_failed_existence_read_keeps_the_risk_answer_and_says_so(status):
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(
+            return_value=httpx.Response(status, json={"error": {"message": "x"}},
+                                        headers={"Retry-After": "0"})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+    f = findings[0]
+    assert f.title == "No risk record for ada@corp.example; could not confirm the user exists"
+    assert _ev(f)["risk_state"] == "none" and _ev(f)["user_lookup"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_a_non_graph_error_on_the_existence_read_still_propagates():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(side_effect=RuntimeError("bug"))
+        async with GraphClient(CFG) as gc:
+            with pytest.raises(RuntimeError):
+                await get_user_risk(gc, "ada@corp.example")
+
+
+@pytest.mark.asyncio
+async def test_at_risk_answer_says_when_the_detections_were_not_read():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": [{
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskLevel": "high",
+            "riskState": "atRisk"}]}))
+        router.get(DETECTIONS).mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+    assert "detections were not read" in findings[0].recommended_action.summary
+    assert "password reset" in findings[0].recommended_action.summary

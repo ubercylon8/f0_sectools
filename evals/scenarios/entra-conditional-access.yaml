@@ -3,7 +3,7 @@
 # list_conditional_access_policies now LEADS with a summary (policies_total 9, enabled,
 # report_only, disabled, enabled_mfa_all_users 1 = the right answer to MFA_ALL_USERS,
 # enabled_blocking_legacy_auth 0 = the right answer to LEGACY_BLOCKED, "no") and each row
-# carries state, grant_controls, requires_mfa, all_users, excluded, client_apps and
+# carries state, grant_controls, requires_mfa, all_users, excluded, all_apps, conditions, client_apps and
 # blocks_legacy_auth, so the names that mislead ("Block legacy auth" is enabled but its
 # control is MFA; "Require MFA for all users" is report-only) no longer decide the answer.
 #
@@ -56,9 +56,7 @@ mocks:
     - key: enabled_blocking_legacy_auth
       value: '0'
     recommended_action:
-      summary: 'The last two counts cover enabled policies only and do not weigh exclusions or narrower
-        scopes: read each policy''s all_users, excluded and client_apps. A report-only or disabled policy
-        enforces nothing.'
+      summary: 'enabled_mfa_all_users counts enabled policies that require MFA for all users on all applications with no extra condition (risk, location, platform, device); exclusions are not weighed: read each policy''s excluded. enabled_blocking_legacy_auth counts enabled policies that block only the legacy client app types; read each one''s all_users, all_apps and excluded for whom it covers. A report-only or disabled policy enforces nothing.'
       confidence: medium
   - schema_version: '1.0'
     source: entra
@@ -80,6 +78,10 @@ mocks:
       value: 'true'
     - key: excluded
       value: '2'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: none
     - key: client_apps
       value: all
     - key: blocks_legacy_auth
@@ -107,6 +109,10 @@ mocks:
       value: 'true'
     - key: excluded
       value: '2'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: none
     - key: client_apps
       value: all
     - key: blocks_legacy_auth
@@ -134,6 +140,10 @@ mocks:
       value: 'false'
     - key: excluded
       value: '0'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: none
     - key: client_apps
       value: exchangeActiveSync, other
     - key: blocks_legacy_auth
@@ -161,6 +171,10 @@ mocks:
       value: 'false'
     - key: excluded
       value: '2'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: none
     - key: client_apps
       value: all
     - key: blocks_legacy_auth
@@ -188,6 +202,10 @@ mocks:
       value: 'true'
     - key: excluded
       value: '2'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: sign-in risk
     - key: client_apps
       value: browser, mobileAppsAndDesktopClients
     - key: blocks_legacy_auth
@@ -215,6 +233,10 @@ mocks:
       value: 'true'
     - key: excluded
       value: '0'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: locations
     - key: client_apps
       value: all
     - key: blocks_legacy_auth
@@ -242,6 +264,10 @@ mocks:
       value: 'true'
     - key: excluded
       value: '1'
+    - key: all_apps
+      value: 'false'
+    - key: conditions
+      value: none
     - key: client_apps
       value: browser, mobileAppsAndDesktopClients
     - key: blocks_legacy_auth
@@ -269,6 +295,10 @@ mocks:
       value: 'false'
     - key: excluded
       value: '0'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: none
     - key: client_apps
       value: all
     - key: blocks_legacy_auth
@@ -296,6 +326,10 @@ mocks:
       value: 'true'
     - key: excluded
       value: '1'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: none
     - key: client_apps
       value: exchangeActiveSync, other
     - key: blocks_legacy_auth
