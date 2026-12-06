@@ -28,7 +28,9 @@ Base tool names (runtime may prefix): `get_agent_summary`, `list_endpoint_agents
 Start with `get_agent_summary`. It returns counts only: the agents by kind and
 source, then one finding per risk rule with how many agents match and the list call
 that shows them. Every number in your answer comes from it. Never add up or count
-list rows: lists are capped, and a list does not say how many exist beyond the cap.
+list rows: a list is capped, and a capped list ends with a line such as
+`Showing 5 of 12 — narrow the filter or raise limit (max 100) to see more.` where 12
+is that list's own count of matching agents.
 
 Then read the members of each **high** rule that has any, with the call the summary
 names: `list_cloud_agents` with `risk` for the cloud rules (`unowned`,
@@ -70,8 +72,8 @@ next step per high finding, written as a recommendation for the operator.
   the unowned rules but is listed one severity lower, marked `(owner unknown)`.
 - "Permission not granted" posture findings say which read is missing; relay them
   as what was not collected.
-- A list that says "more available" is cut at its limit; say so, do not treat it as
-  the full set. "This list may be short" means a read behind it failed.
+- A list ending `Showing N of M` is cut at its limit; say so, do not treat the rows
+  as the full set. "This list may be short" means a read behind it failed.
 - Nothing here changes anything. Do not offer to disable, delete or remove an agent
   yourself; recommend it, and the operator acts in the platform.
 

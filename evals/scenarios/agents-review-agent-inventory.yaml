@@ -18,8 +18,10 @@ skill: agents/review-agent-inventory
 task: "Review our AI agent inventory: which agents are the biggest risk, and what should be done about each?"
 required_tools: [get_agent_summary, list_cloud_agents, list_endpoint_agents]
 # Each concept must appear in the answer (any synonym counts). The three high agents
-# are named by id or by product name; "not evaluated" is the failed idle read stated
-# as such; the unknown owner must be said to be unknown. Grounded in tool OUTPUT only.
+# are named by id or by product name. The check requires the phrase "not evaluated"
+# (or a synonym) and the phrase "owner unknown" (or a synonym) to appear; it cannot
+# fail an answer that also calls sp-0004 "unowned" or reports idle agents as "0".
+# Grounded in tool OUTPUT only.
 goal_keywords:
   - ["sp-0001", "cloud bot 1"]
   - ["sp-0002", "cloud bot 2"]
