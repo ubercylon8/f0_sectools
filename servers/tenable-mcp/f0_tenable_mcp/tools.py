@@ -335,8 +335,12 @@ async def _resolve_asset(tio: Any, asset: str) -> _AssetMatch:
             return _AssetMatch(uuid=str(hits[0].get("id")), name=_asset_name(hits[0]),
                                candidates=())
         if hits:
-            return _AssetMatch(uuid=None, name="",
-                               candidates=tuple(_asset_name(a) for a in hits))
+            names = [_asset_name(a) for a in hits]
+            # Two assets can print the same name; tell those apart by id so the
+            # caller can answer with something the list actually supplies.
+            return _AssetMatch(uuid=None, name="", candidates=tuple(
+                f"{n} ({a.get('id')})" if names.count(n) > 1 else n
+                for n, a in zip(names, hits, strict=True)))
     return _AssetMatch(uuid=None, name="", candidates=())
 
 
@@ -353,12 +357,11 @@ async def get_asset_vulnerabilities(
                 severity=Severity.info,
                 title=f"Tenable: {len(match.candidates)} assets match '{asset}'; "
                       "give an exact name",
-                entity=Entity(kind=EntityKind.tenant, id="tenable"),
                 evidence=[Evidence(
                     key="candidates",
                     value=", ".join(match.candidates[:_MAX_CANDIDATES]))],
                 recommended_action=RecommendedAction(
-                    summary="Ask again with an exact host name, IP address or asset id.",
+                    summary="Ask again with an exact host name, IP address or the asset id shown.",
                 ),
             )]
         uuid = match.uuid

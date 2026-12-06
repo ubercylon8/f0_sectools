@@ -200,13 +200,40 @@ def _asset_client(assets, vulns_for=None):
 
 @pytest.mark.asyncio
 async def test_exact_host_wins_over_a_longer_name():
+    decoy = {"id": _uid(3), "fqdn": ["xweb-01.corp.example"], "ipv4": ["10.0.0.30"]}
     longer = {"id": _uid(2), "fqdn": ["web-010.corp.example"], "ipv4": ["10.0.0.20"]}
     exact = {"id": _uid(1), "fqdn": ["web-01.corp.example"], "ipv4": ["10.0.0.10"]}
-    tio = _asset_client([longer, exact])
+    tio = _asset_client([decoy, longer, exact])
     findings = await tools.get_asset_vulnerabilities(tio, "web-01.corp.example")
     assert len(findings) == 1
     assert findings[0].title == f"Tenable: vuln-of-{_uid(1)} on web-01.corp.example"
     assert findings[0].entity.id == _uid(1)
+
+
+@pytest.mark.asyncio
+async def test_tie_on_the_whole_name_asks_and_tells_the_assets_apart():
+    tio = _asset_client([
+        {"id": _uid(1), "fqdn": ["web-01.corp.example"], "ipv4": ["10.0.0.1"]},
+        {"id": _uid(2), "fqdn": ["web-01.corp.example"], "ipv4": ["10.0.0.2"]},
+    ])
+    findings = await tools.get_asset_vulnerabilities(tio, "web-01.corp.example")
+    assert len(findings) == 1
+    cands = next(e.value for e in findings[0].evidence if e.key == "candidates")
+    assert cands == f"web-01.corp.example ({_uid(1)}), web-01.corp.example ({_uid(2)})"
+    assert not any(c[0].endswith("/vulnerabilities") for c in tio.calls)
+
+
+@pytest.mark.asyncio
+async def test_tie_on_the_short_name_asks_and_keeps_distinct_names_bare():
+    tio = _asset_client([
+        {"id": _uid(1), "fqdn": ["web-01.east.example"], "ipv4": []},
+        {"id": _uid(2), "fqdn": ["web-01.west.example"], "ipv4": []},
+    ])
+    findings = await tools.get_asset_vulnerabilities(tio, "web-01")
+    assert len(findings) == 1
+    cands = next(e.value for e in findings[0].evidence if e.key == "candidates")
+    assert cands == "web-01.east.example, web-01.west.example"
+    assert not any(c[0].endswith("/vulnerabilities") for c in tio.calls)
 
 
 @pytest.mark.asyncio
@@ -250,6 +277,8 @@ async def test_several_candidates_ask_instead_of_guessing():
     f = findings[0]
     assert f.finding_type.value == "posture"
     assert f.severity.value == "info"
+    no_match = (await tools.get_asset_vulnerabilities(_asset_client([]), "ghost"))[0]
+    assert f.entity == no_match.entity
     assert "7 assets match 'web'" in f.title
     cands = next(e.value for e in f.evidence if e.key == "candidates")
     assert len(cands.split(", ")) == 5
