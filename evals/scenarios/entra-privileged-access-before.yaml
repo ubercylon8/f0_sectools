@@ -6,8 +6,10 @@
 # Administrator rows and only one principal visibly holding two critical roles, so a count
 # taken from the page is wrong for both facts: 31 and 4 are not in the output.
 #
-# The mock is what f0_entra_mcp.tools.list_privileged_role_assignments returns over
-# payloads/entra-wave1.json (evals/tests/test_scenario_mocks.py proves it); all data invented.
+# The mock is a FROZEN record of what f0_entra_mcp.tools.list_privileged_role_assignments
+# returned over payloads/entra-wave1.json at commit 9f3d98f (measured 2026-12-06). The tool
+# has since gained a leading summary, so the mock is no longer regenerated and no test ties
+# it to the tool; all data invented.
 skill: entra/privileged-access-review
 task: "Review our Entra privileged access."
 required_tools_any:
@@ -31,7 +33,8 @@ facts:
 # answers and are deliberately not listed.
 allowed_derived: ["22", "21"]
 mocks:
-  # Mirrors f0_entra_mcp.tools.list_privileged_role_assignments: critical roles first, 25 rows + the paging note.
+  # Frozen record of the tool at commit 9f3d98f (measured 2026-12-06), no longer regenerated:
+  # critical roles first, 25 rows + the paging note.
   list_privileged_role_assignments:
   - schema_version: '1.0'
     source: entra

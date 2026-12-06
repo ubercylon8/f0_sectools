@@ -11,7 +11,12 @@ from typing import Any
 
 from f0_sectools_core.auth.graph import GraphClient, GraphError, odata_quote
 from f0_sectools_core.graph_errors import map_graph_error
-from f0_sectools_core.paging import PART_KEY, clamp_limit, more_available_finding
+from f0_sectools_core.paging import (
+    PART_KEY,
+    clamp_limit,
+    more_available_finding,
+    summary_finding,
+)
 from f0_sectools_core.schema.findings import (
     Entity,
     EntityKind,
@@ -184,6 +189,69 @@ async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
     return out
 
 
+_ELIGIBLE_PERM = "RoleEligibilitySchedule.Read.Directory"
+
+
+def _holder_key(role: str) -> str:
+    return "holders_" + role.lower().replace(" ", "_")
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+async def _eligible_count(gc: GraphClient) -> tuple[str, str]:
+    """(count or "not read", extra hint). Never raises: eligibility is an optional read."""
+    try:
+        schedules = await gc.get_all("/roleManagement/directory/roleEligibilitySchedules")
+    except GraphError as e:
+        if e.status == 403:
+            return "not read", f"Eligible assignments were not read: {_ELIGIBLE_PERM} is missing."
+        return "not read", (
+            f"Eligible assignments were not read: the read failed (HTTP {e.status}); "
+            "this is not a missing permission."
+        )
+    return str(len(schedules)), ""
+
+
+def _role_summary(
+    total: int,
+    holders: dict[str, set[str]],
+    groups: set[str],
+    eligible: tuple[str, str],
+) -> Finding:
+    """The leading finding: every number is counted over all assignments, never the page."""
+    # Global Administrator first, then the other critical roles alphabetically.
+    ordered = sorted(holders, key=lambda r: (r != "Global Administrator", r))
+    per_principal: dict[str, int] = {}
+    for role in ordered:
+        for pid in holders[role]:
+            per_principal[pid] = per_principal.get(pid, 0) + 1
+    global_admins = len(holders.get("Global Administrator", set()))
+    evidence = [Evidence(key="assignments_total", value=str(total))]
+    evidence += [Evidence(key=_holder_key(r), value=str(len(holders[r]))) for r in ordered]
+    multi = sum(1 for n in per_principal.values() if n > 1)
+    evidence += [
+        Evidence(key="multi_role_principals", value=str(multi)),
+        Evidence(key="group_holders", value=str(len(groups))),
+        Evidence(key="eligible_assignments", value=eligible[0]),
+    ]
+    hint = (
+        "Counts are over every active assignment, not the rows shown. A holder is a distinct "
+        "principal; a group counts once and its members are not counted. "
+        "Eligible (PIM) assignments are counted separately."
+    )
+    if eligible[1]:
+        hint += " " + eligible[1]
+    return summary_finding(
+        "entra",
+        f"Role assignments: {_plural(total, 'active assignment')}, "
+        f"{_plural(global_admins, 'Global Administrator')}",
+        evidence,
+        hint,
+    )
+
+
 async def list_privileged_role_assignments(gc: GraphClient, limit: int = 25) -> list[Finding]:
     # Graph permits only ONE $expand per query, so resolve role names from a
     # separate roleDefinitions lookup and expand only `principal` on assignments.
@@ -201,9 +269,17 @@ async def list_privileged_role_assignments(gc: GraphClient, limit: int = 25) -> 
         raise
     role_names = {d.get("id"): d.get("displayName", "directory role") for d in defs}
     out: list[Finding] = []
-    for a in raw:
+    holders: dict[str, set[str]] = {}  # critical role -> distinct principal ids
+    groups: set[str] = set()  # critical-role holders that are groups
+    for i, a in enumerate(raw):
         role = role_names.get(a.get("roleDefinitionId"), "directory role")
         principal = a.get("principal") or {}
+        is_group = str(principal.get("@odata.type", "")).lower().endswith(".group")
+        pid = str(principal.get("id") or a.get("principalId") or f"unknown-{i}")
+        if role in _CRITICAL_ROLES:
+            holders.setdefault(role, set()).add(pid)
+            if is_group:
+                groups.add(pid)
         who = (
             principal.get("userPrincipalName")
             or principal.get("displayName")
@@ -215,7 +291,7 @@ async def list_privileged_role_assignments(gc: GraphClient, limit: int = 25) -> 
                 source="entra",
                 finding_type=FindingType.posture,
                 severity=sev,
-                title=f"{role} assigned to {who}",
+                title=f"{role} assigned to {who}" + (" (group)" if is_group else ""),
                 entity=Entity(kind=EntityKind.user, id=str(principal.get("id", "")), name=who),
                 evidence=[Evidence(key="role", value=str(role))],
                 recommended_action=RecommendedAction(
@@ -223,16 +299,18 @@ async def list_privileged_role_assignments(gc: GraphClient, limit: int = 25) -> 
                 ),
             )
         )
+    summary = _role_summary(len(raw), holders, groups, await _eligible_count(gc))
     # Critical roles first, then cap output to keep payloads small-model-safe:
     # a tenant's full assignment set can be hundreds of findings (>100 KB), past a
     # small model's runtime output cap, which silently truncates it. Return one
-    # bounded page + a "more available" note, like the other Entra read tools.
+    # bounded page of rows after the summary, plus a note carrying the real total.
     out.sort(key=lambda f: 0 if f.severity == Severity.high else 1)
-    has_more = len(out) > limit
-    out = out[:limit]
-    if has_more:
-        out.append(more_available_finding("entra", shown=len(out)))
-    return out
+    total_rows = len(out)
+    rows = out[:limit]
+    result = [summary, *rows]
+    if total_rows > limit:
+        result.append(more_available_finding("entra", shown=len(rows), total=total_rows))
+    return result
 
 
 _GUID = re.compile(

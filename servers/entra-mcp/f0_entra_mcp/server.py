@@ -85,6 +85,7 @@ async def list_privileged_role_assignments(limit: int = 25) -> list[dict[str, An
     """List directory role assignments, highlighting critical privileged roles.
 
     Critical roles first; returns one bounded page with a "more available" note.
+    The first finding is a summary with the counts from every assignment (ask it "how many").
     """
     cfg = PlatformConfig.from_env("ENTRA")
     async with GraphClient(cfg) as gc:

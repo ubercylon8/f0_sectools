@@ -182,11 +182,14 @@ async def test_list_privileged_role_assignments_maps():
                 }]},
             )
         )
+        router.get(GRAPH + ELIGIBLE).mock(return_value=httpx.Response(200, json={"value": []}))
         async with GraphClient(CFG) as gc:
             findings = await list_privileged_role_assignments(gc)
-    assert findings[0].finding_type.value == "posture"
-    assert findings[0].severity.value == "high"
-    assert "Global Administrator" in findings[0].title
+    # The summary leads; the first row follows it.
+    assert findings[0].title.startswith("Role assignments:")
+    assert findings[1].finding_type.value == "posture"
+    assert findings[1].severity.value == "high"
+    assert "Global Administrator" in findings[1].title
 
 
 @pytest.mark.asyncio
@@ -217,14 +220,15 @@ async def test_list_privileged_role_assignments_bounds_and_notes():
         router.get(GRAPH + "/roleManagement/directory/roleAssignments").mock(
             return_value=httpx.Response(200, json={"value": assignments})
         )
+        router.get(GRAPH + ELIGIBLE).mock(return_value=httpx.Response(200, json={"value": []}))
         async with GraphClient(CFG) as gc:
             findings = await list_privileged_role_assignments(gc)
-    # 30 assignments > default limit 25 -> 25 findings + 1 "more available" note.
-    assert len(findings) == 26
+    # Summary + 25 rows (default limit) + 1 note carrying the real total of 30.
+    assert len(findings) == 27
     note = findings[-1]
     assert note.severity.value == "info"
-    assert "more results available" in note.title.lower()
-    shown = findings[:25]
+    assert note.title.startswith("Showing 25 of 30")
+    shown = findings[1:26]
     assert all(f.severity.value == "high" for f in shown[:5])  # criticals first
     assert all("more results" not in f.title.lower() for f in shown)
 
@@ -715,3 +719,204 @@ async def test_name_containing_a_newline_makes_no_graph_call():
             findings = await get_user_risk(gc, "ada@corp.example\nx@corp.example")
         assert _requested(router) == []
     assert findings[0].title.startswith("Cannot look up '")
+
+
+# --- list_privileged_role_assignments: leads with the counts -----------------------
+
+DEFS = GRAPH + "/roleManagement/directory/roleDefinitions"
+ASSIGNED = GRAPH + "/roleManagement/directory/roleAssignments"
+ELIGIBLE = "/roleManagement/directory/roleEligibilitySchedules"
+ROLE_DEFS = [
+    {"id": "rd-ga", "displayName": "Global Administrator"},
+    {"id": "rd-sec", "displayName": "Security Administrator"},
+    {"id": "rd-app", "displayName": "Application Administrator"},
+    {"id": "rd-msg", "displayName": "Message Center Reader"},
+]
+
+
+def _assignment(i: str, role: str, principal_id: str, kind: str = "user") -> dict:
+    return {
+        "id": f"ra-{i}", "roleDefinitionId": role, "principalId": principal_id,
+        "principal": {
+            "@odata.type": f"#microsoft.graph.{kind}", "id": principal_id,
+            "displayName": f"Name {principal_id}",
+            **({"userPrincipalName": f"{principal_id}@corp.example"} if kind == "user" else {}),
+        },
+    }
+
+
+def _roles_router(router, assignments, eligible=None, eligible_status=200):
+    """Mock the three reads; `eligible` is the list of schedules."""
+    _token(router)
+    router.get(DEFS).mock(return_value=httpx.Response(200, json={"value": ROLE_DEFS}))
+    router.get(ASSIGNED).mock(return_value=httpx.Response(200, json={"value": assignments}))
+    if eligible_status != 200:
+        router.get(GRAPH + ELIGIBLE).mock(
+            return_value=httpx.Response(eligible_status, json={"error": {"message": "nope"}})
+        )
+    else:
+        router.get(GRAPH + ELIGIBLE).mock(
+            return_value=httpx.Response(200, json={"value": eligible or []})
+        )
+
+
+async def _roles(router, assignments, limit=25, **kw):
+    _roles_router(router, assignments, **kw)
+    async with GraphClient(CFG) as gc:
+        return await list_privileged_role_assignments(gc, limit)
+
+
+@pytest.mark.asyncio
+async def test_summary_counts_come_from_every_assignment_not_the_page():
+    ga = [_assignment(str(i), "rd-ga", f"p{i}") for i in range(31)]
+    with respx.mock as router:
+        findings = await _roles(router, ga, limit=10, eligible=[{"id": "e1"}])
+    head, rows, note = findings[0], findings[1:-1], findings[-1]
+    assert _ev(head)["holders_global_administrator"] == "31"
+    assert _ev(head)["assignments_total"] == "31"
+    assert len(rows) == 10
+    assert note.title.startswith("Showing 10 of 31")
+    assert _ev(note) == {"part": "note", "shown": "10", "total": "31"}
+    # The title says what is counted and carries no page size.
+    assert head.title == "Role assignments: 31 active assignments, 31 Global Administrators"
+
+
+@pytest.mark.asyncio
+async def test_summary_evidence_keys_and_order():
+    data = [
+        _assignment("1", "rd-ga", "a"), _assignment("2", "rd-app", "a"),
+        _assignment("3", "rd-sec", "b"), _assignment("4", "rd-msg", "c"),
+    ]
+    with respx.mock as router:
+        head = (await _roles(router, data, eligible=[{"id": "e"}, {"id": "f"}]))[0]
+    assert [e.key for e in head.evidence] == [
+        "part", "assignments_total", "holders_global_administrator",
+        "holders_application_administrator", "holders_security_administrator",
+        "multi_role_principals", "group_holders", "eligible_assignments",
+    ]
+    assert _ev(head) == {
+        "part": "summary", "assignments_total": "4", "holders_global_administrator": "1",
+        "holders_application_administrator": "1", "holders_security_administrator": "1",
+        "multi_role_principals": "1", "group_holders": "0", "eligible_assignments": "2",
+    }
+
+
+@pytest.mark.asyncio
+async def test_summary_counts_distinct_principals():
+    data = [
+        _assignment("1", "rd-ga", "same"), _assignment("2", "rd-ga", "same"),
+        _assignment("3", "rd-ga", "other"),
+    ]
+    with respx.mock as router:
+        head = (await _roles(router, data))[0]
+    assert _ev(head)["assignments_total"] == "3"
+    assert _ev(head)["holders_global_administrator"] == "2"
+
+
+@pytest.mark.asyncio
+async def test_multi_role_principals():
+    data = [
+        _assignment("1", "rd-ga", "a"), _assignment("2", "rd-sec", "a"),   # two critical roles
+        _assignment("3", "rd-ga", "b"), _assignment("4", "rd-ga", "b"),    # same role twice
+        _assignment("5", "rd-ga", "c"), _assignment("6", "rd-msg", "c"),   # one critical only
+    ]
+    with respx.mock as router:
+        head = (await _roles(router, data))[0]
+    assert _ev(head)["multi_role_principals"] == "1"
+
+
+@pytest.mark.asyncio
+async def test_group_holder_is_counted_once_and_marked():
+    data = [
+        _assignment("1", "rd-ga", "g1", kind="group"),
+        _assignment("2", "rd-sec", "g1", kind="group"),
+        _assignment("3", "rd-ga", "u1"),
+        _assignment("4", "rd-msg", "g2", kind="group"),   # not a critical role
+    ]
+    with respx.mock as router:
+        findings = await _roles(router, data)
+    head = findings[0]
+    assert _ev(head)["group_holders"] == "1"
+    assert _ev(head)["holders_global_administrator"] == "2"
+    assert "members are not counted" in head.recommended_action.summary
+    titles = [f.title for f in findings[1:]]
+    assert any(t.endswith("(group)") for t in titles)
+    assert not any(t.endswith("(group)") for t in titles if "u1@" in t)
+
+
+@pytest.mark.asyncio
+async def test_eligible_count_when_readable():
+    with respx.mock as router:
+        head = (await _roles(
+            router, [_assignment("1", "rd-ga", "a")],
+            eligible=[{"id": "1"}, {"id": "2"}, {"id": "3"}],
+        ))[0]
+    assert _ev(head)["eligible_assignments"] == "3"
+
+
+@pytest.mark.asyncio
+async def test_eligible_not_read_on_403_names_the_permission():
+    with respx.mock as router:
+        findings = await _roles(router, [_assignment("1", "rd-ga", "a")], eligible_status=403)
+    head = findings[0]
+    assert _ev(head)["eligible_assignments"] == "not read"
+    assert "RoleEligibilitySchedule.Read.Directory" in head.recommended_action.summary
+    assert len(findings) == 2  # the tool still returns its rows
+
+
+@pytest.mark.asyncio
+async def test_eligible_read_failing_otherwise_is_not_read_and_does_not_fail_the_tool():
+    with respx.mock as router:
+        findings = await _roles(router, [_assignment("1", "rd-ga", "a")], eligible_status=500)
+    head = findings[0]
+    assert _ev(head)["eligible_assignments"] == "not read"
+    hint = head.recommended_action.summary
+    assert "failed" in hint and "RoleEligibilitySchedule.Read.Directory" not in hint
+    assert len(findings) == 2
+
+
+@pytest.mark.asyncio
+async def test_summary_is_first_and_not_a_row():
+    from f0_sectools_core.paging import is_row
+    data = [_assignment(str(i), "rd-ga", f"p{i}") for i in range(3)]
+    with respx.mock as router:
+        findings = await _roles(router, data, limit=2)
+    assert not is_row(findings[0]) and _ev(findings[0])["part"] == "summary"
+    assert all(is_row(f) for f in findings[1:-1])
+    assert not is_row(findings[-1]) and _ev(findings[-1])["part"] == "note"
+    # limit bounds the rows only
+    assert len(findings) == 1 + 2 + 1
+
+
+@pytest.mark.asyncio
+async def test_no_note_when_everything_fits():
+    with respx.mock as router:
+        findings = await _roles(router, [_assignment(str(i), "rd-ga", f"p{i}") for i in range(3)])
+    assert len(findings) == 4
+    assert all(_ev(f).get("part") != "note" for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_empty_tenant_is_one_summary_of_zeros():
+    with respx.mock as router:
+        findings = await _roles(router, [])
+    assert len(findings) == 1
+    assert _ev(findings[0]) == {
+        "part": "summary", "assignments_total": "0", "multi_role_principals": "0",
+        "group_holders": "0", "eligible_assignments": "0",
+    }
+    assert "0 active assignments" in findings[0].title
+
+
+@pytest.mark.asyncio
+async def test_a_403_on_the_assignments_read_has_no_summary():
+    with respx.mock as router:
+        _token(router)
+        router.get(DEFS).mock(return_value=httpx.Response(200, json={"value": ROLE_DEFS}))
+        router.get(ASSIGNED).mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await list_privileged_role_assignments(gc)
+    assert len(findings) == 1
+    assert "RoleManagement.Read.Directory" in findings[0].title

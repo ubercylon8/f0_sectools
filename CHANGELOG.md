@@ -56,6 +56,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Scenarios that only use `attribution:` are sent and scored exactly as before.
 
 ### Changed
+- **Entra `list_privileged_role_assignments` leads with a summary of every
+  assignment** — total active assignments, distinct holders of each critical role
+  (`holders_global_administrator`, ...), principals holding two or more critical
+  roles, group holders (a group counts once, members are not counted) and the
+  eligible (PIM) assignment count, which needs the optional
+  `RoleEligibilitySchedule.Read.Directory` and says `not read` without it. Two
+  local models asked "how many Global Administrators?" counted the page and were
+  wrong 20 of 20 times. The "more available" note now carries the real total, and
+  a group's row title ends `(group)`.
 - **The two incident-triage skills take an incident's alerts from
   `get_incident`** instead of the tenant-wide `list_alerts`
   (`triage-defender-incident`, `triage-incident-cross-platform`). Measured on

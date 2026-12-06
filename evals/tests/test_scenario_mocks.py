@@ -50,7 +50,9 @@ TOOL_FNS = {
 BEFORE_CASES = [
     (USER_RISK, "list_risky_users"),
     (USER_RISK, "list_risk_detections"),
-    (PRIVILEGED, "list_privileged_role_assignments"),
+    # PRIVILEGED / list_privileged_role_assignments is deliberately absent: its mock is a
+    # frozen record of the tool at commit 9f3d98f (measured 2026-12-06), from before the
+    # tool gained a leading summary. It is not regenerated and no longer tied to the tool.
     (CONDITIONAL, "list_conditional_access_policies"),
 ]
 
@@ -95,6 +97,11 @@ class FakeGraph:
     async def get_all(
         self, path: str, params: dict[str, Any] | None = None
     ) -> list[dict[str, Any]]:
+        # The payload already embeds each assignment's `principal`, which is all the one
+        # $expand the tools use asks for; any other param would be silently ignored.
+        for key, value in (params or {}).items():
+            if (key, value) != ("$expand", "principal"):
+                raise AssertionError(f"FakeGraph.get_all does not implement {key}={value!r}")
         data = self._items(path)
         assert isinstance(data, list), path
         return list(data)
@@ -227,6 +234,20 @@ def test_privileged_mock_is_25_rows_and_a_note():
     # Today's tool cannot show all 31 in its page.
     shown_ga = [m for m in rows if _evidence(m, "role") == "Global Administrator"]
     assert 0 < len(shown_ga) < 31
+
+
+async def test_new_privileged_tool_summary_gives_the_facts_the_after_scenario_asks_for():
+    from f0_sectools_core.paging import is_row
+
+    findings = await list_privileged_role_assignments(FakeGraph(_payloads()))  # type: ignore[arg-type]
+    head = findings[0]
+    assert not is_row(head)
+    ev = {e.key: e.value for e in head.evidence}
+    assert ev["holders_global_administrator"] == "31"
+    assert ev["multi_role_principals"] == "4"
+    assert ev["eligible_assignments"] == "3"
+    assert ev["group_holders"] == "1"
+    assert ev["assignments_total"] == "45"
 
 
 def test_conditional_access_mock_says_nothing_of_grant_controls():

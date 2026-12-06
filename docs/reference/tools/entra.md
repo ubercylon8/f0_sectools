@@ -55,6 +55,7 @@ Used by skills: [`audit-conditional-access`](../../../skills/entra/conditional-a
 List directory role assignments, highlighting critical privileged roles.
 
 Critical roles first; returns one bounded page with a "more available" note.
+The first finding is a summary with the counts from every assignment (ask it "how many").
 
 | Parameter | Type | Default |
 |---|---|---|

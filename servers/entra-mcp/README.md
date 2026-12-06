@@ -11,7 +11,11 @@ Read-only [Model Context Protocol](https://modelcontextprotocol.io) server for
 | `get_user_risk` | `/identityProtection/riskyUsers`, `/identityProtection/riskDetections`, `/users` (existence only) | `IdentityRiskyUser.Read.All` (P2); detections need `IdentityRiskEvent.Read.All`; the user read needs `User.Read.All` (degrades to "not permitted") |
 | `list_risk_detections` | `/identityProtection/riskDetections` | `IdentityRiskEvent.Read.All` (P2) |
 | `list_conditional_access_policies` | `/identity/conditionalAccess/policies` | `Policy.Read.All` |
-| `list_privileged_role_assignments` | `/roleManagement/directory/roleAssignments` | `RoleManagement.Read.Directory` |
+| `list_privileged_role_assignments` | `/roleManagement/directory/roleAssignments`, `/roleManagement/directory/roleEligibilitySchedules` (counts only) | `RoleManagement.Read.Directory`; eligible count needs `RoleEligibilitySchedule.Read.Directory` (optional: without it the summary says `not read`) |
+
+`list_privileged_role_assignments` leads with a summary finding (totals, distinct holders per
+critical role, multi-role principals, group holders, eligible count) counted over every
+assignment, then a bounded page of rows.
 
 Every tool returns `f0_sectools_core` findings and is **permission-aware**: if a
 permission/license is not present, the tool returns a posture finding naming the

@@ -695,3 +695,36 @@ def test_a_tile_never_claims_a_total_it_cannot_support(monkeypatch):
     monkeypatch.setitem(report_gather.GATHER_MAP, "security_engineer", {"g": cut})
     _f, meta = asyncio.run(report_gather.gather("security-engineer", 168))
     assert meta.pillar_metrics[0].value == "10+"
+
+
+def test_privileged_roles_tile_reads_ten_of_total_and_the_summary_is_not_a_row(monkeypatch):
+    # The real tool through the real gather path: summary + 10 rows + a note with a total.
+    from unittest.mock import patch
+
+    for k in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET"):
+        monkeypatch.setenv(f"ENTRA_{k}", "x")
+
+    class _Graph:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def get_all(self, path, params=None):
+            if path.endswith("roleDefinitions"):
+                return [{"id": "rd", "displayName": "Global Administrator"}]
+            if path.endswith("roleAssignments"):
+                return [{"id": f"a{i}", "roleDefinitionId": "rd",
+                         "principal": {"id": f"p{i}", "userPrincipalName": f"p{i}@corp.example"}}
+                        for i in range(45)]
+            return []
+
+    monkeypatch.setitem(report_gather.GATHER_MAP, "security_engineer",
+                        {"privileged_roles": report_gather._entra_privileged_roles})
+    with patch("f0_sectools_core.auth.graph.GraphClient", lambda cfg: _Graph()):
+        findings, meta = asyncio.run(report_gather.gather("security-engineer", 168))
+    tile = meta.pillar_metrics[0]
+    assert tile.value == "10/45"
+    assert len(findings) == 10 and meta.findings_count == 10
+    assert all(not f.title.startswith("Role assignments:") for f in findings)
