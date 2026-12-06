@@ -119,7 +119,9 @@ def test_server_literals_match_the_tool_tuples():
 
 
 def test_docstrings_route_on_the_right_cues():
-    assert "call this first" in server.get_agent_summary.__doc__.lower()
+    summary = server.get_agent_summary.__doc__.lower()
+    assert "count" in summary and "first" not in summary
+    assert "does not list" in summary
     assert "not a hunt" in server.list_endpoint_agents.__doc__.lower()
     doc = server.list_cloud_agents.__doc__.lower()
     assert "ai agents" in doc and "not every service principal" in doc

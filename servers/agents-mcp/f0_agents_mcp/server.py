@@ -50,9 +50,10 @@ def _now() -> datetime:
 @mcp.tool()
 @guarded_tool("agents")
 async def get_agent_summary() -> list[dict[str, Any]]:
-    """Call this first for counts: how many AI agents the tenant has and which risk rules fire.
+    """Count the tenant's AI agents by kind and source, and how many each risk rule matches.
 
-    Returns the inventory by kind and source, then one finding per rule that has members.
+    Counts only: it does not list the agents.
+    The two list tools show which agents.
     """
     return _render(tools.get_agent_summary(await _snapshot(), _now()))
 
@@ -66,8 +67,9 @@ async def list_endpoint_agents(
 ) -> list[dict[str, Any]]:
     """List the AI tools found on devices, an inventory and not a hunt.
 
-    Returns coding agents, chat apps and model runners, highest severity first.
-    kind is the type of tool; risk is a risk rule to filter by.
+    Highest severity first. kind is the type of tool. risk keeps agents that run tools
+    without asking their user (auto_approve), are on a server (on_server), or are
+    connected to tool servers (has_tool_servers).
     """
     return _render(tools.list_endpoint_agents(await _snapshot(), _now(), kind, risk, limit))
 
@@ -80,8 +82,9 @@ async def list_cloud_agents(
 ) -> list[dict[str, Any]]:
     """List the tenant's AI agents (agent identities and agent-tagged service principals).
 
-    This is not every service principal or application. Highest severity first.
-    risk is a risk rule to filter by.
+    Not every service principal or application. risk keeps agents with no owner (unowned),
+    a privileged role or permission that could take over the tenant (privileged),
+    a tenant-wide grant (tenant_wide_grant), 90 days without sign-in (idle), or disabled.
     """
     return _render(tools.list_cloud_agents(await _snapshot(), _now(), risk, limit))
 
