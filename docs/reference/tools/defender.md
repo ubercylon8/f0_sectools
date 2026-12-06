@@ -48,7 +48,7 @@ Use after list_incidents, with an incident id it returned, to triage or explain 
 |---|---|---|
 | `incident_id` | `string` | *(required)* |
 
-Used by skills: [`triage-defender-incident`](../../../skills/defender/triage-incident/SKILL.md)
+Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md), [`triage-defender-incident`](../../../skills/defender/triage-incident/SKILL.md)
 
 ## `list_alerts`
 

@@ -26,7 +26,7 @@ LimaCharlie, ProjectAchilles.
 
 Base tool names (your runtime prefixes them — Hermes `mcp_f0-<server>_<tool>`,
 Claude Code `mcp__f0-<server>__<tool>`):
-- Defender: `list_incidents`, `list_alerts`
+- Defender: `list_incidents`, `get_incident`, `list_alerts`
 - Entra: `list_risky_users`, `list_risk_detections`
 - LimaCharlie: `get_sensor`, `query_telemetry`
 - ProjectAchilles: `get_weak_techniques`
@@ -41,8 +41,10 @@ Work **one tool at a time**: call, read the result, then decide the next step.
    the ask (`high` if they only want what matters now). It returns only
    unresolved incidents, newest first. Pick the incident of
    interest. Note its **entity** (device name and/or user), **severity**,
-   **status**, and **MITRE techniques** (the `references` of type `mitre`). For
-   the correlated alert detail, call `list_alerts`.
+   **status**, and **MITRE techniques** (the `references` of type `mitre`).
+   For the alerts, hosts and accounts that belong to the incident, call
+   `get_incident` with its id; `list_alerts` is tenant-wide and does not say
+   which incident an alert belongs to.
 2. **User pivot (Entra).** If a user account is involved, call `list_risky_users`
    and look for that user's **UPN / display name**. If present, note the risk
    level and call `list_risk_detections` for the risk events (e.g. impossible
