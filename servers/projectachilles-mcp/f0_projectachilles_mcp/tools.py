@@ -41,10 +41,16 @@ def _window(days: int) -> tuple[str, str]:
     return (now - timedelta(days=days)).date().isoformat(), now.date().isoformat()
 
 
-def _sort_score(r: dict[str, Any]) -> float:
-    # A missing score is unknown, so it sorts last; a real 0 is the weakest.
+def _score_or_none(r: dict[str, Any]) -> float | None:
+    # A missing score is unknown (None), never 0; a real 0 is a real score.
     score = r.get("score")
-    return 100.0 if score is None else float(score)
+    return None if score is None else float(score)
+
+
+def _sort_score(r: dict[str, Any]) -> float:
+    # Unknown scores sort last; a real 0 is the weakest.
+    score = _score_or_none(r)
+    return 100.0 if score is None else score
 
 
 def _score_severity(score: float) -> Severity:
@@ -443,17 +449,23 @@ async def get_weak_techniques(pa: Any, days: int = 30, limit: int = 10) -> list[
     out: list[Finding] = []
     for r in rows:
         name = str(r.get("name", "technique"))
-        score = float(r.get("score", 0) or 0)
+        score = _score_or_none(r)
         refs = [Reference(type="mitre", id=name)] if name.upper().startswith("T") else []
+        if score is None:
+            severity, title, score_value = Severity.info, f"No score: {name}", "unknown"
+        else:
+            severity = _score_severity(score)
+            title = f"Weak coverage: {name} ({score:.0f}%)"
+            score_value = f"{score:.0f}%"
         out.append(
             Finding(
                 source="projectachilles",
                 finding_type=FindingType.misconfig,
-                severity=_score_severity(score),
-                title=f"Weak coverage: {name} ({score:.0f}%)",
+                severity=severity,
+                title=title,
                 entity=Entity(kind=EntityKind.rule, id=name, name=name),
                 evidence=[
-                    Evidence(key="score", value=f"{score:.0f}%"),
+                    Evidence(key="score", value=score_value),
                     Evidence(key="executions", value=str(r.get("count", 0))),
                 ],
                 references=refs,

@@ -312,6 +312,22 @@ async def test_weak_techniques_puts_a_zero_score_first():
     ]})
     findings = await tools.get_weak_techniques(pa, limit=2)
     assert [f.references[0].id for f in findings] == ["T1003", "T1059"]
+    assert findings[0].title == "Weak coverage: T1003 (0%)"
+
+
+@pytest.mark.asyncio
+async def test_weak_techniques_shows_a_missing_score_as_unknown_not_zero():
+    pa = FakeClient(responses={"/analytics/defense-score/by-technique": [
+        {"name": "T1059", "score": 40},
+        {"name": "T1021"},  # no score
+    ]})
+    findings = await tools.get_weak_techniques(pa, limit=10)
+    assert [f.references[0].id for f in findings] == ["T1059", "T1021"]
+    assert findings[0].title == "Weak coverage: T1059 (40%)"
+    unknown = findings[1]
+    assert unknown.title == "No score: T1021"
+    assert unknown.severity == "info"
+    assert {e.key: e.value for e in unknown.evidence}["score"] == "unknown"
 
 
 @pytest.mark.asyncio
