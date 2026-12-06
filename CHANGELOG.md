@@ -14,6 +14,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `get_agent` (one agent with its complete reach). One snapshot is collected
   through Microsoft Graph, shared by the four tools and kept for five minutes.
   It reads `.env.agents` only. The library now has 63 tools.
+- **Skill `review-agent-inventory`** (31 skills now) — reviews the agent
+  inventory: counts from `get_agent_summary` first, then the members of each
+  high rule, saying "not evaluated", "at least N" and "owner unknown" as the
+  tools do. Comes with a multi-step eval scenario built from the real tools' output.
 - **Defender `get_incident`** — one incident with the alerts that belong to it,
   plus the hosts and accounts those alerts name (read-only, at most 25 alerts,
   with a note when the incident has more). Until now no tool said which alerts

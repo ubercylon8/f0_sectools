@@ -26,7 +26,7 @@ That's it. The project config auto-loads:
 - **10 MCP servers** from [`opencode.json`](../../../opencode.json) (relative
   `uv run` commands — verify with `opencode mcp list`: nine read servers
   `connected`, `f0-pa-actions` `disabled`; `f0-agents` is built but not yet live-validated).
-- **30 skills** from `.opencode/skills/` (symlinks into the portable
+- **31 skills** from `.opencode/skills/` (symlinks into the portable
   [`skills/`](../../../skills/) set — the agent loads the matching playbook
   on demand via its `skill` tool).
 - **4 personas** from `.opencode/agents/` — switch agents in the TUI (Tab or

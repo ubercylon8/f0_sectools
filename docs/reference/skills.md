@@ -2,7 +2,13 @@
 
 # Skills catalog
 
-**30 portable [agentskills.io](https://agentskills.io) skills** — one set, loaded unmodified by every skills-aware runtime (Hermes, Claude Code, pi, opencode). Each links to its `SKILL.md` playbook. See [using skills & personas](../user-guide/using-skills-and-personas.md) for how to invoke them.
+**31 portable [agentskills.io](https://agentskills.io) skills** — one set, loaded unmodified by every skills-aware runtime (Hermes, Claude Code, pi, opencode). Each links to its `SKILL.md` playbook. See [using skills & personas](../user-guide/using-skills-and-personas.md) for how to invoke them.
+
+## agents
+
+| Skill | Description | Version | Tags |
+|---|---|---|---|
+| [`review-agent-inventory`](../../skills/agents/review-agent-inventory/SKILL.md) | Review the AI agents on devices and in the tenant | 1.0.0 | security, agents, ai, entra, defender, inventory, security-engineering |
 
 ## cross-platform
 

@@ -13,6 +13,8 @@ The two list tools show which agents.
 
 *No parameters.*
 
+Used by skills: [`review-agent-inventory`](../../../skills/agents/review-agent-inventory/SKILL.md)
+
 ## `list_endpoint_agents`
 
 List the AI tools found on devices, an inventory and not a hunt.
@@ -26,6 +28,8 @@ connected to tool servers (has_tool_servers).
 | `kind` | `"all"` \| `"coding_agent"` \| `"chat_app"` \| `"model_runner"` \| `"automation"` \| `"other"` | `"all"` |
 | `risk` | `"any"` \| `"auto_approve"` \| `"on_server"` \| `"has_tool_servers"` | `"any"` |
 | `limit` | `integer` | `25` |
+
+Used by skills: [`review-agent-inventory`](../../../skills/agents/review-agent-inventory/SKILL.md)
 
 ## `list_cloud_agents`
 
@@ -42,6 +46,8 @@ permissions or grants (idle), or disabled.
 | `risk` | `"any"` \| `"unowned"` \| `"privileged"` \| `"tenant_wide_grant"` \| `"idle"` \| `"disabled"` | `"any"` |
 | `limit` | `integer` | `25` |
 
+Used by skills: [`review-agent-inventory`](../../../skills/agents/review-agent-inventory/SKILL.md)
+
 ## `get_agent`
 
 Show one AI agent with its complete reach, for an agent_id copied from a list.
@@ -51,3 +57,5 @@ agent_id is the id exactly as a list printed it.
 | Parameter | Type | Default |
 |---|---|---|
 | `agent_id` | `string` | *(required)* |
+
+Used by skills: [`review-agent-inventory`](../../../skills/agents/review-agent-inventory/SKILL.md)

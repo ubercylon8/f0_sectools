@@ -47,7 +47,7 @@ flowchart LR
 - **[Tool reference](reference/tools/README.md)** — all 63 tools across the
   10 servers: descriptions, parameters, enums, defaults, gated-write badges.
   *Generated from the live tool registries; CI fails if it drifts.*
-- **[Skills catalog](reference/skills.md)** — all 30 portable skills, by
+- **[Skills catalog](reference/skills.md)** — all 31 portable skills, by
   platform. *Generated from `SKILL.md` frontmatter.*
 - **[Glossary](reference/glossary.md)** — every term, defined once.
 - **[Eval scorecard](../evals/SCORECARD.md)** — measured model × server
