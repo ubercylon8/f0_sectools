@@ -29,11 +29,13 @@ connected to tool servers (has_tool_servers).
 
 ## `list_cloud_agents`
 
-List the tenant's AI agents (agent identities and agent-tagged service principals).
+List the tenant's AI agents in Entra (agent identities and agent-tagged service
+principals), all of them or only those one risk rule matches.
 
 Not every service principal or application. risk keeps agents with no owner (unowned),
 a privileged role or permission that could take over the tenant (privileged),
-a tenant-wide grant (tenant_wide_grant), 90 days without sign-in (idle), or disabled.
+a tenant-wide grant (tenant_wide_grant), 90 days without sign-in while holding roles,
+permissions or grants (idle), or disabled.
 
 | Parameter | Type | Default |
 |---|---|---|

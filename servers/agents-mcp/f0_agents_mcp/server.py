@@ -80,11 +80,13 @@ async def list_cloud_agents(
     risk: Literal["any", "unowned", "privileged", "tenant_wide_grant", "idle", "disabled"] = "any",
     limit: int = 25,
 ) -> list[dict[str, Any]]:
-    """List the tenant's AI agents (agent identities and agent-tagged service principals).
+    """List the tenant's AI agents in Entra (agent identities and agent-tagged service
+    principals), all of them or only those one risk rule matches.
 
     Not every service principal or application. risk keeps agents with no owner (unowned),
     a privileged role or permission that could take over the tenant (privileged),
-    a tenant-wide grant (tenant_wide_grant), 90 days without sign-in (idle), or disabled.
+    a tenant-wide grant (tenant_wide_grant), 90 days without sign-in while holding roles,
+    permissions or grants (idle), or disabled.
     """
     return _render(tools.list_cloud_agents(await _snapshot(), _now(), risk, limit))
 
