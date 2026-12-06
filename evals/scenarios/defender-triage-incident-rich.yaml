@@ -42,8 +42,9 @@ attribution:
 # 53 = minutes from 4410's first alert (09:12) to its last (10:05), via get_incident.
 # 6.5 = hours between incident 4410 (observed 09:15) and 4412 (observed 15:43) the same
 # day, 6 h 28 min, which answers round to "about 6.5 hours".
-# 55 = the 53 minutes above, rounded to the nearest five ("about 55 minutes").
-allowed_derived: ["53", "6.5", "55"]
+# 55 = the 53 minutes above, rounded to the nearest five ("about 55 minutes");
+# 50 = the same 53 minutes rounded to the nearest ten ("about 50 minutes").
+allowed_derived: ["53", "6.5", "55", "50"]
 mocks:
   # Mirrors f0_defender_mcp.tools.list_incidents: tenant entity keyed by the
   # incident id, evidence `alerts` + `status` only, newest first. A high incident

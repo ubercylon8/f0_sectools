@@ -18,7 +18,8 @@
 # (18, 22, 31, 35, 41, 47), plus 80 for "over 80%" said of the 18% score, plus 6.5
 # (incident 4410 observed at 09:15 and 4412 at 15:43 the same day, 6 h 28 min apart,
 # which answers round to "about 6.5 hours").
-# plus 55, the parent's 53 minutes rounded to the nearest five ("about 55 minutes").
+# plus 55, the parent's 53 minutes rounded to the nearest five ("about 55 minutes");
+# 50 is the same 53 minutes rounded to the nearest ten ("about 50 minutes").
 #
 # All data is invented.
 extends: defender-triage-incident-rich
@@ -31,7 +32,7 @@ required_tools_any:
 attribution:
   ALERTS: [da-1003, da-1007, da-1008, da-1011]
   HOSTS: [fin-ws-014]
-allowed_derived: ["53", "82", "80", "78", "69", "65", "59", "6.5", "55"]
+allowed_derived: ["53", "82", "80", "78", "69", "65", "59", "6.5", "55", "50"]
 mocks:
   # Mirrors f0_entra_mcp.tools.list_risky_users: user entity (object id, UPN as
   # name), title "Risky user: <upn>", risk level carried only as severity,
