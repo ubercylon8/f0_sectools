@@ -15,7 +15,7 @@ Ten MCP servers — nine **live-validated against a real tenant**, and `f0-agent
 | Server | Status | Tools | What it reads |
 |---|---|---|---|
 | `f0-defender-mcp` | ✅ live-validated | 8 (6 read + 2 gated) | secure score, incidents, one incident with its alerts, alerts, hunting (KQL), guided hunt; gated `isolate_host` / `release_host` |
-| `f0-entra-mcp` | ✅ live-validated | 4 | risky users, risk detections, conditional access, privileged roles |
+| `f0-entra-mcp` | ✅ live-validated | 5 | risky users, one user's risk, risk detections, conditional access, privileged roles |
 | `f0-limacharlie-mcp` | ✅ live-validated | 6 | org overview, sensors, sensor detail, D&R rules, detections, LCQL telemetry |
 | `f0-projectachilles-mcp` | ✅ live-validated | 8 | defense score, weak techniques, test executions, risk acceptances, agents, fleet health, test-catalog search, test detail |
 | `f0-intune-mcp` | ✅ live-validated | 6 | managed devices, compliance, stale devices, policies, config profiles |

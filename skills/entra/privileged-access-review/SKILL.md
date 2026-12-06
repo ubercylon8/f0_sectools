@@ -37,9 +37,9 @@ critical roles first.
    Security Admin): `multi_role_principals`.
 4. Summarize: the total from `assignments_total` (active assignments), the
    critical-role holders, and any concentration of privilege. Report
-   `eligible_assignments` too; when it is `not read`, say eligible assignments
-   were not read (and name the permission the finding names), never that there
-   are none.
+   `eligible_assignments` too (all roles, not only the critical ones); when it
+   is `not read`, say eligible assignments were not read (and give the reason
+   the finding names), never that there are none.
 5. Recommend: move standing access to **PIM eligibility** (just-in-time), reduce
    the number of permanent Global Admins, and confirm break-glass accounts are
    accounted for. (Recommend; you cannot change assignments.)

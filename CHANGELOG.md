@@ -8,16 +8,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - **`get_user_risk` (Entra)** — answers "is this user risky" for ONE user, by sign-in name
-  or object id: a leading at-risk / no-active-risk / no-such-user answer, then up to ten
-  active detections (`active_detections` reads `10+` when more exist). Replaces scanning
-  the newest 25 of `list_risky_users`, which missed users beyond the first page.
+  or object id. The leading finding is one of: at risk (then up to ten active detections;
+  `active_detections` reads `10+` when more exist, `not read` when that read failed),
+  no active risk, no such user, "no risk record; could not confirm the user exists" (the
+  directory read was refused or failed), or "Cannot look up" (an account name such as
+  `jdoe` or `CORP\jdoe`, which makes no Graph call). When the name filter finds no risk
+  record but the user exists, the record is read again by object id before the tool says
+  "No active risk". Replaces scanning the newest 25 of `list_risky_users`, which missed
+  users beyond the first page. Needs Entra ID P2 and `IdentityRiskyUser.Read.All` for the
+  risk read, `IdentityRiskEvent.Read.All` for detections, and a directory read
+  (`Directory.Read.All`, already required, or `User.Read.All`) for the existence check;
+  without the last two it says what it could not read.
 - **`f0-agents-mcp`, a tenth server (built, not yet live-validated)** — a read-only
   inventory of the AI agents a tenant shows: `get_agent_summary` (counts and the
   risk rules that fire), `list_endpoint_agents` (AI tools found on devices),
   `list_cloud_agents` (agent identities and agent-tagged service principals) and
   `get_agent` (one agent with its complete reach). One snapshot is collected
   through Microsoft Graph, shared by the four tools and kept for five minutes.
-  It reads `.env.agents` only. The library now has 63 tools.
+  It reads `.env.agents` only. The library now has 64 tools.
 - **Skill `review-agent-inventory`** (31 skills now) — reviews the agent
   inventory: counts from `get_agent_summary` first, then the members of each
   high rule, saying "not evaluated", "at least N" and "owner unknown" as the
@@ -27,7 +35,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with a note when the incident has more). Until now no tool said which alerts
   belong to which incident: `list_alerts` is tenant-wide and carries no incident
   id, so a model asked to triage an incident had to guess. Defender now has
-  eight tools; the library has 63.
+  eight tools.
 - **Answer eval** (`evals/agentic_scorecard.py`, `evals/grounding.py`) — the
   multi-step skill eval now also reads the model's written answer. It reports
   whether the answer names the right alerts and hosts for an incident
@@ -67,11 +75,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   same questions of the same payload as their "before" files, with mocks generated from the
   new tools.
 - **Entra `list_conditional_access_policies` says what each policy does** — every row now
-  carries its grant controls, whether the grant requires MFA (a policy that accepts MFA
-  *or* a compliant device does not), whether it covers all users, how many users, groups and
-  roles are excluded, its client app types, and whether it blocks legacy authentication. A
-  leading summary counts policies by state and the enabled ones that require MFA for all
-  users and that block legacy authentication. Two local models read the policy names
+  carries its grant controls (terms of use and custom factors are named, and are not MFA),
+  whether the grant requires MFA (a policy that accepts MFA *or* a compliant device does
+  not), whether it covers all users, how many users, groups and roles are excluded,
+  `all_apps` (all applications, not one application or a user action) and `conditions` (what
+  narrows it: sign-in risk, user risk, insider risk, locations, platforms, devices, auth
+  flows), its client app types, and whether it blocks legacy authentication. A leading
+  summary counts policies by state and the enabled ones that require MFA for all users on all
+  applications with no extra condition (exclusions are not weighed) and that block legacy
+  authentication. Two local models read the policy names
   instead ("Require MFA for all users" is report-only; "Block legacy auth" does not block)
   and answered wrong 39 of 40 times. The security-engineer report's conditional-access tile
   now reads `10/15` when it cuts the list.
@@ -79,8 +91,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   assignment** — total active assignments, distinct holders of each critical role
   (`holders_global_administrator`, ...), principals holding two or more critical
   roles, group holders (a group counts once, members are not counted) and the
-  eligible (PIM) assignment count, which needs the optional
-  `RoleEligibilitySchedule.Read.Directory` and says `not read` without it. Two
+  eligible (PIM) assignment count (all roles), which the already-required
+  `RoleManagement.Read.Directory` covers when the tenant has PIM (Entra ID P2 or
+  Governance) and says `not read` when the read is refused. `holders_global_administrator`
+  is always present, 0 included. Two
   local models asked "how many Global Administrators?" counted the page and were
   wrong 20 of 20 times. The "more available" note now carries the real total, and
   a group's row title ends `(group)`.

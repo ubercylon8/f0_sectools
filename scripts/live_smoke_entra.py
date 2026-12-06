@@ -36,9 +36,18 @@ async def main() -> None:
     cfg = PlatformConfig.from_env("ENTRA")  # raises clearly if creds missing
     print(f"Tenant {cfg.tenant_id[:8]}…  client {cfg.client_id[:8]}…  (secrets not shown)")
     # Optional first argument: a sign-in name or object id to run get_user_risk on.
-    # Without one, an invented name exercises the "No Entra user" path.
-    user = sys.argv[1] if len(sys.argv) > 1 else "no.such.user@smoke-test.example.invalid"
+    # Without one, the first user list_risky_users returns (so the at-risk path and its
+    # detections filter run), falling back to an invented name for the "No Entra user" path.
+    user = sys.argv[1] if len(sys.argv) > 1 else ""
     async with GraphClient(cfg) as gc:
+        if not user:
+            first = next(
+                (f.entity.name or f.entity.id for f in await tools.list_risky_users(gc, limit=1)
+                 if f.entity and (f.entity.name or f.entity.id)),
+                "",
+            )
+            user = first or "no.such.user@smoke-test.example.invalid"
+            print(f"get_user_risk target: {'first risky user' if first else 'invented name'}")
         for label, coro in [
             ("get_user_risk", tools.get_user_risk(gc, user)),
             ("list_risky_users", tools.list_risky_users(gc, limit=5)),

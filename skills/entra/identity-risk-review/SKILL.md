@@ -33,7 +33,8 @@ Base tool names (runtime may prefix — see the Entra server README):
    `unlikelyTravel` = impossible travel, `unfamiliarFeatures`) and which user it
    maps to.
 3. Correlate: do the elevated-risk users have active detections explaining the
-   risk?
+   risk? For one user's detections call `get_user_risk`; a user missing from
+   `list_risk_detections` proves nothing (it shows only the newest page).
 4. Summarize: the top risky users (by level), the notable detections, and what
    they suggest.
 5. Recommend next steps — e.g. risk-based Conditional Access, a password reset

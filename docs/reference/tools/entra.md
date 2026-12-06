@@ -27,7 +27,7 @@ Risk for ONE user: at risk or not, with their active detections. `user` is a sig
 |---|---|---|
 | `user` | `string` | *(required)* |
 
-Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md)
+Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md), [`review-entra-identity-risk`](../../../skills/entra/identity-risk-review/SKILL.md)
 
 ## `list_risk_detections`
 

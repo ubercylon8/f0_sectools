@@ -343,8 +343,8 @@ collection, not detection.
 > **Prompt:** "Triage this Defender incident and give me the full picture."
 
 The `triage-incident-cross-platform` skill pivots across multiple servers:
-`list_incidents` (Defender) → for the involved user, `list_risky_users` /
-`list_risk_detections` (Entra) → for the host, `get_sensor` + `query_telemetry`
+`list_incidents` (Defender) → for the involved user, `get_user_risk` (Entra: one
+user's risk and detections, never decided from the `list_risky_users` page) → for the host, `get_sensor` + `query_telemetry`
 (LimaCharlie) → for the technique, `get_weak_techniques` (ProjectAchilles). It
 returns one correlated summary and flags any cross-platform join it could not
 confirm by name. Read-only. Favours a capable local model (e.g. GPT-OSS 20B).
