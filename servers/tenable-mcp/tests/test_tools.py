@@ -185,6 +185,97 @@ async def test_get_asset_vulnerabilities_no_match_is_graceful():
     assert "ghost-host" in findings[0].title
 
 
+def _uid(n: int) -> str:
+    return f"00000000-0000-0000-0000-{n:012d}"
+
+
+def _asset_client(assets, vulns_for=None):
+    """Fake client with the given assets; each asset has one high vulnerability."""
+    responses = {"/workbenches/assets": {"assets": assets}}
+    for a in assets:
+        responses[f"/workbenches/assets/{a['id']}/vulnerabilities"] = {"vulnerabilities": [
+            {"plugin_id": 1, "plugin_name": f"vuln-of-{a['id']}", "severity": 3, "count": 1}]}
+    return FakeClient(responses=responses)
+
+
+@pytest.mark.asyncio
+async def test_exact_host_wins_over_a_longer_name():
+    longer = {"id": _uid(2), "fqdn": ["web-010.corp.example"], "ipv4": ["10.0.0.20"]}
+    exact = {"id": _uid(1), "fqdn": ["web-01.corp.example"], "ipv4": ["10.0.0.10"]}
+    tio = _asset_client([longer, exact])
+    findings = await tools.get_asset_vulnerabilities(tio, "web-01.corp.example")
+    assert len(findings) == 1
+    assert findings[0].title == f"Tenable: vuln-of-{_uid(1)} on web-01.corp.example"
+    assert findings[0].entity.id == _uid(1)
+
+
+@pytest.mark.asyncio
+async def test_short_name_matches_the_fqdn():
+    longer = {"id": _uid(2), "fqdn": ["web-010.corp.example"], "ipv4": ["10.0.0.20"]}
+    exact = {"id": _uid(1), "fqdn": ["web-01.corp.example"], "ipv4": ["10.0.0.10"]}
+    tio = _asset_client([longer, exact])
+    findings = await tools.get_asset_vulnerabilities(tio, "web-01")
+    assert len(findings) == 1
+    assert findings[0].entity.id == _uid(1)
+
+
+@pytest.mark.asyncio
+async def test_exact_ip_is_not_a_prefix_match():
+    wide = {"id": _uid(1), "fqdn": [], "ipv4": ["10.0.0.12"]}
+    narrow = {"id": _uid(2), "fqdn": [], "ipv4": ["10.0.0.1"]}
+    tio = _asset_client([wide, narrow])
+    findings = await tools.get_asset_vulnerabilities(tio, "10.0.0.1")
+    assert len(findings) == 1
+    assert findings[0].entity.id == _uid(2)
+
+
+@pytest.mark.asyncio
+async def test_unique_substring_still_matches():
+    tio = _asset_client([
+        {"id": _uid(1), "fqdn": ["sql-db-east-3.corp.example"], "ipv4": ["10.0.1.3"]},
+        {"id": _uid(2), "fqdn": ["app-01.corp.example"], "ipv4": ["10.0.1.4"]},
+    ])
+    findings = await tools.get_asset_vulnerabilities(tio, "db-east")
+    assert len(findings) == 1
+    assert findings[0].entity.id == _uid(1)
+
+
+@pytest.mark.asyncio
+async def test_several_candidates_ask_instead_of_guessing():
+    assets = [{"id": _uid(i), "fqdn": [f"web-{i:02d}.corp.example"], "ipv4": []}
+              for i in range(1, 8)]
+    tio = _asset_client(assets)
+    findings = await tools.get_asset_vulnerabilities(tio, "web")
+    assert len(findings) == 1
+    f = findings[0]
+    assert f.finding_type.value == "posture"
+    assert f.severity.value == "info"
+    assert "7 assets match 'web'" in f.title
+    cands = next(e.value for e in f.evidence if e.key == "candidates")
+    assert len(cands.split(", ")) == 5
+    assert not any(c[0].endswith("/vulnerabilities") for c in tio.calls)
+
+
+@pytest.mark.asyncio
+async def test_findings_name_the_matched_asset():
+    tio = _asset_client([
+        {"id": _uid(1), "fqdn": ["web-01.corp.example"], "ipv4": ["10.0.0.10"]}])
+    findings = await tools.get_asset_vulnerabilities(tio, "web-01")
+    assert findings
+    for f in findings:
+        assert f.entity.name == "web-01.corp.example"
+        assert f.title.endswith("on web-01.corp.example")
+
+
+@pytest.mark.asyncio
+async def test_no_match_is_unchanged():
+    tio = _asset_client([{"id": _uid(1), "fqdn": ["web-01.corp.example"], "ipv4": []}])
+    findings = await tools.get_asset_vulnerabilities(tio, "ghost-host")
+    assert len(findings) == 1
+    assert findings[0].finding_type.value == "posture"
+    assert findings[0].title == "Tenable: no asset matches 'ghost-host'"
+
+
 @pytest.mark.asyncio
 async def test_get_vulnerability_info_maps_detail():
     # Live /info shape: cvss under risk_information, CVEs under reference_information,

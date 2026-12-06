@@ -7,6 +7,7 @@ names are validated by the live smoke test (recipe step 9).
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -272,18 +273,71 @@ async def list_assets(tio: Any, hostname: str = "", limit: int = 25) -> list[Fin
     return out
 
 
-async def _resolve_asset_uuid(tio: Any, asset: str) -> str | None:
-    """A UUID passes through; else match the first asset whose fqdn/ipv4 contains `asset`."""
+@dataclass(frozen=True)
+class _AssetMatch:
+    uuid: str | None             # None when nothing or several matched
+    name: str                    # the matched asset's own name; "" when none
+    candidates: tuple[str, ...]  # names, when several matched; else ()
+
+
+_IPV4_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
+_MAX_CANDIDATES = 5
+
+
+def _asset_names(a: dict[str, Any]) -> tuple[list[str], list[str], str]:
+    fqdns = [str(x).lower() for x in (a.get("fqdn") or [])]
+    ips = [str(x).lower() for x in (a.get("ipv4") or [])]
+    return fqdns, ips, str(a.get("id", "")).lower()
+
+
+def _asset_name(a: dict[str, Any]) -> str:
+    """An asset's name: its first fqdn, else its first ipv4, else its id."""
+    fqdns = a.get("fqdn") or []
+    ips = a.get("ipv4") or []
+    if fqdns:
+        return str(fqdns[0])
+    if ips:
+        return str(ips[0])
+    return str(a.get("id", ""))
+
+
+async def _resolve_asset(tio: Any, asset: str) -> _AssetMatch:
+    """Resolve a UUID, whole name/IP/id, short name, or unique substring to one asset.
+
+    Rules in order, ignoring case; the first that yields any asset wins:
+    whole fqdn/ipv4/id, then short name (not for an IP), then a substring.
+    Several assets under the winning rule -> no uuid, the names in `candidates`.
+    """
     if _UUID_RE.match(asset):
-        return asset
+        return _AssetMatch(uuid=asset, name=asset, candidates=())
     d = await tio.get("/workbenches/assets")
-    needle = asset.lower()
-    for a in _rows(d, "assets"):
-        hay = " ".join(str(x).lower() for x in
-                       (a.get("fqdn") or []) + (a.get("ipv4") or []) + [a.get("id", "")])
-        if needle in hay:
-            return str(a.get("id"))
-    return None
+    assets = [a for a in _rows(d, "assets") if isinstance(a, dict)]
+    needle = asset.strip().lower()
+    short = needle.split(".")[0]
+
+    def whole(a: dict[str, Any]) -> bool:
+        fqdns, ips, aid = _asset_names(a)
+        return needle in fqdns or needle in ips or needle == aid
+
+    def by_short(a: dict[str, Any]) -> bool:
+        return short in [f.split(".")[0] for f in _asset_names(a)[0]]
+
+    def by_substring(a: dict[str, Any]) -> bool:
+        fqdns, ips, aid = _asset_names(a)
+        return any(needle in h for h in (*fqdns, *ips, aid))
+
+    rules = [whole, by_substring] if _IPV4_RE.match(needle) else [whole, by_short, by_substring]
+    if not needle:
+        return _AssetMatch(uuid=None, name="", candidates=())
+    for rule in rules:
+        hits = [a for a in assets if rule(a)]
+        if len(hits) == 1:
+            return _AssetMatch(uuid=str(hits[0].get("id")), name=_asset_name(hits[0]),
+                               candidates=())
+        if hits:
+            return _AssetMatch(uuid=None, name="",
+                               candidates=tuple(_asset_name(a) for a in hits))
+    return _AssetMatch(uuid=None, name="", candidates=())
 
 
 async def get_asset_vulnerabilities(
@@ -291,7 +345,23 @@ async def get_asset_vulnerabilities(
 ) -> list[Finding]:
     limit = clamp_limit(limit)
     try:
-        uuid = await _resolve_asset_uuid(tio, asset)
+        match = await _resolve_asset(tio, asset)
+        if match.candidates:
+            return [Finding(
+                source="tenable",
+                finding_type=FindingType.posture,
+                severity=Severity.info,
+                title=f"Tenable: {len(match.candidates)} assets match '{asset}'; "
+                      "give an exact name",
+                entity=Entity(kind=EntityKind.tenant, id="tenable"),
+                evidence=[Evidence(
+                    key="candidates",
+                    value=", ".join(match.candidates[:_MAX_CANDIDATES]))],
+                recommended_action=RecommendedAction(
+                    summary="Ask again with an exact host name, IP address or asset id.",
+                ),
+            )]
+        uuid = match.uuid
         if uuid is None:
             return [Finding(
                 source="tenable",
@@ -319,8 +389,8 @@ async def get_asset_vulnerabilities(
                 source="tenable",
                 finding_type=FindingType.misconfig,
                 severity=_sev(r.get("severity")),
-                title=f"Tenable: {r.get('plugin_name', 'vulnerability')} on {asset}",
-                entity=Entity(kind=EntityKind.host, id=str(uuid), name=asset),
+                title=f"Tenable: {r.get('plugin_name', 'vulnerability')} on {match.name}",
+                entity=Entity(kind=EntityKind.host, id=str(uuid), name=match.name),
                 evidence=[Evidence(key="instances", value=str(r.get("count", 0)))],
                 references=_cves(r),
             )
