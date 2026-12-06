@@ -20,6 +20,11 @@ TOKEN_REFRESH_MARGIN_S = 300
 MAX_RETRIES = 3
 
 
+def odata_quote(value: str) -> str:
+    """Quote a string literal for an OData ``$filter``: wrap in single quotes, double any inside."""
+    return "'" + value.replace("'", "''") + "'"
+
+
 class GraphError(Exception):
     def __init__(self, status: int, message: str) -> None:
         self.status = status

@@ -2,7 +2,7 @@ import httpx
 import pytest
 import respx
 from f0_sectools_core.auth.config import PlatformConfig
-from f0_sectools_core.auth.graph import GraphClient, GraphError
+from f0_sectools_core.auth.graph import GraphClient, GraphError, odata_quote
 
 CFG = PlatformConfig(tenant_id="t", client_id="c", client_secret="s")
 TOKEN_URL = "https://login.microsoftonline.com/t/oauth2/v2.0/token"
@@ -48,3 +48,9 @@ async def test_get_raises_grapherror_on_403():
             with pytest.raises(GraphError) as e:
                 await gc.get("/security/incidents")
     assert e.value.status == 403
+
+
+def test_odata_quote_doubles_single_quotes():
+    assert odata_quote("lap-01") == "'lap-01'"
+    assert odata_quote("o'brien") == "'o''brien'"
+    assert odata_quote("x' or deviceName ne '") == "'x'' or deviceName ne '''"
