@@ -108,6 +108,12 @@ actionable guidance, and stack traces (a leak vector) never reach the model.
 - **Bounded lists.** Tools clamp page sizes (default 25, max 100 —
   `core/paging`) and emit an explicit `posture` finding when results were
   truncated, so the model narrows its filter instead of re-dumping.
+- **The evidence key `part` is reserved.** As the first pair of a finding that is
+  not a row it reads `part=summary` (a leading summary) or `part=note` (a
+  "Showing M of N" note, which also carries `shown` and, when known, `total`).
+  `is_row` in `core` paging is how a caller tells; reports and the answer eval
+  leave such findings out of row counts. A `part` pair anywhere else, or with
+  another value, is ordinary row data.
 - **The severity enum is closed and five-valued.** Every platform's scale maps
   into it; the model never sees `P3` from one tool and `Sev2` from another.
 - **`recommended_action.gated_action` is the only bridge to writes.** A read

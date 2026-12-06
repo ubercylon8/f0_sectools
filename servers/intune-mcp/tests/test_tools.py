@@ -116,6 +116,17 @@ async def test_get_managed_device_by_name():
 
 
 @pytest.mark.asyncio
+async def test_get_managed_device_escapes_a_quote_in_the_name():
+    with respx.mock as router:
+        _token(router)
+        router.get(DEV).mock(return_value=httpx.Response(200, json={"value": []}))
+        async with GraphClient(CFG) as gc:
+            await get_managed_device(gc, "o'brien-lap")
+        params = _params(router, "/deviceManagement/managedDevices")
+    assert params["$filter"] == "deviceName eq 'o''brien-lap'"
+
+
+@pytest.mark.asyncio
 async def test_get_managed_device_not_found():
     with respx.mock as router:
         _token(router)

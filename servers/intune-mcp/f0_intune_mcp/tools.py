@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from f0_sectools_core.auth.graph import GraphError
+from f0_sectools_core.auth.graph import GraphError, odata_quote
 from f0_sectools_core.graph_errors import map_graph_error
 from f0_sectools_core.paging import clamp_limit, truncation_finding
 from f0_sectools_core.schema.findings import (
@@ -124,7 +124,11 @@ async def list_managed_devices(gc: Any, compliance: str = "all", limit: int = 25
 
 
 async def get_managed_device(gc: Any, device_name: str) -> list[Finding]:
-    params = {"$filter": f"deviceName eq '{device_name}'", "$select": _DEVICE_SELECT, "$top": 1}
+    params = {
+        "$filter": f"deviceName eq {odata_quote(device_name)}",
+        "$select": _DEVICE_SELECT,
+        "$top": 1,
+    }
     try:
         resp = await gc.get("/deviceManagement/managedDevices", params=params)
     except GraphError as e:

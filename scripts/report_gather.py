@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 from f0_sectools_core.auth.env import load_platform_env
+from f0_sectools_core.paging import is_row, more_available_finding
 from f0_sectools_core.redaction.redact import redact_finding, redact_text
 from f0_sectools_core.reports.content import MetricCard, ScopeMeta
 from f0_sectools_core.reports.i18n import group_label
@@ -41,6 +42,26 @@ def _within_window(findings: list[Finding], window_hours: int) -> list[Finding]:
         if ts >= cutoff:
             kept.append(f)
     return kept
+
+
+def _window_group(findings: list[Finding], window_hours: int) -> list[Finding]:
+    """Apply the report window to a tool's result, keeping its cut note honest.
+
+    The tool's note counts the platform's whole list, not the window's. If the
+    window removed any row, the rows are complete for the window (newest first), so
+    the note is dropped. If it removed none, the list may continue inside the window:
+    keep a note, but without a total.
+    """
+    rows = [f for f in findings if is_row(f)]
+    others = [f for f in findings if not is_row(f)]
+    kept = _within_window(rows, window_hours)
+    notes = [f for f in others if f.evidence and f.evidence[0].value == "note"]
+    rest = [f for f in others if f not in notes]
+    if notes and len(kept) == len(rows):
+        notes = [more_available_finding(notes[0].source, shown=len(kept))]
+    elif notes:
+        notes = []
+    return [*rest, *kept, *notes]
 
 
 def _degraded(group: str, detail: str) -> Finding:
@@ -138,7 +159,7 @@ async def _defender_alerts(window_hours: int) -> list[Finding]:
     load_platform_env("defender")
     cfg = PlatformConfig.from_env("DEFENDER")
     async with GraphClient(cfg) as gc:
-        return _within_window(
+        return _window_group(
             await tools.list_alerts(gc, severity_min="medium", limit=15), window_hours,
         )
 
@@ -150,7 +171,7 @@ async def _defender_incidents(window_hours: int) -> list[Finding]:
     load_platform_env("defender")
     cfg = PlatformConfig.from_env("DEFENDER")
     async with GraphClient(cfg) as gc:
-        return _within_window(
+        return _window_group(
             await tools.list_incidents(gc, severity_min="medium", limit=10), window_hours,
         )
 
@@ -206,7 +227,8 @@ async def _entra_conditional_access(window_hours: int) -> list[Finding]:
         # list_conditional_access_policies has no limit param (it pages unbounded),
         # so bound it here — the report is a human-facing document and every other
         # group is capped.
-        return (await tools.list_conditional_access_policies(gc))[:10]
+        rows = [f for f in await tools.list_conditional_access_policies(gc) if is_row(f)]
+        return rows[:10]
 
 
 async def _entra_privileged_roles(window_hours: int) -> list[Finding]:
@@ -322,12 +344,25 @@ def _metric_from(pillar: str, findings: list[Finding]) -> MetricCard:
     return MetricCard(pillar, headline, _SEV_STATE[f.severity.value], detail=f.title)
 
 
-def _count_metric(group: str, findings: list[Finding]) -> MetricCard:
+def _cut_note(notes: list[Finding]) -> Finding | None:
+    """The group's "Showing M of N" note, if one came back (marked `part=note`)."""
+    return next(
+        (f for f in notes if f.evidence and f.evidence[0].value == "note"), None
+    )
+
+
+def _count_metric(
+    group: str, findings: list[Finding], note: Finding | None = None
+) -> MetricCard:
     """An at-a-glance tile for an operational group: how many findings it produced.
 
     An empty group is `clear`, not `strong` — "0 endpoint detections" is not good
     news when most sensors are dormant, and a green tile would contradict the
     narrative. A group whose findings are all degradations is `not-assessed`.
+
+    A group whose list was cut (`note` is its "Showing M of N" finding) says so on
+    the tile: `10+` when the platform gave no total, `10/40` when it did, with
+    the note's title as the detail.
     """
     real = [f for f in findings if not is_not_assessed(f)]
     if not findings:
@@ -337,18 +372,35 @@ def _count_metric(group: str, findings: list[Finding]) -> MetricCard:
     counts = {sev: sum(1 for f in real if f.severity.value == sev) for sev in _SEV_ORDER}
     worst = next((s for s in _SEV_ORDER if counts[s]), "info")
     breakdown = tuple((s, counts[s]) for s in _SEV_ORDER if counts[s])
-    return MetricCard(group, str(len(real)), _SEV_STATE[worst], severity_counts=breakdown)
+    value, detail = str(len(real)), ""
+    if note is not None:
+        total = next((e.value for e in note.evidence if e.key == "total"), "")
+        supported = total.isdigit() and int(total) > len(real)
+        value = f"{len(real)}/{total}" if supported else f"{len(real)}+"
+        detail = note.title
+    return MetricCard(
+        group, value, _SEV_STATE[worst], detail=detail, severity_counts=breakdown
+    )
 
 
-async def _run_group(group: str, factory, window_hours: int) -> tuple[str, list[Finding]]:
+async def _run_group(
+    group: str, factory, window_hours: int
+) -> tuple[str, list[Finding], Finding | None]:
+    """Run one group: its rows, and its "Showing M of N" note if the list was cut.
+
+    Summaries and notes are not report rows, so no table or count includes them; the
+    note is kept apart so the group's tile can say the list was cut.
+    """
     try:
-        findings = await factory(window_hours)
+        result = await factory(window_hours)
+        findings = [f for f in result if is_row(f)]
+        note = _cut_note([f for f in result if not is_row(f)])
     except Exception as exc:  # noqa: BLE001 — any platform failure degrades, never aborts
-        return group, [_degraded(group, str(exc))]
+        return group, [_degraded(group, str(exc))], None
     # The report is a shared artifact — apply the same structural redaction every
     # server's _render does (plus evidence-key-aware blanking), not just the
     # value-pattern net the emitters use. See core.redaction.redact.redact_finding.
-    return group, [redact_finding(f) for f in findings]
+    return group, [redact_finding(f) for f in findings], note
 
 
 async def gather(persona: str, window_hours: int) -> tuple[list[Finding], ScopeMeta]:
@@ -365,7 +417,7 @@ async def gather(persona: str, window_hours: int) -> tuple[list[Finding], ScopeM
     metrics: list[MetricCard] = []
     platforms: list[str] = []
     real_count = 0
-    for group, group_findings in results:
+    for group, group_findings, note in results:
         findings.extend(group_findings)
         healthy = [f for f in group_findings if not is_not_assessed(f)]
         real_count += len(healthy)
@@ -388,7 +440,7 @@ async def gather(persona: str, window_hours: int) -> tuple[list[Finding], ScopeM
         if key == "ciso":
             metrics.append(_metric_from(group, group_findings))
         else:
-            metrics.append(_count_metric(group, group_findings))
+            metrics.append(_count_metric(group, group_findings, note))
     meta = ScopeMeta(
         generated_at="",  # stamped by the CLI
         tenant_label="",

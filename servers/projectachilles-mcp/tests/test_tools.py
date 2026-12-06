@@ -304,6 +304,62 @@ async def test_get_defense_score_502_degrades():
 
 
 @pytest.mark.asyncio
+async def test_weak_techniques_puts_a_zero_score_first():
+    pa = FakeClient(responses={"/analytics/defense-score/by-technique": [
+        {"name": "T1059", "score": 40},
+        {"name": "T1003", "score": 0},
+        {"name": "T1021"},  # no score: unknown, sorts last
+    ]})
+    findings = await tools.get_weak_techniques(pa, limit=2)
+    assert [f.references[0].id for f in findings] == ["T1003", "T1059"]
+    assert findings[0].title == "Weak coverage: T1003 (0%)"
+
+
+@pytest.mark.asyncio
+async def test_weak_techniques_shows_a_missing_score_as_unknown_not_zero():
+    pa = FakeClient(responses={"/analytics/defense-score/by-technique": [
+        {"name": "T1059", "score": 40},
+        {"name": "T1021"},  # no score
+    ]})
+    findings = await tools.get_weak_techniques(pa, limit=10)
+    assert [f.references[0].id for f in findings] == ["T1059", "T1021"]
+    assert findings[0].title == "Weak coverage: T1059 (40%)"
+    unknown = findings[1]
+    assert unknown.title == "No score: T1021"
+    assert unknown.severity == "info"
+    assert {e.key: e.value for e in unknown.evidence}["score"] == "unknown"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", ["", "n/a", True])
+async def test_weak_techniques_unreadable_score_is_no_score_not_an_error(bad):
+    pa = FakeClient(responses={"/analytics/defense-score/by-technique": [
+        {"name": "T1059", "score": 40},
+        {"name": "T1021", "score": bad},
+    ]})
+    findings = await tools.get_weak_techniques(pa, limit=10)
+    assert [f.title for f in findings] == ["Weak coverage: T1059 (40%)", "No score: T1021"]
+    no_score = findings[1]
+    assert no_score.finding_type.value == "posture"
+    assert no_score.severity == "info"
+    assert no_score.recommended_action is not None
+    action = no_score.recommended_action.summary.lower()
+    assert "run a test" in action and "weak" not in action
+    # a real score keeps the old shape
+    assert findings[0].finding_type.value == "misconfig"
+
+
+@pytest.mark.asyncio
+async def test_weak_techniques_numeric_string_and_zero_are_scores():
+    pa = FakeClient(responses={"/analytics/defense-score/by-technique": [
+        {"name": "T1", "score": "55"}, {"name": "T2", "score": 0}, {"name": "T3", "score": "0"},
+    ]})
+    findings = await tools.get_weak_techniques(pa, limit=10)
+    assert [f.title for f in findings] == [
+        "Weak coverage: T2 (0%)", "Weak coverage: T3 (0%)", "Weak coverage: T1 (55%)"]
+
+
+@pytest.mark.asyncio
 async def test_get_weak_techniques_handles_bare_list():
     # Live PA returns a bare array (no {data} wrapper) for by-technique.
     pa = FakeClient(responses={"/analytics/defense-score/by-technique": [

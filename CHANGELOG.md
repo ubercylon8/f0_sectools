@@ -34,6 +34,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Routing controls** (`evals/routing_controls.py`) — per-task routing passes
   with a tool removed or a neutral placebo tool added, to tell what a new tool
   costs the others from what any change to a 59-tool list costs.
+- **Summary findings, and a mark that tells them from rows**
+  (`core/f0_sectools_core/paging`). `summary_finding` builds a finding that
+  leads a list with totals taken from the whole result; `is_row` says whether a
+  finding is a real row. Every "Showing M of N" note now carries the evidence
+  pair `part: note` (plus `shown`, and `total` when the platform gave one), and
+  a summary carries `part: summary`; the mark is only the first evidence pair.
+  In a persona report, notes and summaries are not rows and are not counted. A
+  group whose list was cut reads `10+` on its count tile, or `10/40` when the
+  platform's total is known and larger than the rows shown. A group filtered
+  to the report window counts only the window. No tool returns
+  a summary yet; the Entra tools are first.
+- **Typed fact lines in the answer eval** — a scenario can declare `facts:`
+  (a number, a choice, or a set) that the model must state on a fixed line, each
+  scored right / declined / wrong. A scenario is checked when it loads: an
+  unquoted YAML `yes` or `no` is rejected instead of being read as a boolean.
+  Scenarios that only use `attribution:` are sent and scored exactly as before.
 
 ### Changed
 - **The two incident-triage skills take an incident's alerts from
@@ -45,8 +61,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`--temperature server`); at 0 every repeat of a cell was the same answer.
   The routing eval is unchanged.
 - The July scorecard for the multi-step eval moved to `evals/AGENTIC-2026-07.md`.
+- **Two skills asked for an incident's hosts from a tool that does not return
+  them.** `triage-defender-incident` asked for "the entity it concerns" one step
+  before `get_incident`; `intune-device-triage` took a device name from
+  `list_incidents` / `list_alerts`, which carry none. Both now read the `hosts`
+  evidence of `get_incident`.
 
 ### Fixed
+- **ProjectAchilles `get_weak_techniques` dropped the worst technique.** A
+  score of exactly 0 was sorted as 100, so the least-covered technique left the
+  "lowest-scoring" list. A technique with no score at all is now shown as
+  "No score" instead of 0%, and an unreadable score (empty or not a number) no
+  longer fails the tool.
+- **Tenable `get_asset_vulnerabilities` could answer for the wrong host.** A
+  host name or IP address was matched by substring and the first hit won, so
+  `web-01` could return `web-010`'s vulnerabilities and `10.0.0.1` matched
+  `10.0.0.12`. It now matches the whole name, address or id first, then the
+  short name, then a substring only when exactly one asset contains it. When
+  several assets fit it returns one finding listing up to five candidates and
+  asks for an exact one. Findings name the asset that was matched, not the text
+  that was asked for.
+- **Intune `get_managed_device` broke on a device name containing a quote.**
+  The name went into a Graph filter unescaped. Quoting is now done by one
+  helper in `core` (`odata_quote`).
 - **Defender `list_alerts` failed on every call with HTTP 500.** Microsoft Graph
   now answers 500 to `$select=mitreTechniques` on `/security/alerts_v2`, alone or
   beside any other field (found on a live tenant, 2026-12-06). The tool no

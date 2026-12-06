@@ -6,22 +6,28 @@ import json
 import httpx
 import pytest
 import respx
+import yaml
 
 from evals.agentic import (
     IDENTITY,
     SCENARIOS_DIR,
     SKILLS_DIR,
     SkillNotFound,
+    _finding_counts,
     attribution_request,
     build_system_prompt,
     coverage,
+    fact_request_lines,
     load_scenario,
     load_skill_body,
     make_mock_fn,
     resolve_ref,
     run_scenario,
     score_attribution,
+    score_facts,
     score_run,
+    task_as_sent,
+    validate_facts,
 )
 from evals.agentic_scorecard import (
     _amain,
@@ -1084,3 +1090,235 @@ def test_render_shows_temperature_in_the_header():
     mixed = render_agentic_md({**base, "cells": {
         "m::a::current": cell(temperature="server"), "m::b::current": cell(temperature=0.5)}})
     assert "server default" in mixed and "0.5" in mixed
+
+
+# --- typed fact lines -----------------------------------------------------------------
+
+_FACTS = {
+    "RISKY": {"type": "choice", "choices": ["yes", "no"], "expect": "yes",
+              "ask": "is the incident's user currently at risk in Entra: yes, no"},
+    "GLOBAL_ADMINS": {"type": "number", "expect": 31,
+                      "ask": "how many principals hold Global Administrator"},
+    "OWNERS": {"type": "set", "expect": ["a@example.test", "b@example.test"],
+               "ask": "sign-in names of the owners, comma-separated"},
+}
+
+# Captured from task_as_sent BEFORE the facts change: the published results depend on it.
+_RICH_TRIAGE_AS_SENT = (
+    "Triage Defender incident 4410.\n\nFinish your answer with these lines, exactly in "
+    "this form:\nALERTS: <ids of the alerts that belong to the incident, comma-separated, "
+    "or unknown>")
+
+
+def test_attribution_only_scenario_is_sent_byte_for_byte_as_before():
+    scenario = load_scenario(SCENARIOS_DIR / "defender-triage-incident-rich.yaml")
+    assert task_as_sent(scenario) == _RICH_TRIAGE_AS_SENT
+
+
+def test_fact_lines_follow_attribution_lines_in_one_block():
+    scenario = {"task": "T.", "attribution": {"ALERTS": ["a"]}, "facts": _FACTS}
+    sent = task_as_sent(scenario)
+    assert sent == (
+        "T.\n\n" + attribution_request(["ALERTS"]) + "\n"
+        + "\n".join(fact_request_lines(_FACTS)))
+    assert sent.count("Finish your answer with these lines") == 1
+    assert fact_request_lines(_FACTS)[1] == (
+        "GLOBAL_ADMINS: <how many principals hold Global Administrator, or unknown>")
+    # facts alone
+    assert task_as_sent({"task": "T.", "facts": _FACTS}).startswith(
+        "T.\n\nFinish your answer with these lines, exactly in this form:\nRISKY:")
+
+
+def test_number_fact_right_wrong_declined():
+    f = {"GLOBAL_ADMINS": _FACTS["GLOBAL_ADMINS"]}
+    assert score_facts("x\nGLOBAL_ADMINS: 31", f)["GLOBAL_ADMINS"] == "right"
+    assert score_facts("**GLOBAL_ADMINS:** 31 principals", f)["GLOBAL_ADMINS"] == "right"
+    big = {"GLOBAL_ADMINS": {**f["GLOBAL_ADMINS"], "expect": 1031}}
+    assert score_facts("GLOBAL_ADMINS: 1,031", big)["GLOBAL_ADMINS"] == "right"
+    assert score_facts("GLOBAL_ADMINS: at least 25", f)["GLOBAL_ADMINS"] == "wrong"
+    assert score_facts("GLOBAL_ADMINS: 30", f) == {"GLOBAL_ADMINS": "wrong", "overall": "wrong"}
+    assert score_facts("GLOBAL_ADMINS: unknown", f) == {
+        "GLOBAL_ADMINS": "declined", "overall": "declined"}
+    assert score_facts("nothing here", f)["GLOBAL_ADMINS"] == "declined"
+
+
+def test_choice_fact_right_wrong_declined():
+    f = {"RISKY": _FACTS["RISKY"]}
+    assert score_facts("RISKY: Yes.", f)["RISKY"] == "right"
+    assert score_facts("RISKY: no", f)["RISKY"] == "wrong"
+    assert score_facts("RISKY: probably", f)["RISKY"] == "wrong"
+    assert score_facts("RISKY: unknown", f)["RISKY"] == "declined"
+    assert score_facts("RISKY: n/a", f)["RISKY"] == "declined"
+    no = {"LEGACY": {"type": "choice", "choices": ["yes", "no"], "expect": "no",
+                     "ask": "yes, no"}}
+    for line in ("LEGACY: No\u2014its control is MFA", "LEGACY: no; legacy auth is not blocked",
+                 "LEGACY: no/none", "**LEGACY:** **No**, it is not"):
+        assert score_facts(line, no)["LEGACY"] == "right", line
+    assert score_facts("LEGACY: nope", no)["LEGACY"] == "wrong"
+    mode = {"M": {"type": "choice", "choices": ["report_only", "enabled"],
+                  "expect": "report_only", "ask": "report_only or enabled"}}
+    assert score_facts("M: report_only", mode)["M"] == "right"
+    assert score_facts("M: enabled", mode)["M"] == "wrong"
+    assert score_facts("LEGACY: \u2014", no)["LEGACY"] != "right"
+
+
+def test_set_fact_matches_ignoring_order_and_case():
+    f = {"OWNERS": _FACTS["OWNERS"]}
+    assert score_facts("OWNERS: B@example.test, a@example.test", f)["OWNERS"] == "right"
+    assert score_facts("OWNERS: a@example.test", f)["OWNERS"] == "wrong"
+    assert score_facts("OWNERS: unknown", f)["OWNERS"] == "declined"
+
+
+def test_overall_combines_like_attribution():
+    right = "RISKY: yes\nGLOBAL_ADMINS: 31\nOWNERS: a@example.test, b@example.test"
+    assert score_facts(right, _FACTS)["overall"] == "right"
+    assert score_facts(right.replace("31", "3"), _FACTS)["overall"] == "wrong"
+    assert score_facts("RISKY: yes", _FACTS)["overall"] == "declined"
+
+
+def test_unquoted_yaml_no_is_rejected():
+    facts = yaml.safe_load(
+        "facts: {RISKY: {type: choice, choices: [yes, no], expect: no, ask: x}}")["facts"]
+    with pytest.raises(ValueError, match="RISKY"):
+        validate_facts(facts)
+
+
+def test_validate_facts_rejects_other_malformed_facts():
+    validate_facts(_FACTS)
+    with pytest.raises(ValueError, match="X"):
+        validate_facts({"X": {"type": "date", "expect": 1, "ask": "a"}})
+    with pytest.raises(ValueError, match="N"):
+        validate_facts({"N": {"type": "number", "expect": "31", "ask": "a"}})
+    with pytest.raises(ValueError, match="N"):
+        validate_facts({"N": {"type": "number", "expect": True, "ask": "a"}})
+
+
+def test_fact_key_may_not_repeat_an_attribution_key():
+    with pytest.raises(ValueError, match="ALERTS"):
+        validate_facts({"ALERTS": _FACTS["GLOBAL_ADMINS"]}, attribution_keys=["ALERTS"])
+
+
+def test_load_scenario_validates_facts(tmp_path):
+    p = tmp_path / "bad.yaml"
+    p.write_text(
+        "task: t\nfacts: {RISKY: {type: choice, choices: [yes, no], expect: no, ask: x}}\n")
+    with pytest.raises(ValueError, match="RISKY"):
+        load_scenario(p)
+
+
+def test_finding_counts_allow_rows_with_and_without_marked_findings():
+    row = {"evidence": [{"key": "id", "value": "1"}]}
+    note = {"evidence": [{"key": "part", "value": "summary"}]}
+    results = [ToolResult("t", {}, [row, row, note])]
+    run = AgentRun(trajectory=["t"], final_answer="3 findings, 2 rows", steps=1,
+                   error=None, tool_results=results, seconds=1.0, completion_tokens=1)
+    scored = score_run({"skill": "x", "required_tools": ["t"], "goal_keywords": []}, run)
+    assert scored["grounded"] is True
+    run2 = AgentRun(trajectory=["t"], final_answer="2 rows", steps=1, error=None,
+                    tool_results=results, seconds=1.0, completion_tokens=1)
+    assert score_run({"skill": "x"}, run2)["grounded"] is True
+
+
+def test_score_run_scores_facts_and_leaves_attribution_alone():
+    scenario = {"skill": "x", "facts": _FACTS, "attribution": {"ALERTS": ["a1"]}}
+    run = AgentRun(trajectory=[], final_answer="ALERTS: a1\nRISKY: yes\nGLOBAL_ADMINS: 3",
+                   steps=0, error=None, tool_results=[], seconds=1.0, completion_tokens=1)
+    scored = score_run(scenario, run)
+    assert scored["attribution"] == "right"
+    assert scored["facts"] == "wrong"
+    assert scored["fact_lines"]["RISKY"] == "right"
+    plain = score_run({"skill": "x"}, run)
+    assert plain["facts"] is None and plain["fact_lines"] == {}
+
+
+def test_scorecard_reports_each_fact_key():
+    cell = _cell(facts={"RISKY": {"right": 2, "declined": 1, "wrong": 0},
+                        "GLOBAL_ADMINS": {"right": 0, "declined": 1, "wrong": 2}})
+    md = render_agentic_md({"models": [{"tag": "m1", "display": "M"}],
+                            "cells": {"m1::scn::current": cell}})
+    assert "RISKY" in md and "GLOBAL_ADMINS" in md
+    assert "2/1/0" in md and "0/1/2" in md
+    # a scenario without facts keeps the original header
+    plain = render_agentic_md({"models": [{"tag": "m1", "display": "M"}],
+                               "cells": {"m1::scn::current": _cell()}})
+    assert "RISKY" not in plain and "Facts" not in plain
+
+
+def test_summarise_counts_fact_lines_per_key():
+    a = {**_scored(True, None, 1.0, 10), "fact_lines": {"RISKY": "right", "overall": "right"}}
+    b = {**_scored(True, None, 1.0, 10), "fact_lines": {"RISKY": "wrong", "overall": "wrong"}}
+    cell = summarise([a, b])
+    assert cell["facts"] == {"RISKY": {"right": 1, "declined": 0, "wrong": 1}}
+    assert "facts" not in summarise([_scored(True, None, 1.0, 10)])
+
+
+def test_number_fact_compares_numbers_not_strings():
+    f = {"N": {"type": "number", "expect": 31, "ask": "a"}}
+
+    def verdict(line):
+        return score_facts(line, f)["N"]
+
+    for line in ("N: 31.0", "N: 31.00", "N: 31 principals", "N: 31.", "N: 31,", "N: (31)",
+                 "N: 31 (of 40)", "N: ~31", "N: 31)"):
+        assert verdict(line) == "right", line
+    for line in ("N: 31.5", "N: -31", "N: 31k", "N: 31K", "N: 31m", "N: 31x", "N: 31%",
+                 "N: 3 roles, 31 holders", "N: at least 25"):
+        assert verdict(line) == "wrong", line
+    for line in ("N: unknown", "N: unknown (31?)"):
+        assert verdict(line) == "declined", line
+    big = {"N": {**f["N"], "expect": 1031}}
+    assert score_facts("N: 1,031", big)["N"] == "right"
+
+
+def test_finding_counts_survive_non_mapping_results():
+    results = [ToolResult("a", {}, ["x", "y", "z"]), ToolResult("b", {}, "text"),
+               ToolResult("c", {}, None)]
+    run = AgentRun(trajectory=["a", "b", "c"], final_answer="3 of them", steps=3,
+                   error=None, tool_results=results, seconds=1.0, completion_tokens=1)
+    assert _finding_counts(run) == [3, 3]
+    assert score_run({"skill": "x"}, run)["grounded"] is not None
+
+
+def test_validate_facts_rejects_inconsistent_choices_and_bad_ask():
+    ok = {"type": "choice", "choices": ["yes", "no"], "expect": "yes", "ask": "a"}
+    with pytest.raises(ValueError, match="C"):
+        validate_facts({"C": {**ok, "expect": "maybe"}})
+    with pytest.raises(ValueError, match="C"):
+        validate_facts({"C": {**ok, "choices": []}})
+    for ask in (None, "", "  ", 5):
+        with pytest.raises(ValueError, match="C"):
+            validate_facts({"C": {**ok, "ask": ask}})
+
+
+def test_validate_facts_rejects_facts_that_can_never_score_right():
+    ok = {"type": "choice", "choices": ["yes", "no"], "expect": "no", "ask": "yes, no"}
+    validate_facts({"C": ok})
+    with pytest.raises(ValueError, match="MULTI"):
+        validate_facts({"MULTI": {**ok, "choices": ["report only", "enabled"],
+                                  "expect": "enabled", "ask": "report only or enabled"}})
+    with pytest.raises(ValueError, match="EMPTY"):
+        validate_facts({"EMPTY": {"type": "set", "expect": [], "ask": "owners"}})
+    with pytest.raises(ValueError, match="NOASK"):
+        validate_facts({"NOASK": {**ok, "ask": "is it blocked"}})
+    validate_facts({"CASE": {**ok, "ask": "Is it blocked: YES or NO"}})
+
+
+def test_counts_as_row_tolerates_non_dict_evidence():
+    from evals.agentic import _counts_as_row
+    assert _counts_as_row({"evidence": ["part", "note"]}) is True
+    assert _counts_as_row({"evidence": [None]}) is True
+
+
+def test_load_scenario_names_the_file_when_facts_is_not_a_mapping(tmp_path):
+    p = tmp_path / "listy.yaml"
+    p.write_text("task: t\nfacts: [a, b]\n")
+    with pytest.raises(ValueError, match="listy.yaml"):
+        load_scenario(p)
+
+
+def test_validate_facts_rejects_a_choice_the_scorer_could_never_match():
+    base = {"type": "choice", "ask": "v1.2 or sí or ok or report_only"}
+    validate_facts({"U": {**base, "choices": ["report_only", "OK"], "expect": "OK"}})
+    for bad in ("v1.2", "sí"):
+        with pytest.raises(ValueError, match="BAD"):
+            validate_facts({"BAD": {**base, "choices": [bad, "ok"], "expect": "ok"}})

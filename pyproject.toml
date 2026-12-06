@@ -80,6 +80,8 @@ ignore = []
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# Stated so pytest-asyncio does not warn that the default is about to change.
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["core", "servers", "evals", "skills", "scripts", "integrations"]
 # importlib mode lets same-basename test files (e.g. each server's
 # tests/test_tools.py) coexist without module-name collisions.
