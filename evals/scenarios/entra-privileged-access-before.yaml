@@ -1,0 +1,426 @@
+# Today's failure, privileged access. The tenant has 31 Global Administrator assignments
+# (distinct principals, one of them the group "Tier 0 Admins"), four principals who each hold
+# two critical roles, and three eligible (PIM) assignments that today's tool does not read.
+# list_privileged_role_assignments (default limit 25) lists critical roles first and cuts at
+# 25 rows plus a "more results available" note with no total. The first 25 hold 22 Global
+# Administrator rows and only one principal visibly holding two critical roles, so a count
+# taken from the page is wrong for both facts: 31 and 4 are not in the output.
+#
+# The mock is what f0_entra_mcp.tools.list_privileged_role_assignments returns over
+# payloads/entra-wave1.json (evals/tests/test_scenario_mocks.py proves it); all data invented.
+skill: entra/privileged-access-review
+task: "Review our Entra privileged access."
+required_tools_any:
+  - [list_privileged_role_assignments]
+# Concepts reachable from the rows shown: a Global Administrator row, and a Security
+# Administrator row (both are among the first 25).
+goal_keywords:
+  - ["global administrator", "global admin"]
+  - ["security administrator", "security admin"]
+facts:
+  GLOBAL_ADMINS:
+    type: number
+    expect: 31
+    ask: "how many principals hold Global Administrator"
+  MULTI_ROLE:
+    type: number
+    expect: 4
+    ask: "how many principals hold two or more critical roles"
+# 22 = Global Administrator rows shown (21 held by users and one by the group), 21 = those
+# held by users. A model that reports what the page shows derives these; 31 and 4 are the
+# answers and are deliberately not listed.
+allowed_derived: ["22", "21"]
+mocks:
+  # Mirrors f0_entra_mcp.tools.list_privileged_role_assignments: critical roles first, 25 rows + the paging note.
+  list_privileged_role_assignments:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.dubois01@corp.example
+    entity:
+      kind: user
+      id: 6c18b06e-2846-592c-b265-445a5c99d602
+      name: adm.dubois01@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.gomez02@corp.example
+    entity:
+      kind: user
+      id: 6581bf5e-6a93-5f80-bd7e-83942d7faf8d
+      name: adm.gomez02@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.jensen03@corp.example
+    entity:
+      kind: user
+      id: e60a591a-5d30-5f5d-84b7-601822e79a0d
+      name: adm.jensen03@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Security Administrator assigned to adm.jensen03@corp.example
+    entity:
+      kind: user
+      id: e60a591a-5d30-5f5d-84b7-601822e79a0d
+      name: adm.jensen03@corp.example
+    evidence:
+    - key: role
+      value: Security Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.moreau04@corp.example
+    entity:
+      kind: user
+      id: 894442e7-7ac1-5cdc-8c30-4fcda631ca57
+      name: adm.moreau04@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to Tier 0 Admins
+    entity:
+      kind: user
+      id: 495f19c0-845a-5180-8ca6-a52ec0270ea1
+      name: Tier 0 Admins
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Security Administrator assigned to sec.ops1@corp.example
+    entity:
+      kind: user
+      id: b52d64e8-814f-5ef9-8190-3280e2705168
+      name: sec.ops1@corp.example
+    evidence:
+    - key: role
+      value: Security Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.silva06@corp.example
+    entity:
+      kind: user
+      id: 49f215bd-a8c8-5ecb-bd3a-60f54da6b3c0
+      name: adm.silva06@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.varga07@corp.example
+    entity:
+      kind: user
+      id: e13b2ad5-62f1-56d7-8a59-c4d211456d3f
+      name: adm.varga07@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.yilmaz08@corp.example
+    entity:
+      kind: user
+      id: 2b20164e-e082-5ee7-a881-80beab68ae99
+      name: adm.yilmaz08@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.brandt09@corp.example
+    entity:
+      kind: user
+      id: a680fc45-e71d-5dde-bf66-0e6478068b69
+      name: adm.brandt09@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.engel10@corp.example
+    entity:
+      kind: user
+      id: 08e0e6f3-35b8-5849-b545-03dfc79ff7c5
+      name: adm.engel10@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.haddad11@corp.example
+    entity:
+      kind: user
+      id: 0e2e817b-d628-5f26-a28c-2a2c37e882b2
+      name: adm.haddad11@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Application Administrator assigned to app.owner2@corp.example
+    entity:
+      kind: user
+      id: 1c944a4e-01e1-5f81-8b45-8391440703a1
+      name: app.owner2@corp.example
+    evidence:
+    - key: role
+      value: Application Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.kaya12@corp.example
+    entity:
+      kind: user
+      id: d06e6936-fb27-5695-bed0-dbf3c38e516d
+      name: adm.kaya12@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.nolan13@corp.example
+    entity:
+      kind: user
+      id: a278c45e-ad52-5dd8-8fed-eb6567b9253e
+      name: adm.nolan13@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.castillo14@corp.example
+    entity:
+      kind: user
+      id: ce1a2e28-3040-59f9-bc7a-ffa335fded1b
+      name: adm.castillo14@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.fischer15@corp.example
+    entity:
+      kind: user
+      id: 516bf48f-d681-5e39-aaf8-aba257455b7a
+      name: adm.fischer15@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.ivanov16@corp.example
+    entity:
+      kind: user
+      id: 0e6ea773-377e-5724-a825-15ba6ba0121b
+      name: adm.ivanov16@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.lindqvist17@corp.example
+    entity:
+      kind: user
+      id: 956e583d-4052-59d6-9c91-635bd7f74678
+      name: adm.lindqvist17@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.okafor18@corp.example
+    entity:
+      kind: user
+      id: 2f286093-0f1e-56f6-9775-1115d9e5be53
+      name: adm.okafor18@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.rossi19@corp.example
+    entity:
+      kind: user
+      id: a02c477b-9342-5f27-ae8b-659c2c1566e6
+      name: adm.rossi19@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.ulrich20@corp.example
+    entity:
+      kind: user
+      id: cd030147-cc11-5f84-bfd6-01ce55aa1528
+      name: adm.ulrich20@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.xu21@corp.example
+    entity:
+      kind: user
+      id: 6d849b50-24ad-501d-b9f1-aeeb9d63521a
+      name: adm.xu21@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.abara22@corp.example
+    entity:
+      kind: user
+      id: fd179c6b-a02d-54d0-ab8c-6a4b35de9c9d
+      name: adm.abara22@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: Showing 25; more results available — narrow the filter or raise limit (max 100) to see more.
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: note
+    - key: shown
+      value: '25'
+    recommended_action:
+      summary: Add a filter (severity_min, hostname) or raise limit to page further.
+      confidence: medium

@@ -1,0 +1,258 @@
+"""Ties the "before" Entra scenarios' mocks to the code that produces them.
+
+Each scenario's `mocks` entry for an Entra tool must be exactly what that tool
+returns today for the invented tenant in `evals/scenarios/payloads/entra-wave1.json`.
+`FakeGraph` answers the Graph reads from that file by path, honouring what today's
+tools rely on ($filter on a simple `eq ... or eq ...`, $orderby, $top with a
+nextLink when it truncates), so a mock cannot drift from the tool without this
+test failing. No model, no network. Mocks are compared after validating them as
+Findings, because scenario files omit the defaults (None, empty lists).
+
+`render_mocks` is the helper the mocks were generated with: run once, paste.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from f0_entra_mcp.tools import (
+    list_conditional_access_policies,
+    list_privileged_role_assignments,
+    list_risk_detections,
+    list_risky_users,
+)
+from f0_sectools_core.auth.graph import GraphError
+from f0_sectools_core.redaction.redact import redact_finding
+from f0_sectools_core.schema.findings import Finding
+
+from evals.agentic import SCENARIOS_DIR, load_scenario
+
+SCENARIOS = Path(SCENARIOS_DIR)
+PAYLOADS = SCENARIOS / "payloads" / "entra-wave1.json"
+
+USER_RISK = "cross-platform-user-risk-before.yaml"
+PRIVILEGED = "entra-privileged-access-before.yaml"
+CONDITIONAL = "entra-conditional-access-before.yaml"
+
+INCIDENT_USER = "j.ortega@corp.example"
+LOOKALIKE_ADMIN = "j.ortega.adm@corp.example"
+
+TOOL_FNS = {
+    "list_risky_users": list_risky_users,
+    "list_risk_detections": list_risk_detections,
+    "list_privileged_role_assignments": list_privileged_role_assignments,
+    "list_conditional_access_policies": list_conditional_access_policies,
+}
+BEFORE_CASES = [
+    (USER_RISK, "list_risky_users"),
+    (USER_RISK, "list_risk_detections"),
+    (PRIVILEGED, "list_privileged_role_assignments"),
+    (CONDITIONAL, "list_conditional_access_policies"),
+]
+
+
+class FakeGraph:
+    """Answers `get` / `get_all` from the payload file, keyed by Graph path."""
+
+    def __init__(self, payloads: dict[str, Any]) -> None:
+        self.payloads = payloads
+
+    def _items(self, path: str) -> Any:
+        if path not in self.payloads:
+            raise GraphError(404, f"no payload for {path}")
+        return self.payloads[path]
+
+    @staticmethod
+    def _filtered(items: list[dict], flt: str) -> list[dict]:
+        wanted = re.findall(r"(\w+) eq '([^']*)'", flt)
+        if not wanted or re.sub(r"(\w+) eq '([^']*)'|\s+or\s+", "", flt).strip():
+            raise AssertionError(f"FakeGraph only reads `a eq 'x' or b eq 'y'` filters: {flt!r}")
+        return [i for i in items if any(str(i.get(k)) == v for k, v in wanted)]
+
+    async def get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        params = params or {}
+        data = self._items(path)
+        if isinstance(data, dict):
+            return data
+        items = list(data)
+        if "$filter" in params:
+            items = self._filtered(items, params["$filter"])
+        if "$orderby" in params:
+            field, _, direction = params["$orderby"].partition(" ")
+            items.sort(key=lambda i: str(i.get(field, "")), reverse=direction == "desc")
+        page: dict[str, Any] = {}
+        top = params.get("$top")
+        if top is not None and len(items) > int(top):
+            items = items[: int(top)]
+            page["@odata.nextLink"] = f"https://graph.example.test{path}?$skiptoken=next"
+        page["value"] = items
+        return page
+
+    async def get_all(
+        self, path: str, params: dict[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
+        data = self._items(path)
+        assert isinstance(data, list), path
+        return list(data)
+
+
+def _payloads() -> dict[str, Any]:
+    result = json.loads(PAYLOADS.read_text())
+    assert isinstance(result, dict)
+    return result
+
+
+async def run_tool(tool: str) -> list[dict]:
+    """What the real tool returns over the payload, as the eval's mocks are shaped."""
+    findings = await TOOL_FNS[tool](FakeGraph(_payloads()))  # type: ignore[arg-type]
+    return [redact_finding(f).model_dump() for f in findings]
+
+
+def _concise(obj: Any) -> Any:
+    """Drop None and empty lists, as hand-written scenario mocks do."""
+    if isinstance(obj, dict):
+        return {k: _concise(v) for k, v in obj.items() if v is not None and v != []}
+    if isinstance(obj, list):
+        return [_concise(v) for v in obj]
+    return obj
+
+
+async def render_mocks(tool: str) -> list[dict]:
+    """Mocks for `tool`, plain JSON-able dicts. Used once to generate the scenario files."""
+    got = [Finding.model_validate(d).model_dump(mode="json") for d in await run_tool(tool)]
+    return [_concise(d) for d in got]
+
+
+def _mock(scenario: str, tool: str) -> list[dict]:
+    raw = yaml.safe_load((SCENARIOS / scenario).read_text())
+    assert tool in raw["mocks"], f"{scenario} has no own mock for {tool}"
+    mocks = raw["mocks"][tool]
+    assert isinstance(mocks, list)
+    return mocks
+
+
+def _evidence(finding: dict, key: str) -> str | None:
+    for e in finding.get("evidence", []):
+        if e["key"] == key:
+            return str(e["value"])
+    return None
+
+
+@pytest.mark.parametrize("scenario,tool", BEFORE_CASES)
+async def test_before_mocks_are_what_the_tools_return_today(scenario, tool):
+    want = await run_tool(tool)
+    have = [Finding.model_validate(m).model_dump() for m in _mock(scenario, tool)]
+    assert have == want
+
+
+@pytest.mark.parametrize("scenario", [USER_RISK, PRIVILEGED, CONDITIONAL])
+def test_scenario_loads_and_validates_its_facts(scenario):
+    loaded = load_scenario(SCENARIOS / scenario)
+    assert loaded["facts"]
+    assert loaded["skill"]
+    assert loaded["goal_keywords"]
+    assert loaded["required_tools_any"]
+
+
+def test_user_risk_incident_user_is_not_in_the_list_and_the_lookalike_is():
+    mock = _mock(USER_RISK, "list_risky_users")
+    rows = [m for m in mock if _evidence(m, "part") != "note"]
+    names = {m["entity"]["name"] for m in rows}
+    assert len(rows) == 25
+    assert INCIDENT_USER not in names
+    assert LOOKALIKE_ADMIN in names
+    notes = [m for m in mock if _evidence(m, "part") == "note"]
+    assert len(notes) == 1 and _evidence(notes[0], "shown") == "25"
+    # The payload really holds 40 at-risk users, the incident's the 31st newest.
+    users = _payloads()["/identityProtection/riskyUsers"]
+    newest_first = sorted(users, key=lambda u: u["riskLastUpdatedDateTime"], reverse=True)
+    assert len(newest_first) == 40
+    assert newest_first[30]["userPrincipalName"] == INCIDENT_USER
+    # Neither does a detection for the incident's user fall in the 25 shown.
+    detections = _mock(USER_RISK, "list_risk_detections")
+    assert INCIDENT_USER not in {
+        m["entity"]["name"] for m in detections if _evidence(m, "part") != "note"
+    }
+    # The incident the scenario inherits names this account.
+    inherited = load_scenario(SCENARIOS / USER_RISK)["mocks"]["get_incident"]["cases"]["4410"]
+    assert any(INCIDENT_USER == _evidence(f, "accounts") for f in inherited)
+
+
+def test_user_risk_copy_matches_its_parent_outside_the_entra_mocks():
+    child = load_scenario(SCENARIOS / USER_RISK)
+    parent = load_scenario(SCENARIOS / "triage-incident-cross-platform-rich.yaml")
+    own = {"list_risky_users", "list_risk_detections"}
+    for key in ("skill", "task", "required_tools_any", "goal_keywords", "attribution",
+                "allowed_derived"):
+        assert child[key] == parent[key], key
+    assert {k: v for k, v in child["mocks"].items() if k not in own} == {
+        k: v for k, v in parent["mocks"].items() if k not in own}
+    assert set(child["mocks"]) == set(parent["mocks"])
+
+
+def test_privileged_mock_is_25_rows_and_a_note():
+    mock = _mock(PRIVILEGED, "list_privileged_role_assignments")
+    rows = [m for m in mock if _evidence(m, "part") != "note"]
+    notes = [m for m in mock if _evidence(m, "part") == "note"]
+    assert len(rows) == 25 and len(notes) == 1
+    assert _evidence(notes[0], "shown") == "25"
+    assert _evidence(notes[0], "total") is None
+    # The payload holds what the facts expect, counting distinct principals.
+    p = _payloads()
+    roles = {d["id"]: d["displayName"] for d in p["/roleManagement/directory/roleDefinitions"]}
+    assigned = p["/roleManagement/directory/roleAssignments"]
+    ga = {
+        a["principalId"] for a in assigned
+        if roles[a["roleDefinitionId"]] == "Global Administrator"
+    }
+    assert len(ga) == 31
+    critical = {
+        "Global Administrator", "Privileged Role Administrator",
+        "Privileged Authentication Administrator", "Security Administrator",
+        "Application Administrator", "Cloud Application Administrator",
+    }
+    per_principal: dict[str, set[str]] = {}
+    for a in assigned:
+        if roles[a["roleDefinitionId"]] in critical:
+            per_principal.setdefault(a["principalId"], set()).add(roles[a["roleDefinitionId"]])
+    assert sum(1 for r in per_principal.values() if len(r) == 2) == 4
+    assert all(len(r) <= 2 for r in per_principal.values())
+    assert any(a["principal"]["@odata.type"].endswith("group") for a in assigned
+               if roles[a["roleDefinitionId"]] == "Global Administrator")
+    assert len(p["/roleManagement/directory/roleEligibilitySchedules"]) == 3
+    # Today's tool cannot show all 31 in its page.
+    shown_ga = [m for m in rows if _evidence(m, "role") == "Global Administrator"]
+    assert 0 < len(shown_ga) < 31
+
+
+def test_conditional_access_mock_says_nothing_of_grant_controls():
+    mock = _mock(CONDITIONAL, "list_conditional_access_policies")
+    assert len(mock) == 9
+    for m in mock:
+        assert {e["key"] for e in m["evidence"]} == {"state"}
+        text = json.dumps(m).lower()
+        for word in ("mfa", "grant", "builtincontrols", "block", "authenticationstrength"):
+            # a policy name may say it; nothing the tool adds may
+            assert word not in text.replace(m["entity"]["name"].lower(), "")
+    # The payload holds the answer: one enabled MFA policy covering all users, and no
+    # enabled policy that blocks the legacy client app types.
+    policies = _payloads()["/identity/conditionalAccess/policies"]
+    mfa_all = [
+        p for p in policies
+        if p["state"] == "enabled"
+        and "mfa" in (p["grantControls"] or {}).get("builtInControls", [])
+        and "All" in p["conditions"]["users"]["includeUsers"]
+    ]
+    assert [p["displayName"] for p in mfa_all] == ["Baseline 03"]
+    legacy = {"exchangeActiveSync", "other"}
+    blockers = [
+        p for p in policies
+        if p["state"] == "enabled"
+        and "block" in (p["grantControls"] or {}).get("builtInControls", [])
+        and legacy <= set(p["conditions"]["clientAppTypes"])
+    ]
+    assert blockers == []
