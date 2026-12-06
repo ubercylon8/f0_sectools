@@ -1,0 +1,94 @@
+"""Offline tests for the agent collectors (fake Graph clients, no live platform)."""
+from __future__ import annotations
+
+from f0_agents_mcp import collect
+from f0_sectools_core.auth.graph import GraphError
+
+MS_TENANT = "f8cdef31-a31e-4b4a-93e4-5f571e91255a"
+
+
+class _DeniedClient:
+    async def post(self, path, body):
+        raise GraphError(403, "Insufficient privileges")
+
+    async def get(self, path, params=None):
+        raise GraphError(403, "Insufficient privileges")
+
+    async def get_all(self, path, params=None):
+        raise GraphError(403, "Insufficient privileges")
+
+
+async def test_collectors_degrade_to_a_note_instead_of_raising():
+    client = _DeniedClient()
+    collectors = (
+        collect.collect_defender_agents,
+        collect.collect_process_signals,
+        collect.collect_entra_agents,
+    )
+    for collector in collectors:
+        records, note = await collector(client)
+        assert records == []
+        assert "403" in note
+
+
+class _EntraFake:
+    """Routes by path. ``deny`` lists path fragments that answer 403."""
+
+    def __init__(self, deny=()):
+        self.deny = tuple(deny)
+
+    def _check(self, path):
+        if any(d in path for d in self.deny):
+            raise GraphError(403, "Insufficient privileges")
+
+    async def get_all(self, path, params=None):
+        self._check(path)
+        if path == "/servicePrincipals":
+            return [
+                {"id": "sp-tag", "appId": "app-tag", "displayName": "Old bot",
+                 "tags": ["power-virtual-agents-1"], "accountEnabled": True},
+                {"id": "sp-agent", "appId": "app-agent", "displayName": "New bot", "tags": [],
+                 "accountEnabled": True},
+                {"id": "sp-bp", "appId": "bp-1", "appOwnerOrganizationId": MS_TENANT,
+                 "displayName": "Microsoft Copilot Studio agent identity blueprint", "tags": []},
+                {"id": "sp-other", "appId": "app-x", "displayName": "Payroll API", "tags": []},
+            ]
+        if path.endswith("microsoft.graph.agentIdentity"):
+            return [{"id": "sp-agent", "displayName": "New bot", "accountEnabled": True,
+                     "agentIdentityBlueprintId": "bp-1", "tags": []}]
+        if path.endswith("microsoft.graph.agentUser"):
+            return [{"id": "user-1", "identityParentId": "sp-agent"}]
+        if path.endswith("/roleDefinitions"):
+            return [{"id": "rd-1", "displayName": "Some Reader"}]
+        if path.endswith("/roleAssignments"):
+            return [{"principalId": "user-1", "roleDefinitionId": "rd-1"}]
+        if path == "/oauth2PermissionGrants":
+            return [{"clientId": "sp-agent", "scope": "Runtime.All"}]
+        return []
+
+    async def get(self, path, params=None):
+        self._check(path)
+        if path.endswith("/sponsors"):
+            return {"value": [{"userPrincipalName": "sponsor@corp.local"}]}
+        return {"value": []}
+
+
+async def test_collect_entra_agents_merges_agent_identities_with_tagged_principals():
+    records, note = await collect.collect_entra_agents(_EntraFake())
+    assert note == ""
+    by_id = {r.agent_id: r for r in records}
+    assert set(by_id) == {"sp-tag", "sp-agent"}
+    agent = by_id["sp-agent"]
+    assert agent.platform == "CopilotStudio"
+    assert agent.identity == "app-agent"
+    assert agent.owner == "sponsor:sponsor@corp.local"
+    assert "delegated:Runtime.All" in agent.reach
+    assert "agent-user-role:Some Reader" in agent.reach
+    assert by_id["sp-tag"].owner == "unowned"
+
+
+async def test_collect_entra_agents_keeps_tagged_results_when_agent_id_is_denied():
+    fake = _EntraFake(deny=("agentIdentity", "agentUser"))
+    records, note = await collect.collect_entra_agents(fake)
+    assert [r.agent_id for r in records] == ["sp-tag"]
+    assert "403" in note and "AgentIdentity.Read.All" in note

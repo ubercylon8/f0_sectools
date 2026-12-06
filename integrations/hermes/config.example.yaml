@@ -25,6 +25,9 @@ mcp_servers:
   f0-entra:
     command: "uv"
     args: ["run", "--directory", "${F0_SECTOOLS_DIR}", "f0-entra-mcp"]
+  f0-agents:
+    command: "uv"
+    args: ["run", "--directory", "${F0_SECTOOLS_DIR}", "f0-agents-mcp"]
   f0-limacharlie:
     command: "uv"
     args: ["run", "--directory", "${F0_SECTOOLS_DIR}", "f0-limacharlie-mcp"]

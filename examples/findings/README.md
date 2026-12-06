@@ -21,6 +21,7 @@ cannot drift from the contract.
 | [`tenable.json`](tenable.json) | a critical `misconfig` (the [offline demo](../../docs/demo.md)'s Log4Shell output) |
 | [`purview.json`](purview.json) | a data-risk `alert` (DLP) |
 | [`sentinel.json`](sentinel.json) | an `incident` finding with MITRE tactics/techniques |
+| [`agents.json`](agents.json) | a `risk` on an AI-agent identity with no owner and tenant reach |
 
 Reading order for the schema's ideas: `tenable.json` (plain read),
 `defender.json` (read that *names* a gated action without invoking it), then

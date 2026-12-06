@@ -27,6 +27,17 @@
       "transport": "stdio",
       "lifecycle": "eager"
     },
+    "f0-agents": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/ABSOLUTE/PATH/TO/sec-tools",
+        "f0-agents-mcp"
+      ],
+      "transport": "stdio",
+      "lifecycle": "eager"
+    },
     "f0-limacharlie": {
       "command": "uv",
       "args": [

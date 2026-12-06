@@ -12,6 +12,10 @@
       "command": "uv",
       "args": ["run", "--directory", "/ABSOLUTE/PATH/TO/sec-tools", "f0-entra-mcp"]
     },
+    "f0-agents": {
+      "command": "uv",
+      "args": ["run", "--directory", "/ABSOLUTE/PATH/TO/sec-tools", "f0-agents-mcp"]
+    },
     "f0-intune": {
       "command": "uv",
       "args": ["run", "--directory", "/ABSOLUTE/PATH/TO/sec-tools", "f0-intune-mcp"]

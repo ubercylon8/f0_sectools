@@ -29,6 +29,10 @@ mcp_servers:
     command: uv
     args: [run, --directory, "${F0_SECTOOLS_DIR}", f0-entra-mcp]
     enabled: true
+  f0-agents:
+    command: uv
+    args: [run, --directory, "${F0_SECTOOLS_DIR}", f0-agents-mcp]
+    enabled: true
   f0-limacharlie:
     command: uv
     args: [run, --directory, "${F0_SECTOOLS_DIR}", f0-limacharlie-mcp]

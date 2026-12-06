@@ -109,6 +109,7 @@ _SERVER_RENDER_MODULES = [
     "f0_purview_mcp.server",
     "f0_sentinel_mcp.server",
     "f0_tenable_mcp.server",
+    "f0_agents_mcp.server",
 ]
 
 _SERVERS_DIR = Path(__file__).resolve().parents[2] / "servers"

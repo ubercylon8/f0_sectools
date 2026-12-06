@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "source": "agents",
+  "finding_type": "risk",
+  "severity": "high",
+  "title": "Agent with no owner and tenant reach: Invoice Triage Agent",
+  "entity": { "kind": "service_principal", "id": "3b7d5e21-0000-4000-a000-000000000000", "name": "Invoice Triage Agent" },
+  "evidence": [
+    { "key": "platform", "value": "Copilot Studio" },
+    { "key": "owner", "value": "none" },
+    { "key": "status", "value": "enabled" },
+    { "key": "roles", "value": "none" },
+    { "key": "permissions", "value": "Mail.Read, Sites.Read.All" },
+    { "key": "delegated", "value": "none" },
+    { "key": "last_sign_in", "value": "never" },
+    { "key": "created", "value": "2026-05-02T09:14:00Z" }
+  ],
+  "recommended_action": {
+    "summary": "Assign an owner or a sponsor, or disable the agent.",
+    "gated_action": null,
+    "confidence": "medium"
+  },
+  "references": [],
+  "observed_at": "2026-12-06T10:00:00Z"
+}
