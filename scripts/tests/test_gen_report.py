@@ -287,7 +287,47 @@ def test_entra_conditional_access_factory_bounds_unbounded_result(monkeypatch):
               AsyncMock(return_value=many)):
         result = asyncio.run(report_gather._entra_conditional_access(168))
 
-    assert len(result) == 10
+    from f0_sectools_core.paging import is_row
+
+    assert len([f for f in result if is_row(f)]) == 10
+    assert len(result) == 11  # the ten rows and the "showing 10 of 25" note
+
+
+def _gather_conditional_access(monkeypatch, n_policies):
+    # The real tool through the real gather path, over n invented policies.
+    from unittest.mock import patch
+
+    for k in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET"):
+        monkeypatch.setenv(f"ENTRA_{k}", "x")
+
+    class _Graph:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def get_all(self, path, params=None):
+            return [{"id": f"p{i}", "displayName": f"Policy {i}", "state": "enabled"}
+                    for i in range(n_policies)]
+
+    monkeypatch.setitem(report_gather.GATHER_MAP, "security_engineer",
+                        {"conditional_access": report_gather._entra_conditional_access})
+    with patch("f0_sectools_core.auth.graph.GraphClient", lambda cfg: _Graph()):
+        return asyncio.run(report_gather.gather("security-engineer", 168))
+
+
+def test_conditional_access_tile_reads_ten_of_fifteen_when_the_list_was_cut(monkeypatch):
+    findings, meta = _gather_conditional_access(monkeypatch, 15)
+    assert meta.pillar_metrics[0].value == "10/15"
+    assert len(findings) == 10
+    assert all(not f.title.startswith("Conditional access:") for f in findings)
+
+
+def test_conditional_access_tile_is_a_plain_count_when_nothing_was_cut(monkeypatch):
+    findings, meta = _gather_conditional_access(monkeypatch, 9)
+    assert meta.pillar_metrics[0].value == "9"
+    assert len(findings) == 9
 
 
 # ── FIX 1: a healthy-but-empty group is assessed, not "not assessed" ──────
@@ -587,8 +627,11 @@ def test_report_rows_skip_notes_and_summaries(monkeypatch):
               AsyncMock(return_value=fake)):
         result = asyncio.run(report_gather._entra_conditional_access(168))
 
-    assert len(result) == 10
-    assert all(is_row(f) for f in result)
+    # Ten policy rows, then the factory's own cut note (12 rows were read); the summary and
+    # the tool's own note are never rows.
+    assert len(result) == 11
+    assert all(is_row(f) for f in result[:10])
+    assert not is_row(result[10]) and "10 of 12" in result[10].title
 
 
 def _ten_rows():
