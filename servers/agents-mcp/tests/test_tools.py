@@ -287,10 +287,11 @@ def test_secret_like_values_do_not_survive_rendering():
                    "commandArgs": ["--token", "seeded-secret-2"]})]}}}
     snap = _snap(*parse_defender_agents([row]))
     for out in (tools.list_endpoint_agents(snap, NOW), tools.get_agent(snap, NOW, "ag-0001")):
-        dumped = json.dumps([redact_finding(f).model_dump() for f in out])
-        assert "seeded-secret" not in dumped
+        findings = [redact_finding(f) for f in out]
+        assert "seeded-secret" not in json.dumps([f.model_dump() for f in findings])
         # a URL name keeps scheme and host only (I8): a path can hold a key
-        assert "https://seeded.example" in dumped and "seeded.example/mcp" not in dumped
+        shown = [e.value for f in findings for e in f.evidence if e.key == "tool_servers"]
+        assert shown == ["https://seeded.example"]
 
 
 def test_empty_snapshot_says_no_agents_found_not_nothing():

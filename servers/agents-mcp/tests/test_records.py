@@ -275,6 +275,7 @@ def test_parsed_record_holds_no_url_secret():
             json.dumps({"name": "https://user:seeded-pass@seeded.example/x"})]}})
     [rec] = inv.parse_defender_agents([row])
     text = repr(rec)
-    assert "https://seeded.example" in text and "/mcp" not in text
+    # both names reduce to the same scheme and host, so one entry is kept
+    assert rec.reach == "mcp:https://seeded.example"
     for secret in ("seeded-secret", "seeded-secret-2", "seeded-pass"):
         assert secret not in text
