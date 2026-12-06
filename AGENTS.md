@@ -34,7 +34,7 @@ The skills in `skills/` are the runbooks, one portable set for every runtime —
 follow their Procedure and Pitfalls literally rather than improvising a
 platform query.
 
-The nine MCP servers load only when a runtime is started **from this checkout**
+The ten MCP servers load only when a runtime is started **from this checkout**
 (`.pi/mcp.json` for pi, `opencode.json` for opencode) — that is deliberate, so
 their tool schemas stay out of unrelated sessions. Re-render them after a pull
 with `uv run python scripts/sync_pi_config.py`.

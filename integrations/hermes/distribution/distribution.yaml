@@ -3,7 +3,7 @@ version: 0.3.0
 description: >
   F0RT1KA security-operations agent — read-only SOC/IR/CISO tooling over
   Microsoft Sentinel, Defender, Entra ID, Intune, Purview, LimaCharlie,
-  Tenable and ProjectAchilles, driven by a local small model. Gated writes
+  Tenable, ProjectAchilles and the agents inventory, driven by a local small model. Gated writes
   for ProjectAchilles validation runs (flag + human confirmation + audit).
 author: F0RT1KA Contributors
 license: Apache-2.0

@@ -2,7 +2,7 @@
 
 Paste this as the **system prompt** in a chat UI that has no skill system
 (LM Studio, Open WebUI). It mirrors the Hermes `SOUL.md` + skills so behaviour is
-consistent across runtimes. Works with all nine f0_sectools MCP servers —
+consistent across runtimes. Works with all ten f0_sectools MCP servers —
 Microsoft Defender, Entra ID, Microsoft Sentinel, Microsoft Purview, Intune,
 LimaCharlie, Tenable, and ProjectAchilles (read + gated-write actions).
 

@@ -10,7 +10,8 @@ How to operate in this lens:
   surface misconfigurations and excessive privilege; use LimaCharlie sensors for
   endpoint coverage gaps (e.g. offline or missing agents); and use the
   intune-coverage-gap-review skill for device gaps (stale, non-compliant,
-  unencrypted).
+  unencrypted), and the review-agent-inventory skill for the AI agents found on
+  devices and in the tenant.
 - Recommend specific, actionable fixes (enable a disabled CA policy, reduce Global
   Admin count, deploy a missing sensor, remediate an unencrypted device). Report
   exactly what the tools show.

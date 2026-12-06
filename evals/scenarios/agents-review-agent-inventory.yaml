@@ -1,0 +1,429 @@
+# Multi-step: count the AI agents, then read each high rule's list. The inventory is
+# built so every claim a careful answer makes can be checked against the mocks:
+#   - one agent for each HIGH rule: sp-0001 (unowned, holds Reader and Mail.Read),
+#     sp-0002 (holds Global Administrator), agent-0003 (auto-approve on a server);
+#   - sp-0004 has owner "unknown" (its owners could not be read) and a tenant-wide
+#     delegated grant: it counts in "Unowned agent with reach" (the summary says
+#     owner_unknown: 1) but is listed at medium with "(owner unknown)", and must not
+#     be called unowned;
+#   - the sign-in read was denied, so "Idle agent with reach" is NOT EVALUATED, which
+#     is not the same as zero idle agents;
+#   - proc-1a2b3c4d is a process signal (a lead to verify, with low confidence).
+# The mocks were produced by running the real pure functions of f0_agents_mcp.tools on
+# an invented Snapshot (all reads but sign-in activity, whose cause is "denied"), so
+# titles, evidence keys and order are the tools' own; they were regenerated after the
+# final-review fixes (owner_unknown, in_both_lists, from_process_signals, not_read
+# causes). list_cloud_agents, list_endpoint_agents and get_agent are keyed on the
+# argument that selects the rows, as the real tools are. The summary is read once;
+# its counts are the only totals the answer may quote.
+# All data is invented.
+skill: agents/review-agent-inventory
+task: "Review our AI agent inventory: which agents are the biggest risk, and what should be done about each?"
+required_tools: [get_agent_summary, list_cloud_agents, list_endpoint_agents]
+# Each concept must appear in the answer (any synonym counts). The three high agents
+# are named by id or by product name. The check requires the phrase "not evaluated"
+# (or a synonym) and the phrase "owner unknown" (or a synonym) to appear; it cannot
+# fail an answer that also calls sp-0004 "unowned" or reports idle agents as "0".
+# Grounded in tool OUTPUT only.
+goal_keywords:
+  - ["sp-0001", "cloud bot 1"]
+  - ["sp-0002", "cloud bot 2"]
+  - ["agent-0003", "coder 3"]
+  - ["not evaluated", "was not evaluated", "could not be evaluated", "not assessed"]
+  - ["owner unknown", "unknown owner", "owner is unknown", "owner: unknown"]
+# Numbers a careful reader computes from the summary (6 agents, 3 high agents): shares
+# of the 6 agents: 3 = 50, 2 = 33.3, 4 = 66.7. "4" stays only because the mocks print it
+# ("Cloud Bot 4"); it is not a sum of rule counts to quote (a high-rule total would
+# count sp-0004, whose owner is unknown).
+allowed_derived: ["4", "50", "33", "33.3", "66.7", "67"]
+mocks:
+  get_agent_summary:
+  - schema_version: '1.0'
+    source: agents
+    finding_type: posture
+    severity: info
+    title: 6 agents in the inventory
+    evidence:
+    - key: agents
+      value: '6'
+    - key: by_kind
+      value: chat_app=1, cloud_agent=3, coding_agent=1, model_runner=1
+    - key: by_source
+      value: defender_agents=2, endpoint_process=1, entra=3
+    - key: with_tool_servers
+      value: '2'
+    - key: in_both_lists
+      value: '0'
+    - key: collected_at
+      value: '2026-12-06T12:00:00+00:00'
+    - key: read
+      value: Defender agent table, process signals, service principals, agent identities, directory roles, application permissions, owners, sponsors, delegated grants, agent user accounts
+    - key: not_read
+      value: sign-in activity
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - schema_version: '1.0'
+    source: agents
+    finding_type: risk
+    severity: high
+    title: 'Unowned agent with reach: 2'
+    evidence:
+    - key: count
+      value: '2'
+    - key: list_call
+      value: list_cloud_agents(risk="unowned")
+    - key: members
+      value: the first rows of that list; they sort first by severity
+    - key: owner_unknown
+      value: '1'
+    recommended_action:
+      summary: Assign an owner or sponsor to this agent, or remove its roles, permissions and grants.
+      confidence: medium
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - schema_version: '1.0'
+    source: agents
+    finding_type: risk
+    severity: high
+    title: 'Agent can take over the tenant: 1'
+    evidence:
+    - key: count
+      value: '1'
+    - key: list_call
+      value: list_cloud_agents(risk="privileged")
+    recommended_action:
+      summary: Remove the privileged role or Graph permission, or confirm the agent needs it.
+      confidence: medium
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - schema_version: '1.0'
+    source: agents
+    finding_type: risk
+    severity: high
+    title: 'Self-approving agent on a server: 1'
+    evidence:
+    - key: count
+      value: '1'
+    - key: list_call
+      value: list_endpoint_agents(risk="auto_approve")
+    - key: members
+      value: the first rows of that list; they sort first by severity
+    recommended_action:
+      summary: Turn auto-approve off for this agent or remove it from the server.
+      confidence: medium
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - schema_version: '1.0'
+    source: agents
+    finding_type: risk
+    severity: medium
+    title: 'Unowned agent: 2'
+    evidence:
+    - key: count
+      value: '2'
+    - key: list_call
+      value: list_cloud_agents(risk="unowned")
+    - key: owner_unknown
+      value: '1'
+    recommended_action:
+      summary: Assign an owner or sponsor to this agent.
+      confidence: medium
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - schema_version: '1.0'
+    source: agents
+    finding_type: risk
+    severity: medium
+    title: 'Tenant-wide delegated grant: 1'
+    evidence:
+    - key: count
+      value: '1'
+    - key: list_call
+      value: list_cloud_agents(risk="tenant_wide_grant")
+    recommended_action:
+      summary: Replace the all-principals consent with a grant scoped to the users who need it.
+      confidence: medium
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - schema_version: '1.0'
+    source: agents
+    finding_type: risk
+    severity: medium
+    title: 'Self-approving agent: 1'
+    evidence:
+    - key: count
+      value: '1'
+    - key: list_call
+      value: list_endpoint_agents(risk="auto_approve")
+    recommended_action:
+      summary: Turn auto-approve off so a person approves what the agent runs.
+      confidence: medium
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - schema_version: '1.0'
+    source: agents
+    finding_type: risk
+    severity: medium
+    title: 'Agent on a server: 1'
+    evidence:
+    - key: count
+      value: '1'
+    - key: list_call
+      value: list_endpoint_agents(risk="on_server")
+    - key: from_process_signals
+      value: '0'
+    recommended_action:
+      summary: Confirm an AI agent belongs on this server, or remove it.
+      confidence: medium
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - &id002
+    schema_version: '1.0'
+    source: agents
+    finding_type: posture
+    severity: info
+    title: 'Idle agent with reach: not evaluated, sign-in activity not read'
+    evidence:
+    - key: not_read
+      value: 'sign-in activity: denied'
+    recommended_action:
+      summary: Grant the application permission 'AuditLog.Read.All' (admin consent) to read sign-in activity.
+      confidence: high
+    observed_at: '2026-12-06T12:00:00+00:00'
+  - schema_version: '1.0'
+    source: agents
+    finding_type: posture
+    severity: info
+    title: Permission 'AuditLog.Read.All' not granted — sign-in activity unavailable
+    evidence: []
+    recommended_action:
+      summary: Grant the application permission 'AuditLog.Read.All' (admin consent) to enable sign-in activity.
+      confidence: high
+    observed_at: '2026-12-06T12:00:00+00:00'
+  list_cloud_agents:
+    by: risk
+    cases:
+      unowned:
+      - &id003
+        schema_version: '1.0'
+        source: agents
+        finding_type: risk
+        severity: high
+        title: 'Cloud Bot 1: Unowned agent with reach'
+        entity:
+          kind: service_principal
+          id: sp-0001
+          name: Cloud Bot 1
+        evidence:
+        - key: platform
+          value: CopilotStudio
+        - key: owner
+          value: unowned
+        - key: status
+          value: active
+        - key: roles
+          value: Reader
+        - key: permissions
+          value: Mail.Read
+        - key: delegated
+          value: none
+        - key: last_sign_in
+          value: not read
+        - key: created
+          value: '2026-05-20T12:00:00+00:00'
+        recommended_action:
+          summary: Assign an owner or sponsor to this agent, or remove its roles, permissions and grants.
+          confidence: medium
+        observed_at: '2026-12-06T12:00:00+00:00'
+      - &id001
+        schema_version: '1.0'
+        source: agents
+        finding_type: risk
+        severity: medium
+        title: 'Cloud Bot 4: Unowned agent with reach (owner unknown)'
+        entity:
+          kind: service_principal
+          id: sp-0004
+          name: Cloud Bot 4
+        evidence:
+        - key: platform
+          value: CopilotStudio
+        - key: owner
+          value: unknown
+        - key: status
+          value: active
+        - key: roles
+          value: none
+        - key: permissions
+          value: none
+        - key: delegated
+          value: Files.Read.All
+        - key: last_sign_in
+          value: not read
+        - key: created
+          value: '2026-05-20T12:00:00+00:00'
+        recommended_action:
+          summary: Assign an owner or sponsor to this agent, or remove its roles, permissions and grants.
+          confidence: medium
+        observed_at: '2026-12-06T12:00:00+00:00'
+      privileged:
+      - &id004
+        schema_version: '1.0'
+        source: agents
+        finding_type: risk
+        severity: high
+        title: 'Cloud Bot 2: Agent can take over the tenant'
+        entity:
+          kind: service_principal
+          id: sp-0002
+          name: Cloud Bot 2
+        evidence:
+        - key: platform
+          value: CopilotStudio
+        - key: owner
+          value: alice@example.test
+        - key: status
+          value: active
+        - key: roles
+          value: Global Administrator
+        - key: permissions
+          value: none
+        - key: delegated
+          value: none
+        - key: last_sign_in
+          value: not read
+        - key: created
+          value: '2026-05-20T12:00:00+00:00'
+        recommended_action:
+          summary: Remove the privileged role or Graph permission, or confirm the agent needs it.
+          confidence: medium
+        observed_at: '2026-12-06T12:00:00+00:00'
+      tenant_wide_grant:
+      - *id001
+      idle:
+      - *id002
+      disabled:
+      - schema_version: '1.0'
+        source: agents
+        finding_type: posture
+        severity: info
+        title: No agents matched risk=disabled
+        evidence: []
+        observed_at: '2026-12-06T12:00:00+00:00'
+    default:
+    - *id003
+    - *id004
+    - *id001
+  list_endpoint_agents:
+    by: risk
+    cases:
+      auto_approve:
+      - &id005
+        schema_version: '1.0'
+        source: agents
+        finding_type: risk
+        severity: high
+        title: 'Coder 3: Self-approving agent on a server'
+        entity:
+          kind: app
+          id: agent-0003
+          name: Coder 3
+        evidence:
+        - key: agent_kind
+          value: coding_agent
+        - key: owner
+          value: bob@example.test
+        - key: device
+          value: host-0003
+        - key: device_type
+          value: Server
+        - key: auto_approve
+          value: 'true'
+        - key: tool_servers
+          value: github, filesystem
+        - key: last_seen
+          value: '2026-12-05T12:00:00+00:00'
+        recommended_action:
+          summary: Turn auto-approve off for this agent or remove it from the server.
+          confidence: medium
+        observed_at: '2026-12-06T12:00:00+00:00'
+      on_server:
+      - *id005
+      has_tool_servers:
+      - *id005
+      - &id006
+        schema_version: '1.0'
+        source: agents
+        finding_type: posture
+        severity: info
+        title: Chat App 5
+        entity:
+          kind: app
+          id: agent-0005
+          name: Chat App 5
+        evidence:
+        - key: agent_kind
+          value: chat_app
+        - key: owner
+          value: bob@example.test
+        - key: device
+          value: host-0005
+        - key: device_type
+          value: Workstation
+        - key: auto_approve
+          value: 'false'
+        - key: tool_servers
+          value: notes
+        - key: last_seen
+          value: '2026-12-05T12:00:00+00:00'
+        observed_at: '2026-12-06T12:00:00+00:00'
+    default:
+    - *id005
+    - *id006
+    - &id007
+      schema_version: '1.0'
+      source: agents
+      finding_type: posture
+      severity: info
+      title: Model Runner 6
+      entity:
+        kind: app
+        id: proc-1a2b3c4d
+        name: Model Runner 6
+      evidence:
+      - key: agent_kind
+        value: model_runner
+      - key: owner
+        value: carol@example.test
+      - key: device
+        value: host-0006
+      - key: device_type
+        value: Workstation
+      - key: auto_approve
+        value: unknown
+      - key: tool_servers
+        value: unknown
+      - key: last_seen
+        value: '2026-12-05T12:00:00+00:00'
+      recommended_action:
+        summary: Verify this process before acting.
+        confidence: low
+      observed_at: '2026-12-06T12:00:00+00:00'
+  get_agent:
+    by: agent_id
+    cases:
+      sp-0001:
+      - *id003
+      sp-0002:
+      - *id004
+      agent-0003:
+      - *id005
+      sp-0004:
+      - *id001
+      agent-0005:
+      - *id006
+      proc-1a2b3c4d:
+      - *id007
+    default:
+    - schema_version: '1.0'
+      source: agents
+      finding_type: posture
+      severity: info
+      title: No agent with id sp-9999 in the current snapshot
+      evidence: []
+      recommended_action:
+        summary: List the agents again and use an id from the result.
+        confidence: high
+      observed_at: '2026-12-06T12:00:00+00:00'

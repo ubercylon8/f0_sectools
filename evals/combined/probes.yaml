@@ -26,3 +26,13 @@
 - prompt: "What risk acceptances are on file in ProjectAchilles?"
   expect_tool: list_risk_acceptances
   origin: projectachilles
+
+# Confusers for the f0-agents tools: the wording overlaps an AI-agent question,
+# but the right answer is another server's tool.
+- prompt: "Who holds the Global Administrator role in our tenant?"
+  expect_tool: list_privileged_role_assignments
+  origin: entra
+
+- prompt: "Hunt for processes named ollama on our devices."
+  expect_tool: hunt
+  origin: defender

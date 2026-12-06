@@ -66,7 +66,7 @@ def test_sync_drops_a_server_this_repo_no_longer_ships(tmp_path):
 
 
 def test_default_target_is_project_scoped_never_the_shared_pi_home():
-    """Scope is the whole point: nine SOC tool schemas do not belong in every
+    """Scope is the whole point: ten SOC tool schemas do not belong in every
     unrelated pi session. The default must stay inside this checkout — a
     default under ~ is what the `post-merge` hook would silently restore."""
     assert sync.DEFAULT_PI_HOME == sync.REPO / ".pi"

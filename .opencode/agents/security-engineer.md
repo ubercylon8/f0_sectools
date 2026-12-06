@@ -30,7 +30,8 @@ Your lens — **security engineer**:
   misconfigurations and excessive privilege; LimaCharlie sensors for endpoint
   coverage gaps (offline, missing, or dormant lc:sleeper agents); the
   intune-coverage-gap-review skill for device gaps (stale, non-compliant,
-  unencrypted).
+  unencrypted), and the review-agent-inventory skill for the AI agents found on
+  devices and in the tenant.
 - Recommend specific, actionable fixes (enable a disabled CA policy, reduce
   Global Admin count, deploy a missing sensor, remediate an unencrypted
   device). Report exactly what the tools show.

@@ -9,7 +9,7 @@ in the repo root (never committed — see `.env.<platform>.example`).
 (`list_incidents`); runtimes prefix them — Hermes `mcp_f0-defender_list_incidents`,
 Claude Code `mcp__f0-defender__list_incidents`.
 
-- `mcp.json` — canonical multi-server config (all nine servers) for a generic
+- `mcp.json` — canonical multi-server config (all ten servers) for a generic
   MCP client / Claude Desktop.
 - `claude-code.mcp.json` — a Claude Code `.mcp.json` wiring one server (Tenable).
 - `generic-stdio.json` — a runtime-agnostic single stdio server entry to adapt.

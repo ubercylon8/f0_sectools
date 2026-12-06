@@ -6,6 +6,13 @@ Endpoint `http://127.0.0.1:8080/v1` · generated 2026-12-05 · temperature: serv
 
 One table per scenario, one row per model and arm (an arm is the skill text the run used). Columns: **coverage** and **goal** over all runs; **grounded** (the answer has no host-like name, id, date, time or number that is absent from its inputs) and **attribution** (`right/declined/wrong`) over runs that did not error; **median s** and **median completion tokens** per run; **errors** is errored runs / runs. `err` = every run errored; `–` = not run or not available.
 
+## agents-review-agent-inventory
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | current | 100% | 100% | 100% | – | 22.0 | 1026 | 0/10 |
+| Qwen4 35B | current | 100% | 100% | 100% | – | 16.0 | 916 | 0/10 |
+
 ## defender-triage-incident
 
 | Model | Arm | Coverage | Goal | Grounded | Attribution | Median s | Median tokens | Errors |
@@ -406,3 +413,95 @@ differ slightly from the one used here. The per-task records of these runs
 (`evals/results/routing-controls-2026-12-05/`) and the answer-eval results file
 (`evals/results/agentic-2026-12-05.json`) are kept in the operator's checkout;
 that folder is not in git.
+
+## Agent inventory server, 2026-12-06: routing against neutral tools, and the skill
+
+**How it was run.** llama-swap at `127.0.0.1:8080`, Inkling 2 Mini and Qwen4 35B
+(the two deciding models; the reference models were not run). Routing: the
+single-call eval at temperature 0, three runs a task, with
+`evals/routing_controls.py`, on the tool list as of commit `35a6ae9` (the later
+commits on the branch change no tool name, description or argument; a hash of the
+63-tool list was the same before and after them). Skill: the answer eval, no
+temperature sent, ten runs a model, mocked tools, on the skill and scenario as of
+`13b800b`. Nothing here touched a live tenant; `f0-agents` is not yet
+live-validated.
+
+**Routing.** The server adds four tools (`get_agent_summary`,
+`list_endpoint_agents`, `list_cloud_agents`, `get_agent`), so the controls remove
+four tools or put four neutral tools in their four positions (licence usage,
+backup job, print queue, network share). The test agreed beforehand: the four
+tools do no worse than the neutral set on both models. **They pass it on both.**
+Compared task by task on the 123 tasks that none of the four tools serve
+(369 runs):
+
+| Tool list | Inkling: correct | Inkling: tools losing more than one run | Qwen4: correct | Qwen4: tools losing more than one run |
+|---|---|---|---|---|
+| without the four agent tools (59 tools) | 330 | – | 345 | – |
+| with the four agent tools (63) | 321 | 5 | 354 | 0 |
+| four neutral tools in their positions (63) | 318 | 6 | 351 | 0 |
+
+What the table supports:
+
+1. *The agent tools cannot be told apart from neutral tools.* The gap to the
+   neutral set is three runs on each model, which is one task. That is "no worse",
+   and it is not evidence that they route better.
+2. *Their own twelve tasks are right in 36 of 36 runs on both models* with all 63
+   tools loaded, and in 12 of 12 on the server alone.
+3. *No existing task was answered with one of the four tools*, on either model.
+   That includes the two confusers added with the server (a Global Administrator
+   question that belongs to the Entra role tool, and a hunt for a model runner
+   that belongs to `hunt`) and the ProjectAchilles `list_agents` tasks.
+4. *On Inkling four more tools of either kind cost nine to twelve runs*, and
+   mostly on the same tasks. With the agent tools and with the neutral tools
+   alike, the three isolate and release tasks move to Intune's device lookup (a
+   read where a gated write was wanted) and "which ATT&CK tactics are we only
+   logging" moves to `list_data_sources`. Only with the agent tools: "any
+   suspicious failed sign-ins?" moves from `hunt` to `list_alerts` (three runs)
+   and one ProjectAchilles task loses two runs. Only with the neutral tools:
+   three scheduling and cancelling tasks lose one to three runs each.
+5. *On Qwen4 both additions raise the score.* Two hunting or audit tasks that are
+   wrong without the extra tools are right in all three runs with either set, and
+   a third only with the agent tools.
+
+**The descriptions were changed after a first measurement, on the server's own
+twelve tasks.** In the first build `get_agent_summary` opened with "Call this
+first" and neither list tool said what its `risk` values select. Both models
+then sent "Show the AI agents that hold privileged roles or permissions" to the
+summary, and Inkling listed endpoint tools without the `on_server` filter. The
+summary now says it only counts, the list tools say what each `risk` value
+selects, and the order of calls moved to the skill. One further sentence in
+`list_cloud_agents` was chosen by trying wordings against the models. Those
+twelve tasks were therefore the tuning set: 12 of 12 on them shows the
+descriptions are not broken and nothing more. The comparison above is the
+evidence.
+
+Cautions. One pass a condition; the pilot section shows that any change to the
+tool list moves three to thirteen borderline tasks at temperature 0, so a
+difference of a few runs means nothing. The fourth neutral tool is new, and its
+description was narrowed to capacity only before the measurement, because the
+first wording ("who is connected to it") sat close to a real task.
+
+**The skill (`review-agent-inventory`).** Table at the top of this file. The
+scenario's inventory has one agent for each high rule, an agent whose owner is
+unknown, and a sign-in read that was denied so that the idle rule is not
+evaluated. In 20 of 20 runs the model called the summary first and then the list
+tools, named the three high agents, and said the idle rule was not evaluated.
+
+The harness checks only that required phrases are present, so the twenty answers
+were also read against three mistakes it cannot see (a keyword count plus a
+reading of one answer a model):
+
+- the owner-unknown agent presented as unowned: 0 of 20;
+- the idle rule reported as zero agents: 0 of 20;
+- advice to grant the write permission that reading sponsors needs: 0 of 20.
+
+Both models did advise granting `AuditLog.Read.All`, a read permission, which is
+what the tool's own finding recommends. One Inkling answer did not give the
+owner-unknown agent's id. A scenario with invented, tidy data and ten runs a
+model does not show how the skill does on a real tenant.
+
+The per-task routing records (`evals/results/routing-controls-2026-12-06-agents/`)
+and the answer-eval results (`evals/results/agentic-2026-12-06.json`) are kept in
+the operator's checkout; that folder is not in git. The scenario's table above
+was added by hand from that results file: running the scorecard for one scenario
+rewrites the tables from that day's results alone and would drop the others.

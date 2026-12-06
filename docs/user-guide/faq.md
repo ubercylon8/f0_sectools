@@ -19,7 +19,7 @@ frontier-API dependency. See the [security model](../explanation/security-model.
 
 ## Can the AI isolate a host / disable a user / change anything on its own?
 
-No. Of the 59 tools, only six change state, and each requires an operator-set
+No. Of the 63 tools, only six change state, and each requires an operator-set
 write flag **and** a per-action human confirmation delivered on a channel the
 model cannot read, and is audited locally. Both fail-closed paths are shown in
 [this transcript](../../examples/transcripts/gated-run-test.md); the mechanism
@@ -43,7 +43,7 @@ cloud model, which is the privacy point. See
 
 ## Which platforms are supported today?
 
-Nine live-validated servers: Microsoft Defender XDR, Entra ID, LimaCharlie,
+Nine live-validated servers (plus one built, not yet live-validated: the AI-agent inventory): Microsoft Defender XDR, Entra ID, LimaCharlie,
 ProjectAchilles (read + gated actions), Intune, Tenable VM, Microsoft
 Purview, and Microsoft Sentinel — [tool reference](../reference/tools/README.md).
 Planned (Wazuh, Elastic, Splunk, CrowdStrike, SentinelOne, Sophos, MISP,
