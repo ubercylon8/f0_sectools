@@ -319,12 +319,13 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
 
     if record is not None:
         name = record.get("userPrincipalName") or user
-        entity = Entity(kind=EntityKind.user, id=str(record.get("id") or ""), name=name)
+        record_id = str(record.get("id") or (user if is_id else ""))
+        entity = Entity(kind=EntityKind.user, id=record_id, name=name)
         state = str(record.get("riskState", ""))
         updated = str(record.get("riskLastUpdatedDateTime", ""))
         if state.lower() in _AT_RISK_STATES:
             level = str(record.get("riskLevel", "none"))
-            rows, count = await _detections_for(gc, str(record.get("id") or ""))
+            rows, count = await _detections_for(gc, record_id) if record_id else ([], "not read")
             head = Finding(
                 source="entra",
                 finding_type=FindingType.risk,

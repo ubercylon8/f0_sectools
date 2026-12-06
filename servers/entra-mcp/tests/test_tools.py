@@ -582,3 +582,136 @@ async def test_server_registers_get_user_risk():
     assert "get_user_risk" in tools
     props = tools["get_user_risk"].input_schema["properties"]
     assert list(props) == ["user"] and props["user"]["type"] == "string"
+
+
+# --- get_user_risk, fix round 1 ----------------------------------------------
+
+HEXID = "abcdef01-2345-6789-abcd-ef0123456789"
+
+
+@pytest.mark.asyncio
+async def test_by_guid_record_without_id_falls_back_to_the_input_id():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + HEXID).mock(return_value=httpx.Response(200, json={
+            "userPrincipalName": "ada@corp.example", "riskLevel": "high", "riskState": "atRisk"}))
+        router.get(DETECTIONS).mock(
+            return_value=httpx.Response(200, json={"value": [_detection(1)]})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, HEXID)
+        reqs = _requested(router)
+    assert reqs[1][1]["$filter"].startswith(f"userId eq '{HEXID}' and ")
+    assert findings[0].entity.id == HEXID
+    assert _ev(findings[0])["active_detections"] == "1"
+
+
+@pytest.mark.asyncio
+async def test_by_name_record_without_id_does_not_query_detections():
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": [{
+            "userPrincipalName": "ada@corp.example", "riskLevel": "high",
+            "riskState": "atRisk"}]}))
+        det = router.get(DETECTIONS).mock(
+            return_value=httpx.Response(200, json={"value": []})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+    assert not det.called
+    assert len(findings) == 1 and findings[0].title == "At risk: ada@corp.example"
+    assert _ev(findings[0])["active_detections"] == "not read"
+
+
+@pytest.mark.asyncio
+async def test_upper_case_hex_object_id_is_accepted_and_uses_the_record_path():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + HEXID.upper()).mock(return_value=httpx.Response(200, json={
+            "id": HEXID, "userPrincipalName": "ada@corp.example", "riskState": "dismissed"}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, HEXID.upper())
+        reqs = _requested(router)
+    assert reqs[0][0] == f"/v1.0/identityProtection/riskyUsers/{HEXID.upper()}"
+    assert findings[0].title == "No active risk: ada@corp.example"
+
+
+@pytest.mark.asyncio
+async def test_by_id_risk_404_then_user_exists():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + UID).mock(
+            return_value=httpx.Response(404, json={"error": {"message": "nf"}})
+        )
+        router.get(USERS + "/" + UID).mock(return_value=httpx.Response(
+            200, json={"id": UID, "userPrincipalName": "ada@corp.example"}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, UID)
+    assert len(findings) == 1 and findings[0].title == "No active risk: ada@corp.example"
+    assert _ev(findings[0])["risk_state"] == "none"
+
+
+@pytest.mark.asyncio
+async def test_by_id_risk_403_maps_to_a_permission_finding():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + UID).mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, UID)
+        reqs = _requested(router)
+    assert len(findings) == 1 and "IdentityRiskyUser.Read.All" in findings[0].title
+    assert len(reqs) == 1
+
+
+@pytest.mark.asyncio
+async def test_by_id_risk_500_propagates():
+    from f0_sectools_core.auth.graph import GraphError
+
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + UID).mock(
+            return_value=httpx.Response(500, json={"error": {"message": "boom"}})
+        )
+        async with GraphClient(CFG) as gc:
+            with pytest.raises(GraphError):
+                await get_user_risk(gc, UID)
+
+
+@pytest.mark.asyncio
+async def test_by_id_user_read_403_is_could_not_confirm():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + UID).mock(
+            return_value=httpx.Response(404, json={"error": {"message": "nf"}})
+        )
+        router.get(USERS + "/" + UID).mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, UID)
+    f = findings[0]
+    assert f.title == f"No risk record for {UID}; could not confirm the user exists"
+    assert _ev(f)["user_lookup"] == "not permitted" and _ev(f)["risk_state"] == "none"
+
+
+@pytest.mark.asyncio
+async def test_record_without_upn_titles_with_the_input():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + UID).mock(return_value=httpx.Response(200, json={
+            "id": UID, "riskState": "remediated"}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, UID)
+    assert findings[0].title == f"No active risk: {UID}"
+
+
+@pytest.mark.asyncio
+async def test_name_containing_a_newline_makes_no_graph_call():
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example\nx@corp.example")
+        assert _requested(router) == []
+    assert findings[0].title.startswith("Cannot look up '")
