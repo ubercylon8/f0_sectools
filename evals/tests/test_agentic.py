@@ -1155,6 +1155,10 @@ def test_choice_fact_right_wrong_declined():
                  "LEGACY: no/none", "**LEGACY:** **No**, it is not"):
         assert score_facts(line, no)["LEGACY"] == "right", line
     assert score_facts("LEGACY: nope", no)["LEGACY"] == "wrong"
+    mode = {"M": {"type": "choice", "choices": ["report_only", "enabled"],
+                  "expect": "report_only", "ask": "report_only or enabled"}}
+    assert score_facts("M: report_only", mode)["M"] == "right"
+    assert score_facts("M: enabled", mode)["M"] == "wrong"
     assert score_facts("LEGACY: \u2014", no)["LEGACY"] != "right"
 
 
@@ -1310,3 +1314,11 @@ def test_load_scenario_names_the_file_when_facts_is_not_a_mapping(tmp_path):
     p.write_text("task: t\nfacts: [a, b]\n")
     with pytest.raises(ValueError, match="listy.yaml"):
         load_scenario(p)
+
+
+def test_validate_facts_rejects_a_choice_the_scorer_could_never_match():
+    base = {"type": "choice", "ask": "v1.2 or sí or ok or report_only"}
+    validate_facts({"U": {**base, "choices": ["report_only", "OK"], "expect": "OK"}})
+    for bad in ("v1.2", "sí"):
+        with pytest.raises(ValueError, match="BAD"):
+            validate_facts({"BAD": {**base, "choices": [bad, "ok"], "expect": "ok"}})

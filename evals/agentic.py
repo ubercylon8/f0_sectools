@@ -231,6 +231,8 @@ def score_attribution(answer: str, expected: Mapping[str, Sequence[str]]) -> dic
 
 
 _FACT_TYPES = ("number", "choice", "set")
+# The leading word of a choice line; validate_facts holds every choice to it too.
+_CHOICE_WORD = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 
 def validate_facts(facts: Mapping[str, Any], attribution_keys: Sequence[str] = ()) -> None:
@@ -257,10 +259,10 @@ def validate_facts(facts: Mapping[str, Any], attribution_keys: Sequence[str] = (
                 raise ValueError(
                     f"fact {key}: choices must be non-empty and include expect "
                     f"{expect!r}, got {choices!r}")
-            if any(c != c.strip() or not c or any(ch.isspace() for ch in c) for c in choices):
+            if not all(_CHOICE_WORD.fullmatch(c.lower()) for c in choices):
                 raise ValueError(
-                    f"fact {key}: each choice must be one word (the scorer reads the "
-                    f"leading word), got {choices!r}")
+                    f"fact {key}: each choice must be one word of letters a-z, digits, "
+                    f"_ or - (the scorer reads the leading word), got {choices!r}")
             missing = [c for c in choices if c.lower() not in fact["ask"].lower()]
             if missing:
                 raise ValueError(
@@ -302,7 +304,7 @@ def _fact_verdict(answer: str, key: str, fact: Mapping[str, Any]) -> str:
     if kind == "number":
         return "right" if _number_matches(text, expect) else "wrong"
     if kind == "choice":
-        word = re.match(r"[a-z0-9][a-z0-9-]*", text.lstrip(_MARKUP + ".,;:"))
+        word = _CHOICE_WORD.match(text.lstrip(_MARKUP + ".,;:"))
         return "right" if word and word.group(0) == expect.lower() else "wrong"
     got = _attribution_value(answer, key)
     if not got or all(_is_decline(i) for i in got):
