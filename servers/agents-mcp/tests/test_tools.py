@@ -268,10 +268,13 @@ def test_get_agent_unknown_id_is_a_finding():
     assert "No agent with id sp-9999" in out[0].title
 
 
-def test_get_agent_rejects_an_id_with_other_characters():
+def test_get_agent_does_not_echo_an_id_with_other_characters():
+    """Changed in the final-review fix (I6): an id is looked up, not pattern-checked;
+    the pattern only decides whether a not-found id is echoed in the title."""
     for bad in ("", "a|b|c", "x" * 65, "sp 1", "../etc"):
         out = tools.get_agent(_snap(_cloud(1)), NOW, bad)
-        assert len(out) == 1 and out[0].title == "Not an agent id"
+        assert len(out) == 1
+        assert out[0].title == "No agent with that id in the current snapshot"
 
 
 def test_secret_like_values_do_not_survive_rendering():
@@ -286,7 +289,8 @@ def test_secret_like_values_do_not_survive_rendering():
     for out in (tools.list_endpoint_agents(snap, NOW), tools.get_agent(snap, NOW, "ag-0001")):
         dumped = json.dumps([redact_finding(f).model_dump() for f in out])
         assert "seeded-secret" not in dumped
-        assert "https://seeded.example/mcp" in dumped
+        # a URL name keeps scheme and host only (I8): a path can hold a key
+        assert "https://seeded.example" in dumped and "seeded.example/mcp" not in dumped
 
 
 def test_empty_snapshot_says_no_agents_found_not_nothing():

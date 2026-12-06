@@ -342,14 +342,21 @@ def list_cloud_agents(snap: Snapshot, now: datetime, risk: str = "any",
 
 
 def get_agent(snap: Snapshot, now: datetime, agent_id: str) -> list[Finding]:
-    """One agent with its complete reach, by the id a list printed."""
-    if not isinstance(agent_id, str) or not _ID.match(agent_id):
+    """One agent with its complete reach, by the id a list printed.
+
+    The id is never sent to a platform, so membership in the snapshot is the
+    only check: surrounding whitespace and letter case are ignored. ``_ID`` only
+    decides whether the input is safe to echo in the not-found title.
+    """
+    if not isinstance(agent_id, str):
         return _guidance(snap, "Not an agent id",
-                         "Pass the id exactly as a list printed it: letters, digits and hyphens.")
+                         "Pass the id exactly as a list printed it.")
+    wanted = agent_id.strip().casefold()
     for r in snap.records:
-        if r.agent_id == agent_id:
+        if wanted and r.agent_id.casefold() == wanted:
             return [_agent_finding(r, snap, now, DETAIL_CAP)]
-    return [_finding(snap, f"No agent with id {agent_id} in the current snapshot",
+    shown = f"id {agent_id}" if _ID.fullmatch(agent_id) else "that id"
+    return [_finding(snap, f"No agent with {shown} in the current snapshot",
                      action=RecommendedAction(
                          summary="List the agents again and use an id from the result.",
                          confidence="high"))]

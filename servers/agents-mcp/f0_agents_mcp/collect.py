@@ -8,13 +8,14 @@ hold an exception's message or a response body: those can carry secrets.
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, cast
 
 from .records import (
     AgentRecord,
     is_agent_tagged,
-    parse_defender_agents,
+    parse_defender_rows,
     parse_entra_agents,
     parse_process_signals,
 )
@@ -70,6 +71,8 @@ def cause_of(exc: BaseException) -> str:
     Only a status code or a class name: never the message, which can hold a
     response body.
     """
+    if isinstance(exc, PeopleReadFailed):
+        return exc.cause
     status = getattr(exc, "status", None)
     if isinstance(status, int) and not isinstance(status, bool):
         return "denied" if status == 403 else f"error:{status}"
@@ -97,14 +100,22 @@ async def _hunt(gc: Any, kql: str) -> list[dict[str, Any]]:
 
 
 async def read_agent_table(gc: Any) -> Collected:
-    """Defender's agent table (read ``agent_table``)."""
+    """Defender's agent table (read ``agent_table``).
+
+    The rows are parsed one at a time OUTSIDE the read's ``try``: a row our
+    parser cannot read is skipped and counted in a note, and never makes the
+    table look unread.
+    """
     try:
-        records = parse_defender_agents(await _hunt(gc, _AGENTS_KQL))
+        rows = await _hunt(gc, _AGENTS_KQL)
     except Exception as e:  # noqa: BLE001 — every source degrades to a note
         cause = cause_of(e)
         return Collected(notes=[_note("defender agent table", cause)],
                          causes={"agent_table": cause})
-    return Collected(records=records, coverage=frozenset({"agent_table"}))
+    records, skipped = parse_defender_rows(rows)
+    notes = [f"defender agent table: {skipped} row(s) skipped, shape not readable"
+             ] if skipped else []
+    return Collected(records=records, notes=notes, coverage=frozenset({"agent_table"}))
 
 
 async def read_process_signals(gc: Any, days: int = 7) -> Collected:
@@ -139,17 +150,50 @@ def _people(page: dict[str, Any]) -> list[str]:
     return out
 
 
-async def _related_people(gc: Any, ids: list[str], template: str) -> dict[str, list[str]]:
-    """One small call per agent, a few at a time, for owners or sponsors."""
+class PeopleReadFailed(Exception):
+    """Every per-agent call of an owner or sponsor read failed."""
+
+    def __init__(self, cause: str) -> None:
+        super().__init__(cause)
+        self.cause = cause
+
+
+async def _related_people(
+    gc: Any, ids: list[str], template: str
+) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """One small call per agent, a few at a time, for owners or sponsors.
+
+    Returns (people by id, cause by id for each call that failed). One failed
+    call costs only that agent's answer. When there were calls and every one
+    failed, raises ``PeopleReadFailed`` with the most frequent cause, so the
+    read as a whole is reported unread.
+    """
     gate = asyncio.Semaphore(6)
 
-    async def one(sid: str) -> tuple[str, list[str]]:
-        async with gate:
-            page = await gc.get(template.format(id=sid),
-                                params={"$select": "userPrincipalName,displayName"})
-        return sid, _people(page)
+    async def one(sid: str) -> tuple[str, list[str] | None, str]:
+        try:
+            async with gate:
+                page = await gc.get(template.format(id=sid),
+                                    params={"$select": "userPrincipalName,displayName"})
+            return sid, _people(page), ""
+        except Exception as e:  # noqa: BLE001 — one call degrades to "unknown"
+            return sid, None, cause_of(e)
 
-    return dict(await asyncio.gather(*(one(s) for s in ids)))
+    found: dict[str, list[str]] = {}
+    failed: dict[str, str] = {}
+    for sid, people, cause in await asyncio.gather(*(one(s) for s in ids)):
+        if people is None:
+            failed[sid] = cause
+        else:
+            found[sid] = people
+    if failed and not found:
+        raise PeopleReadFailed(Counter(failed.values()).most_common(1)[0][0])
+    return found, failed
+
+
+def _failed_calls_note(label: str, failed: dict[str, str], total: int, effect: str) -> str:
+    by_cause = ", ".join(f"{c}: {n}" for c, n in sorted(Counter(failed.values()).items()))
+    return f"{label}: {len(failed)} of {total} call(s) failed ({by_cause}); {effect}"
 
 
 def _newest_sign_ins(rows: list[dict[str, Any]]) -> dict[str, str]:
@@ -247,18 +291,25 @@ async def read_entra(gc: Any) -> Collected:
         perms = await optional("app_permissions", "entra application permissions",
                                _app_permission_reads(gc, ids), {})
 
-        owners = await optional("owners", "entra owners", _related_people(
-            gc, sorted(ids), "/servicePrincipals/{id}/owners"), None)
+        owners, owners_failed = await optional("owners", "entra owners", _related_people(
+            gc, sorted(ids), "/servicePrincipals/{id}/owners"), (None, {}))
+        if owners_failed:
+            notes.append(_failed_calls_note("entra owners", owners_failed, len(ids),
+                                            "those agents' owner is unknown"))
 
         if "agent_identities" in done:
-            sponsors = await optional(
+            sponsors, sponsors_failed = await optional(
                 "sponsors", "entra agent sponsors",
                 _related_people(gc, identity_ids,
                                 "/servicePrincipals/{id}/microsoft.graph.agentIdentity/sponsors"),
-                {})
+                ({}, {}))
+            if sponsors_failed:
+                notes.append(_failed_calls_note(
+                    "entra agent sponsors", sponsors_failed, len(identity_ids),
+                    "an agent with no owner among them is owner unknown"))
         else:
             causes["sponsors"] = NOT_ATTEMPTED  # no identity list, so nothing to ask
-            sponsors = {}
+            sponsors, sponsors_failed = {}, {}
 
         delegated: dict[str, list[str]] = {}
         tenant_wide: set[str] = set()
@@ -291,6 +342,7 @@ async def read_entra(gc: Any) -> Collected:
 
         records = parse_entra_agents(
             list(agents.values()), roles, perms, owners,
+            owners_unread=frozenset(owners_failed) | frozenset(sponsors_failed),
             sponsors_by_sp=sponsors, delegated_by_sp=delegated,
             agent_user_roles_by_sp=agent_user_roles, blueprints=by_app,
             tenant_wide_sps=tenant_wide if grants is not None else None,

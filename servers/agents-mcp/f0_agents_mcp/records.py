@@ -77,27 +77,58 @@ def _as_obj(value: Any) -> Any:
     return value
 
 
+NAME_CAP = 120
+_NPM = re.compile(r"^@[\w.-]+/[\w.-]+(@[\w.\-+]+)?$")
+
+
 def _safe_name(name: str) -> str:
-    """A tool server's display name, with no query, fragment or credentials.
+    """A tool server's display name, with no query, fragment, path, flag or credentials.
 
     Fail-closed and lossy by design: no URL parsing, so nothing can skip the
-    stripping. Cut at the first ``?`` or ``#``; keep an npm-style ``@scope/pkg``
-    (starts with ``@``, no ``:``) as is; otherwise keep only what follows the
-    last ``@`` in every ``/`` segment. A display name losing a prefix is
-    acceptable; a credential surviving is not.
+    stripping. In order:
+
+    1. cut at the first ``?`` or ``#``;
+    2. a name containing ``://`` keeps its scheme and ``host[:port]`` only (the
+       userinfo before an ``@`` and the whole path are dropped: a path can hold a
+       key); an npm package name (``@scope/pkg`` or ``@scope/pkg@version``) is
+       kept; any other name keeps only what follows the last ``@`` in every ``/``
+       segment;
+    3. every ``;`` is removed (reach items are ``"; "``-joined, so a name must
+       never read as a second item such as a role);
+    4. the name is cut at the first whitespace-separated token that starts with
+       ``-`` or contains ``=`` (a flag or an assignment can carry a secret);
+       nothing left gives ``unnamed``;
+    5. capped at ``NAME_CAP`` characters.
+
+    A display name losing a part is acceptable; a credential surviving is not.
     """
     name = re.split(r"[?#]", name, maxsplit=1)[0]
-    if name.startswith("@") and ":" not in name:
-        return name.strip()
-    return "/".join(seg.rpartition("@")[2] for seg in name.split("/")).strip()
+    if "://" in name:
+        scheme, _, rest = name.partition("://")
+        name = f"{scheme}://{rest.split('/', 1)[0].rpartition('@')[2]}"
+    elif not _NPM.match(name.strip()):
+        name = "/".join(seg.rpartition("@")[2] for seg in name.split("/"))
+    kept: list[str] = []
+    for token in name.replace(";", "").split():
+        if token.startswith("-") or "=" in token:
+            break
+        kept.append(token)
+    return " ".join(kept)[:NAME_CAP].strip() or "unnamed"
 
 
 def _server_names(items: Any) -> list[str]:
+    """Tool-server names from a list of server objects, a name-keyed object, or JSON
+    text holding either. Any other shape gives no names. Name only: commandArgs
+    may hold secrets; a URL name may too."""
+    items = _as_obj(items)
+    if isinstance(items, dict):
+        items = [items] if "name" in items else [{"name": k} for k in items]
+    if not isinstance(items, list):
+        return []
     names = []
-    for item in _as_obj(items) or []:
+    for item in items:
         obj = _as_obj(item)
         if isinstance(obj, dict) and obj.get("name"):
-            # name only: commandArgs may hold secrets; a URL name may too
             names.append(_safe_name(str(obj["name"])))
     return names
 
@@ -107,37 +138,61 @@ def _flag(value: Any) -> str:
     return low if low in ("true", "false") else "unknown"
 
 
-def parse_defender_agents(rows: list[dict[str, Any]]) -> list[AgentRecord]:
+def _defender_row(row: dict[str, Any]) -> AgentRecord | None:
+    """One agent-table row as a record; None for a deleted agent."""
+    if str(row.get("LifecycleStatus") or "").lower() == "deleted":
+        return None
+    raw = _as_obj(row.get("RawAgentInfo")) or {}
+    raw = raw if isinstance(raw, dict) else {}
+    meta = _as_obj(raw.get("localAgentMetadata")) or {}
+    meta = meta if isinstance(meta, dict) else {}
+    servers = _server_names(raw.get("mcpServers")) + _server_names(meta.get("localMcps"))
+    servers = sorted(set(servers))
+    # Microsoft documents the column as AgentName; the first live run saw Name.
+    name = str(row.get("Name") or row.get("AgentName") or "")
+    owner = str(meta.get("upn") or meta.get("accountName") or "unknown")
+    return AgentRecord(
+        source="defender_agents",
+        kind=classify_product(name),
+        product=name,
+        platform=str(row.get("Platform") or ""),
+        agent_id=str(row.get("AgentId") or ""),
+        owner=owner,
+        device=str(meta.get("deviceName") or ""),
+        device_type=str(meta.get("deviceType") or ""),
+        identity=owner,  # a local agent acts as the person who runs it
+        auto_approve=_flag(meta.get("autoApprove")),
+        reach="; ".join(f"mcp:{s}" for s in servers),
+        reach_count=len(servers),
+        last_seen=str(row.get("LastUpdatedDateTime") or row.get("Timestamp") or ""),
+        notes=f"version {row.get('Version')}" if row.get("Version") else "",
+        entra_agent_id=str(row.get("EntraAgentId") or ""),
+    )
+
+
+def parse_defender_rows(rows: list[Any]) -> tuple[list[AgentRecord], int]:
+    """Agent-table rows as records, one row at a time, and how many were skipped.
+
+    A row that is not an object, or whose shape our parser cannot read, is
+    skipped and counted instead of losing the whole table.
+    """
     out: list[AgentRecord] = []
+    skipped = 0
     for row in rows:
-        if str(row.get("LifecycleStatus") or "").lower() == "deleted":
-            continue
-        raw = _as_obj(row.get("RawAgentInfo")) or {}
-        raw = raw if isinstance(raw, dict) else {}
-        meta = raw.get("localAgentMetadata") or {}
-        servers = _server_names(raw.get("mcpServers")) + _server_names(meta.get("localMcps"))
-        servers = sorted(set(servers))
-        # Microsoft documents the column as AgentName; the first live run saw Name.
-        name = str(row.get("Name") or row.get("AgentName") or "")
-        owner = str(meta.get("upn") or meta.get("accountName") or "unknown")
-        out.append(AgentRecord(
-            source="defender_agents",
-            kind=classify_product(name),
-            product=name,
-            platform=str(row.get("Platform") or ""),
-            agent_id=str(row.get("AgentId") or ""),
-            owner=owner,
-            device=str(meta.get("deviceName") or ""),
-            device_type=str(meta.get("deviceType") or ""),
-            identity=owner,  # a local agent acts as the person who runs it
-            auto_approve=_flag(meta.get("autoApprove")),
-            reach="; ".join(f"mcp:{s}" for s in servers),
-            reach_count=len(servers),
-            last_seen=str(row.get("LastUpdatedDateTime") or row.get("Timestamp") or ""),
-            notes=f"version {row.get('Version')}" if row.get("Version") else "",
-            entra_agent_id=str(row.get("EntraAgentId") or ""),
-        ))
-    return out
+        try:
+            rec = _defender_row(row) if isinstance(row, dict) else None
+        except Exception:  # noqa: BLE001 — one odd row must not lose the others
+            rec, skipped = None, skipped + 1
+        else:
+            skipped += 0 if isinstance(row, dict) else 1
+        if rec is not None:
+            out.append(rec)
+    return out, skipped
+
+
+def parse_defender_agents(rows: list[Any]) -> list[AgentRecord]:
+    """``parse_defender_rows`` without the skipped count."""
+    return parse_defender_rows(rows)[0]
 
 
 # Values the Microsoft agent platforms write after "AgentCreatedBy:". A tag is
@@ -290,7 +345,9 @@ def parse_entra_agents(
     return out
 
 
-def parse_process_signals(rows: list[dict[str, Any]]) -> list[AgentRecord]:
+def parse_process_signals(rows: list[Any]) -> list[AgentRecord]:
+    """Process-signal rows as records; a row that is not an object is skipped."""
+    rows = [r for r in rows if isinstance(r, dict)]
     return [
         AgentRecord(
             source="endpoint_process",

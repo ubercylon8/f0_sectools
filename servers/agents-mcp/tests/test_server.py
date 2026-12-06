@@ -13,7 +13,9 @@ TOOL_NAMES = {"get_agent_summary", "list_endpoint_agents", "list_cloud_agents", 
 
 
 def _snap(tag: str = "a") -> Snapshot:
-    return Snapshot((), frozenset(), (tag,), datetime(2026, 12, 6, tzinfo=UTC).isoformat())
+    # One read succeeded: a snapshot that read nothing is kept only 30 seconds (I5).
+    return Snapshot((), frozenset({"agent_table"}), (tag,),
+                    datetime(2026, 12, 6, tzinfo=UTC).isoformat())
 
 
 class _Clock:

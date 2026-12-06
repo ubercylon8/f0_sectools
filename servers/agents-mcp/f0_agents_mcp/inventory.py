@@ -129,35 +129,64 @@ async def collect_snapshot(gc: Any, *, days: int = 7, now: datetime | None = Non
 
 
 class SnapshotCache:
-    """Keep one snapshot for `ttl_seconds`; concurrent callers share one collection.
+    """One snapshot, kept for a while; the cache, not a caller, owns a collection.
 
-    A collection that raises is not stored, so the next call collects again. A
-    snapshot in which some reads failed is a successful collection and is stored.
+    - A collection runs as a task the cache holds. Callers wait on it through
+      ``asyncio.shield``: a caller that gives up (its own timeout, a
+      cancellation) does not cancel the collection, and the next caller joins
+      the one in flight instead of starting another.
+    - A collection has a ceiling of ``timeout_seconds`` (300 by default). Past
+      it the collection fails with ``TimeoutError`` and nothing is stored.
+    - A collection that raises is not stored, so the next call collects again.
+    - A snapshot in which some reads failed is a successful collection and is
+      kept ``ttl_seconds`` (300). One in which NO read succeeded (empty
+      coverage) is kept only ``empty_ttl_seconds`` (30), so one network blip
+      does not cost five minutes of "not read".
     """
 
     def __init__(
-        self, ttl_seconds: float = 300.0, clock: Callable[[], float] = time.monotonic
+        self,
+        ttl_seconds: float = 300.0,
+        clock: Callable[[], float] = time.monotonic,
+        *,
+        empty_ttl_seconds: float = 30.0,
+        timeout_seconds: float = 300.0,
     ) -> None:
         self._ttl = ttl_seconds
+        self._empty_ttl = empty_ttl_seconds
+        self._timeout = timeout_seconds
         self._clock = clock
-        self._lock = asyncio.Lock()
         self._snapshot: Snapshot | None = None
         self._stored_at = 0.0
+        self._task: asyncio.Task[Snapshot] | None = None
 
     def _fresh(self) -> Snapshot | None:
-        if self._snapshot is not None and self._clock() - self._stored_at < self._ttl:
-            return self._snapshot
-        return None
+        snap = self._snapshot
+        if snap is None:
+            return None
+        ttl = self._ttl if snap.coverage else self._empty_ttl
+        return snap if self._clock() - self._stored_at < ttl else None
+
+    async def _run(self, collect: Callable[[], Awaitable[Snapshot]]) -> Snapshot:
+        async with asyncio.timeout(self._timeout):
+            snap = await collect()
+        self._snapshot = snap
+        self._stored_at = self._clock()
+        return snap
 
     async def get(self, collect: Callable[[], Awaitable[Snapshot]]) -> Snapshot:
         snap = self._fresh()
         if snap is not None:
             return snap
-        async with self._lock:
-            snap = self._fresh()  # another caller may have collected while we waited
-            if snap is not None:
-                return snap
-            snap = await collect()
-            self._snapshot = snap
-            self._stored_at = self._clock()
-            return snap
+        # No await between the check and the assignment: one task per collection.
+        if self._task is None or self._task.done():
+            self._task = asyncio.ensure_future(self._run(collect))
+            # Retrieve a failure even when every caller has gone, so it is not
+            # reported as "never retrieved"; a waiting caller still gets it.
+            self._task.add_done_callback(_consume)
+        return await asyncio.shield(self._task)
+
+
+def _consume(task: asyncio.Task[Snapshot]) -> None:
+    if not task.cancelled():
+        task.exception()

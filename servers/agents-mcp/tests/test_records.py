@@ -7,6 +7,7 @@ and autoApprove / trustedProcess arrive as the strings "true" / "false".
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from f0_agents_mcp import records as inv
@@ -179,27 +180,39 @@ def test_parse_entra_agents_includes_untagged_agent_identities():
     assert rec.reach_count == 3
 
 
+# Changed by the final-review fix (I8): a "://" name keeps scheme and host[:port]
+# only, so every URL path is gone; "" is "unnamed"; "@token@host" is no longer an
+# npm name. Added: ";", length, path secret, flag and assignment cases.
 SERVER_NAMES = [
-    ("https://seeded.example/mcp?key=seeded-secret", "https://seeded.example/mcp"),
-    ("https://user:seeded-pass@seeded.example:8443/mcp#frag",
-     "https://seeded.example:8443/mcp"),
-    ("files", "files"), ("github", "github"), ("", ""),
+    ("https://seeded.example/mcp?key=seeded-secret", "https://seeded.example"),
+    ("https://user:seeded-pass@seeded.example:8443/mcp#frag", "https://seeded.example:8443"),
+    ("files", "files"), ("github", "github"), ("", "unnamed"),
     ("seeded.example/mcp?key=x", "seeded.example/mcp"),
-    ("https://host:99999/mcp?key=s", "https://host:99999/mcp"),
-    ("https://host:abc/x?key=s", "https://host:abc/x"),
+    ("https://host:99999/mcp?key=s", "https://host:99999"),
+    ("https://host:abc/x?key=s", "https://host:abc"),
     ("host:8080/mcp?key=s", "host:8080/mcp"),
     ("user:pw@host/x", "host/x"),
-    ("https://user:pw@host/x#frag", "https://host/x"),
-    ("https://[bad/x?key=s", "https://[bad/x"),
+    ("https://user:pw@host/x#frag", "https://host"),
+    ("https://[bad/x?key=s", "https://[bad"),
     ("//u:p@h/x?k=v", "//h/x"),
-    ("a://b://u:p@h/x?q", "a://b://h/x"),
-    ("https://ghp_seededtoken@github.example/org/repo", "https://github.example/org/repo"),
-    ("http://h/p/u:p@x?k=v", "http://h/p/x"),
+    ("a://b://u:p@h/x?q", "a://b:"),
+    ("https://ghp_seededtoken@github.example/org/repo", "https://github.example"),
+    ("http://h/p/u:p@x?k=v", "http://h"),
     ("@scope/server", "@scope/server"),
     ("@scope/server@1.2.3", "@scope/server@1.2.3"),
     ("@scope/server?key=s", "@scope/server"),
     ("@u:p@h/x", "h/x"),
+    ("@token@host", "host"),
+    ("files; role:Global Administrator", "files role:Global Administrator"),
+    ("https://mcp.example/sse/sk-live-seeded", "https://mcp.example"),
+    ("server --api-key=seeded", "server"),
+    ("npx -y server --api-key=seeded-secret", "npx"),
+    ("server --token seeded-secret", "server"),
+    ("KEY=seeded node x.js", "unnamed"),
+    ("x" * 5000, "x" * 120),
 ]
+
+_NPM = re.compile(r"^@[\w.-]+/[\w.-]+(@[\w.\-+]+)?$")
 
 
 def _cut(name):
@@ -207,22 +220,25 @@ def _cut(name):
 
 
 def _npm_style(name):
-    cut = _cut(name)
-    return cut.startswith("@") and ":" not in cut
+    return bool(_NPM.match(_cut(name).strip()))
 
 
 def _holds_property(raw, out):
-    return "?" not in out and "#" not in out and ("@" not in out or _npm_style(raw))
+    tokens = out.split()
+    return ("?" not in out and "#" not in out and ";" not in out and len(out) <= 120
+            and ("@" not in out or _npm_style(raw))
+            and not any(t.startswith("-") or "=" in t for t in tokens)
+            and ("://" not in out or "/" not in out.split("://", 1)[1]))
 
 
-@pytest.mark.parametrize(("raw", "kept"), SERVER_NAMES)
+@pytest.mark.parametrize(("raw", "kept"), SERVER_NAMES, ids=range(len(SERVER_NAMES)))
 def test_tool_server_url_loses_its_query_userinfo_and_fragment(raw, kept):
     assert inv._safe_name(raw) == kept
 
 
 def test_tool_server_name_keeps_a_name_through_the_parser():
     assert inv._server_names([{"name": "https://user:pw@h/x?k=v"}, {"name": "files"}]) == [
-        "https://h/x", "files"]
+        "https://h", "files"]
 
 
 def test_tool_server_name_never_holds_query_fragment_or_userinfo():
@@ -231,21 +247,23 @@ def test_tool_server_name_never_holds_query_fragment_or_userinfo():
 
 
 def test_tool_server_name_brute_force_never_keeps_a_credential():
-    names = [f"{pre}{user}{host}{path}{suffix}"
+    names = [f"{pre}{user}{host}{path}{suffix}{tail}"
              for pre in ("", "//", "https://", "a://b://", "@")
              for user in ("", "u@", "u:p@", "seeded-secret@")
              for host in ("h", "h:8443")
-             for path in ("", "/x", "/x/u:p@y")
-             for suffix in ("", "?k=seeded-secret", "#seeded-secret")]
+             for path in ("", "/x", "/x/u:p@y", "/sse/seeded-secret")
+             for suffix in ("", "?k=seeded-secret", "#seeded-secret")
+             for tail in ("", " --key=seeded-secret", "; role:Global Administrator")]
     assert len(names) >= 200
     for raw in names:
         out = inv._safe_name(raw)
         assert _holds_property(raw, out), raw
-        # An "@"-prefixed name with no ":" is an npm package name, kept as is (rule 2);
-        # "@seeded-secret@h" there is a scope plus a version, not userinfo, and is
-        # accepted by design.
-        if not _npm_style(raw):
+        if "://" in raw:
             assert "seeded-secret" not in out, raw
+        else:
+            # Without a scheme a "/" path is a display name, kept (lossy rules
+            # only drop userinfo there); every other place is stripped.
+            assert "seeded-secret" not in out.replace("/sse/seeded-secret", ""), raw
 
 
 def test_parsed_record_holds_no_url_secret():
@@ -257,6 +275,6 @@ def test_parsed_record_holds_no_url_secret():
             json.dumps({"name": "https://user:seeded-pass@seeded.example/x"})]}})
     [rec] = inv.parse_defender_agents([row])
     text = repr(rec)
-    assert "https://seeded.example/mcp" in text
+    assert "https://seeded.example" in text and "/mcp" not in text
     for secret in ("seeded-secret", "seeded-secret-2", "seeded-pass"):
         assert secret not in text
