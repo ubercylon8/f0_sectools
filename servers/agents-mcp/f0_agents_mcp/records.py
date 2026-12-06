@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 # Tenants that publish Microsoft's own first-party applications. A blueprint
 # owned by one of them has a product name; any other blueprint name is tenant data.
@@ -76,12 +77,28 @@ def _as_obj(value: Any) -> Any:
     return value
 
 
+def _safe_name(name: str) -> str:
+    """A URL-shaped name keeps scheme://host[:port]/path; credentials, query and fragment go."""
+    try:
+        parts = urlsplit(name)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return name
+    if not (parts.scheme and host):
+        return name
+    netloc = f"[{host}]" if ":" in host else host
+    if port is not None:
+        netloc += f":{port}"
+    return f"{parts.scheme}://{netloc}{parts.path}"
+
+
 def _server_names(items: Any) -> list[str]:
     names = []
     for item in _as_obj(items) or []:
         obj = _as_obj(item)
         if isinstance(obj, dict) and obj.get("name"):
-            names.append(str(obj["name"]))  # name only: commandArgs may hold secrets
+            # name only: commandArgs may hold secrets; a URL name may too
+            names.append(_safe_name(str(obj["name"])))
     return names
 
 

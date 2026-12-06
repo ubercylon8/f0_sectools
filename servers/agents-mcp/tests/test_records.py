@@ -176,3 +176,24 @@ def test_parse_entra_agents_includes_untagged_agent_identities():
     assert rec.status == "disabled"
     assert rec.reach == "delegated:Runtime.All; agent-user; agent-user-role:Some Reader"
     assert rec.reach_count == 3
+
+
+def test_tool_server_url_loses_its_query_userinfo_and_fragment():
+    names = ["https://seeded.example/mcp?key=seeded-secret",
+             "https://user:seeded-pass@seeded.example:8443/mcp#frag", "files"]
+    assert inv._server_names([{"name": n} for n in names]) == [
+        "https://seeded.example/mcp", "https://seeded.example:8443/mcp", "files"]
+
+
+def test_parsed_record_holds_no_url_secret():
+    row = _defender_row(RawAgentInfo={"localAgentMetadata": {
+        "upn": "jsmith@corp.local", "deviceName": "ws-01", "deviceType": "Server",
+        "localMcps": [json.dumps({
+            "name": "https://seeded.example/mcp?key=seeded-secret",
+            "commandArgs": ["--token", "seeded-secret-2"]}),
+            json.dumps({"name": "https://user:seeded-pass@seeded.example/x"})]}})
+    [rec] = inv.parse_defender_agents([row])
+    text = repr(rec)
+    assert "https://seeded.example/mcp" in text
+    for secret in ("seeded-secret", "seeded-secret-2", "seeded-pass"):
+        assert secret not in text

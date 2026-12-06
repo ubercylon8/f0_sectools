@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from f0_agents_mcp import tools
 from f0_agents_mcp.inventory import READ_PERMISSION, READS, Snapshot
-from f0_agents_mcp.records import AgentRecord
+from f0_agents_mcp.records import AgentRecord, parse_defender_agents
 from f0_sectools_core.redaction.redact import redact_finding
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
@@ -239,15 +239,19 @@ def test_get_agent_rejects_an_id_with_other_characters():
         assert len(out) == 1 and out[0].title == "Not an agent id"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "core redaction does not strip a URL query secret from an evidence value: "
-    "redact_finding leaves 'https://seeded.example/mcp?key=seeded-secret' intact"))
 def test_secret_like_values_do_not_survive_rendering():
-    url = "https://seeded.example/mcp?key=seeded-secret"
-    snap = _snap(_endpoint(1, reach=f"mcp:{url}", reach_count=1))
+    row = {"AgentId": "ag-0001", "Name": "Claude Code", "Platform": "LocalAgents",
+           "RawAgentInfo": {"localAgentMetadata": {
+               "upn": "bob@example.test", "deviceName": "host-seeded",
+               "deviceType": "Workstation", "autoApprove": "false",
+               "localMcps": [json.dumps({
+                   "name": "https://seeded.example/mcp?key=seeded-secret",
+                   "commandArgs": ["--token", "seeded-secret-2"]})]}}}
+    snap = _snap(*parse_defender_agents([row]))
     for out in (tools.list_endpoint_agents(snap, NOW), tools.get_agent(snap, NOW, "ag-0001")):
         dumped = json.dumps([redact_finding(f).model_dump() for f in out])
         assert "seeded-secret" not in dumped
+        assert "https://seeded.example/mcp" in dumped
 
 
 def test_empty_snapshot_says_no_agents_found_not_nothing():
