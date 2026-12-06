@@ -48,6 +48,8 @@ Use after list_incidents, with an incident id it returned, to triage or explain 
 |---|---|---|
 | `incident_id` | `string` | *(required)* |
 
+Used by skills: [`triage-defender-incident`](../../../skills/defender/triage-incident/SKILL.md)
+
 ## `list_alerts`
 
 List unresolved Defender XDR alerts (alerts_v2), newest first.

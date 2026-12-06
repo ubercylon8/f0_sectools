@@ -21,7 +21,7 @@ Defender** MCP server (read-only).
 
 Base tool names (your runtime may prefix them — Hermes uses
 `mcp_f0-defender_<tool>`, Claude Code uses `mcp__f0-defender__<tool>`):
-`list_incidents`, `list_alerts`. All read-only; nothing changes state.
+`list_incidents`, `get_incident`, `list_alerts`. All read-only; nothing changes state.
 
 ## Procedure
 
@@ -33,8 +33,10 @@ Base tool names (your runtime may prefix them — Hermes uses
    explicitly asks for incident history.
 2. Identify the incident(s) of interest. Note each one's **severity**,
    **alert count**, **status**, and the entity it concerns.
-3. Call `list_alerts` (`severity_min: high`) to pull the correlated alerts. It
-   likewise defaults to unresolved alerts only.
+3. Call `get_incident` with the incident's id (from `list_incidents`) to pull
+   the alerts, hosts and accounts that belong to it. Do not take an incident's
+   alerts from `list_alerts`: that list is tenant-wide and does not say which
+   incident an alert belongs to.
    Note each alert's **title**, **category**, and **MITRE techniques**
    (the `references` of type `mitre`).
 4. Build a tight summary per incident: *what happened → affected entity →
