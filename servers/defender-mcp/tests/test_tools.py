@@ -618,6 +618,30 @@ async def test_list_alerts_uses_the_alert_status_vocabulary():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("severity_min", ["info", "low", "high"])
+async def test_list_alerts_sends_no_select(severity_min):
+    # Verified live 2026-12-06: `$select=mitreTechniques` on /security/alerts_v2
+    # is HTTP 500, alone or beside any other field, so every list_alerts call
+    # failed whatever its arguments. The other six fields select fine, but the
+    # findings need the techniques, so the whole entity is fetched instead.
+    with respx.mock as router:
+        _, params = await _call(
+            router, "/security/alerts_v2", list_alerts, severity_min=severity_min)
+    assert "$select" not in params
+    assert params["$top"] == "25"  # still one bounded page
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_still_selects():
+    # The 500 is specific to a top-level $select on alerts_v2: the same field
+    # inside an incident's $expand works (verified live), so incidents keep the
+    # small payload.
+    with respx.mock as router:
+        _, params = await _call(router, "/security/incidents", list_incidents)
+    assert params["$select"] == "id,displayName,severity,status,createdDateTime"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "path,tool",
     [("/security/incidents", list_incidents), ("/security/alerts_v2", list_alerts)],
