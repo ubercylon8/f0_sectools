@@ -17,6 +17,8 @@ from .records import (
 GRAPH_APP_ID = "00000003-0000-0000-c000-000000000000"
 AGENT_IDENTITY_PATH = "/servicePrincipals/microsoft.graph.agentIdentity"
 AGENT_USER_PATH = "/users/microsoft.graph.agentUser"
+# Beta endpoint; GraphClient passes an absolute URL through unchanged.
+SIGN_IN_ACTIVITY_URL = "https://graph.microsoft.com/beta/reports/servicePrincipalSignInActivities"
 
 # A command-line match only counts when the process is a runtime that could be
 # RUNNING the tool. The first live run matched on any command line and reported
@@ -93,22 +95,37 @@ async def _related_people(gc: Any, ids: list[str], template: str) -> dict[str, l
     return dict(await asyncio.gather(*(one(s) for s in ids)))
 
 
-async def collect_entra_agents(gc: Any) -> tuple[list[AgentRecord], str]:
-    """Agent identities plus agent-tagged principals.
+def _newest_sign_ins(rows: list[dict[str, Any]]) -> dict[str, str]:
+    """appId -> newest lastSignInActivity time. An app with no time is left out."""
+    out: dict[str, str] = {}
+    for r in rows:
+        app = str(r.get("appId") or "")
+        when = str((r.get("lastSignInActivity") or {}).get("lastSignInDateTime") or "")
+        if app and when and when > out.get(app, ""):  # ISO UTC strings sort by time
+            out[app] = when
+    return out
 
-    Losing the base principal list, roles or owners fails the source. The newer
-    Agent ID pieces (identity list, sponsors, agent users, delegated grants) each
-    degrade to a note, so a tenant without ``AgentIdentity.Read.All`` still gets
-    the tag-based result.
+
+async def collect_entra_reads(gc: Any) -> tuple[list[AgentRecord], list[str], frozenset[str]]:
+    """Agent identities plus agent-tagged principals, with one note per failed read.
+
+    Losing the base principal list, roles, app permissions or owners fails the
+    source (no records, empty coverage). The newer Agent ID pieces (identity
+    list, sponsors, agent users, delegated grants, sign-in activity) each degrade
+    to a note, so a tenant without ``AgentIdentity.Read.All`` still gets the
+    tag-based result. The third value names the reads that succeeded.
     """
     notes: list[str] = []
+    done: set[str] = set()
 
-    async def optional(label: str, call: Any, default: Any) -> Any:
+    async def optional(name: str, label: str, call: Any, default: Any) -> Any:
         try:
-            return await call
+            result = await call
         except Exception as e:  # noqa: BLE001 — optional enrichment degrades to a note
             notes.append(_note(label, e))
             return default
+        done.add(name)
+        return result
 
     try:
         sps = await gc.get_all("/servicePrincipals", params={
@@ -120,7 +137,7 @@ async def collect_entra_agents(gc: Any) -> tuple[list[AgentRecord], str]:
         agents = {s["id"]: s for s in sps if is_agent_tagged(s.get("tags"))}
 
         identities = await optional(
-            "entra agent identity list (needs AgentIdentity.Read.All)",
+            "agent_identities", "entra agent identity list (needs AgentIdentity.Read.All)",
             gc.get_all(AGENT_IDENTITY_PATH), [])
         for a in identities:
             # The cast endpoint omits appId; the plain principal row supplies it.
@@ -150,20 +167,26 @@ async def collect_entra_agents(gc: Any) -> tuple[list[AgentRecord], str]:
 
         owners = await _related_people(gc, sorted(ids), "/servicePrincipals/{id}/owners")
         sponsors = await optional(
-            "entra agent sponsors",
+            "sponsors", "entra agent sponsors",
             _related_people(gc, identity_ids,
                             "/servicePrincipals/{id}/microsoft.graph.agentIdentity/sponsors"),
             {})
+        if "agent_identities" not in done:
+            done.discard("sponsors")  # no identity list, so nothing was asked
 
         delegated: dict[str, list[str]] = {}
-        for g in await optional("entra delegated grants",
-                                gc.get_all("/oauth2PermissionGrants"), []):
+        tenant_wide: set[str] = set()
+        grants = await optional("grants", "entra delegated grants",
+                                gc.get_all("/oauth2PermissionGrants"), None)
+        for g in grants or []:
             if g.get("clientId") in ids:
                 delegated.setdefault(g["clientId"], []).extend(str(g.get("scope") or "").split())
+                if g.get("consentType") == "AllPrincipals":
+                    tenant_wide.add(g["clientId"])
 
         agent_user_roles: dict[str, list[str]] = {}
         users = await optional(
-            "entra agent users", gc.get_all(AGENT_USER_PATH, params={
+            "agent_users", "entra agent users", gc.get_all(AGENT_USER_PATH, params={
                 "$select": "id,identityParentId"}), [])
         parent_of = {u["id"]: u.get("identityParentId") for u in users}
         for parent in parent_of.values():
@@ -175,10 +198,24 @@ async def collect_entra_agents(gc: Any) -> tuple[list[AgentRecord], str]:
                 agent_user_roles[cast(str, parent)].append(
                     role_names.get(a.get("roleDefinitionId"), "role"))
 
+        sign_in_rows = await optional(
+            "sign_ins", "entra sign-in activity (needs AuditLog.Read.All)",
+            gc.get_all(SIGN_IN_ACTIVITY_URL), None)
+
         records = parse_entra_agents(
             list(agents.values()), roles, perms, owners,
             sponsors_by_sp=sponsors, delegated_by_sp=delegated,
-            agent_user_roles_by_sp=agent_user_roles, blueprints=by_app)
-        return records, "; ".join(notes)
+            agent_user_roles_by_sp=agent_user_roles, blueprints=by_app,
+            tenant_wide_sps=tenant_wide if grants is not None else None,
+            last_sign_in_by_app=(
+                _newest_sign_ins(sign_in_rows) if sign_in_rows is not None else None))
+        done |= {"principals", "roles", "app_permissions", "owners"}
+        return records, notes, frozenset(done)
     except Exception as e:  # noqa: BLE001
-        return [], _note("entra agent identities", e)
+        return [], [_note("entra agent identities", e)], frozenset()
+
+
+async def collect_entra_agents(gc: Any) -> tuple[list[AgentRecord], str, frozenset[str]]:
+    """``collect_entra_reads`` with the notes joined into one string."""
+    records, notes, coverage = await collect_entra_reads(gc)
+    return records, "; ".join(notes), coverage

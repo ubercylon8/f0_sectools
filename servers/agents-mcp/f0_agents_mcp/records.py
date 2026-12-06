@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+# Tenants that publish Microsoft's own first-party applications. A blueprint
 # owned by one of them has a product name; any other blueprint name is tenant data.
 MICROSOFT_TENANT_IDS = frozenset({
     "f8cdef31-a31e-4b4a-93e4-5f571e91255a", "72f988bf-86f1-41af-91ab-2d7cd011db47",
@@ -47,6 +48,10 @@ class AgentRecord:
     last_seen: str
     notes: str = ""
     status: str = "active"
+    created: str = ""
+    last_sign_in: str = ""  # "" not read, "never" read and absent, else an ISO time
+    tenant_wide_grant: str = "unknown"  # "true", "false" or "unknown"
+    entra_agent_id: str = ""
 
 
 def classify_product(name: str) -> str:
@@ -95,7 +100,8 @@ def parse_defender_agents(rows: list[dict[str, Any]]) -> list[AgentRecord]:
         meta = raw.get("localAgentMetadata") or {}
         servers = _server_names(raw.get("mcpServers")) + _server_names(meta.get("localMcps"))
         servers = sorted(set(servers))
-        name = str(row.get("Name") or "")
+        # Microsoft documents the column as AgentName; the first live run saw Name.
+        name = str(row.get("Name") or row.get("AgentName") or "")
         owner = str(meta.get("upn") or meta.get("accountName") or "unknown")
         out.append(AgentRecord(
             source="defender_agents",
@@ -112,6 +118,7 @@ def parse_defender_agents(rows: list[dict[str, Any]]) -> list[AgentRecord]:
             reach_count=len(servers),
             last_seen=str(row.get("LastUpdatedDateTime") or row.get("Timestamp") or ""),
             notes=f"version {row.get('Version')}" if row.get("Version") else "",
+            entra_agent_id=str(row.get("EntraAgentId") or ""),
         ))
     return out
 
@@ -180,8 +187,15 @@ def parse_entra_agents(
     delegated_by_sp: dict[str, list[str]] | None = None,
     agent_user_roles_by_sp: dict[str, list[str]] | None = None,
     blueprints: dict[str, dict[str, Any]] | None = None,
+    tenant_wide_sps: set[str] | None = None,
+    last_sign_in_by_app: dict[str, str] | None = None,
 ) -> list[AgentRecord]:
-    """Keep principals that are agents: an Entra agent identity, or agent-tagged."""
+    """Keep principals that are agents: an Entra agent identity, or agent-tagged.
+
+    ``tenant_wide_sps`` is the principals holding an AllPrincipals grant, or None
+    when grants were not read. ``last_sign_in_by_app`` maps appId to the newest
+    sign-in time, or is None when sign-in activity was not read.
+    """
     sponsors_by_sp = sponsors_by_sp or {}
     delegated_by_sp = delegated_by_sp or {}
     agent_user_roles_by_sp = agent_user_roles_by_sp or {}
@@ -200,7 +214,9 @@ def parse_entra_agents(
             # An agent user is a real user account the agent signs in as.
             reach.append("agent-user")
             reach += [f"agent-user-role:{r}" for r in sorted(agent_user_roles_by_sp[sid])]
-        notes = ["created date shown; sign-in activity not collected"]
+        notes = ["created date shown"]
+        if last_sign_in_by_app is None:
+            notes[0] += "; sign-in activity not collected"
         if blueprint_id:
             blueprint = blueprints.get(str(blueprint_id))
             platform = blueprint_label(blueprint)
@@ -226,6 +242,13 @@ def parse_entra_agents(
             last_seen=str(sp.get("createdDateTime") or ""),
             notes="; ".join(notes),
             status=_status(sp.get("accountEnabled")),
+            created=str(sp.get("createdDateTime") or ""),
+            last_sign_in=(
+                "" if last_sign_in_by_app is None
+                else last_sign_in_by_app.get(str(sp.get("appId") or ""), "never")),
+            tenant_wide_grant=(
+                "unknown" if tenant_wide_sps is None
+                else ("true" if sid in tenant_wide_sps else "false")),
         ))
     return out
 

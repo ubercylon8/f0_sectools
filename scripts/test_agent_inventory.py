@@ -69,7 +69,9 @@ def test_write_register_writes_private_csv_and_redacts(tmp_path):
     [rec] = inv.parse_defender_agents([_defender_row()])
     leaky = inv.AgentRecord(**{**rec.__dict__, "notes": "Bearer abcdefghijklmnopqrstuvwxyz012345"})
     csv_path, json_path = inv.write_register([leaky], tmp_path, "2026-11-29")
-    rows = list(csv.DictReader(csv_path.open(encoding="utf-8")))
+    with csv_path.open(encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert list(rows[0])[-4:] == ["created", "last_sign_in", "tenant_wide_grant", "entra_agent_id"]
     assert rows[0]["product"] == "Claude Code"
     assert rows[0]["owner"] == "jsmith@corp.local"
     assert "abcdefghijklmnopqrstuvwxyz012345" not in csv_path.read_text(encoding="utf-8")
@@ -98,7 +100,8 @@ def test_write_register_neutralises_spreadsheet_formulas_in_csv_only(tmp_path):
         **rec.__dict__, "product": '=HYPERLINK("http://x.invalid/","open")', "notes": "@SUM(1)",
     })
     csv_path, json_path = inv.write_register([hostile], tmp_path, "2026-11-29")
-    [row] = list(csv.DictReader(csv_path.open(encoding="utf-8")))
+    with csv_path.open(encoding="utf-8") as fh:
+        [row] = list(csv.DictReader(fh))
     assert row["product"].startswith("'=")
     assert row["notes"].startswith("'@")
     assert row["owner"] == "jsmith@corp.local"

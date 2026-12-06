@@ -130,7 +130,7 @@ async def gather(days: int) -> tuple[list[AgentRecord], list[str]]:
             notes += [note] if note else []
     load_platform_env("entra")
     async with GraphClient(PlatformConfig.from_env("ENTRA")) as gc:
-        recs, note = await collect_entra_agents(gc)
+        recs, note, _coverage = await collect_entra_agents(gc)
         records += recs
         notes += [note] if note else []
     return records, notes
