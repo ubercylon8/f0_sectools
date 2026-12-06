@@ -1,8 +1,9 @@
 # Design: Phase 3, closing the tool gaps the skills lean on
 
-**Status:** draft for the operator's approval. Nothing is built. A builder read
-it on 2026-12-06 and confirmed the three defects against the code; the answers to
-that builder's questions are in the text and listed as calls 9 to 16.
+**Status:** approved by the operator on 2026-12-06, with calls 1 to 16 standing as
+written. Nothing is built. A builder read it the same day and confirmed the three
+defects against the code; the answers to that builder's questions are in the text
+and listed as calls 9 to 16.
 **Date:** 2026-12-06
 **Replaces:** the "Phase 3: rollout" section of
 `docs/superpowers/specs/2026-12-05-lean-skills-and-work-split-design.md`.
