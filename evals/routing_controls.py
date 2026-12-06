@@ -4,14 +4,15 @@ and the "neutral extra tool" controls that the lean-skills pilot reports.
 Two commands (run from the repository root):
 
     uv run python -m evals.routing_controls run --model M --out FILE \\
-        [--base-url URL] [--runs 3] [--without TOOL] [--placebo NAME --at TOOL]
+        [--base-url URL] [--runs 3] [--without TOOL ...] [--placebo NAME --at TOOL ...]
     uv run python -m evals.routing_controls compare BASE.json OTHER.json [...]
 
 `run` makes one pass over the combined suite (the repo's own combined tool list and
 tasks, the same client and scorer as `evals.run`, temperature 0) and writes one record
 per task to FILE after every task. `--without TOOL` takes that tool out of the list;
 `--placebo NAME --at TOOL` puts a neutral tool NAME in TOOL's position. Both drop the
-tasks that expect TOOL. `compare` lines up each OTHER file against BASE on the tasks
+tasks that expect TOOL, and both may be repeated (each --placebo pairs with the --at
+given at the same position). `compare` lines up each OTHER file against BASE on the tasks
 BASE holds. A call that fails after retries counts as a failed run and increments the
 record's `errors`.
 """
@@ -50,6 +51,13 @@ PLACEBOS: dict[str, tuple[str, str, str]] = {
         "finished or how long it took. Returns one finding for the job and one per "
         "restore point. Not for alerts, devices or users: use the security, device "
         "and identity tools for those. Read-only."),
+    "get_network_share": (
+        "share_name", "Share Name",
+        "One file server share by its share name, with the space used and free on it and "
+        "the number of open sessions. Use when asked whether one named share is nearly "
+        "full or who is connected to it. Returns one finding for the share and one per "
+        "open session. Not for alerts, endpoints or accounts: use the security, device "
+        "and identity tools for those. Read-only."),
     "get_print_queue": (
         "queue_name", "Queue Name",
         "One office printer by its queue name, with the jobs waiting on it and the "
@@ -71,6 +79,14 @@ def remove_tool(tools: list[dict], name: str) -> list[dict]:
     """The list without tool `name`; ValueError when it is not there."""
     idx = _index_of(tools, name)
     return [*tools[:idx], *tools[idx + 1:]]
+
+
+def remove_tools(tools: list[dict], names: list[str]) -> list[dict]:
+    """The list without each tool in `names`; ValueError when one is not there."""
+    out = tools
+    for name in names:
+        out = remove_tool(out, name)
+    return out
 
 
 def placebo_schema(name: str, template: dict) -> dict:
@@ -97,6 +113,19 @@ def replace_with_placebo(tools: list[dict], at: str, name: str) -> list[dict]:
     idx = _index_of(tools, at)
     out = list(tools)
     out[idx] = placebo_schema(name, tools[idx])
+    return out
+
+
+def replace_with_placebos(tools: list[dict], pairs: list[tuple[str, str]]) -> list[dict]:
+    """The list with each `at` tool of (at, name) replaced, in its own position in
+    `tools`, by neutral tool `name`. Every position is read from the original list, so
+    the length and every other tool are untouched."""
+    out = list(tools)
+    for at, name in pairs:
+        if name not in PLACEBOS:
+            raise ValueError(f"unknown placebo {name!r}; choose from {sorted(PLACEBOS)}")
+        idx = _index_of(tools, at)
+        out[idx] = placebo_schema(name, tools[idx])
     return out
 
 
@@ -185,22 +214,42 @@ def _load(path: str) -> dict[str, dict]:
     return {t["prompt"]: t for t in json.loads(Path(path).read_text())["tasks"]}
 
 
+def check_controls(without: list[str], placebo: list[str], at: list[str]) -> str | None:
+    """The reason these --without/--placebo/--at lists cannot be used, or None."""
+    if len(placebo) != len(at):
+        return (f"{len(placebo)} --placebo but {len(at)} --at; "
+                "give one --at for each --placebo")
+    if placebo and without:
+        return "use --without or --placebo, not both"
+    if len(set(placebo)) != len(placebo):
+        return "the same --placebo twice; each neutral tool can stand in only once"
+    if len(set(at)) != len(at):
+        return "the same --at twice; one position takes one neutral tool"
+    if len(set(without)) != len(without):
+        return "the same --without twice"
+    return None
+
+
+def build_condition(tools: list[dict], tasks: list[dict], without: list[str],
+                    placebo: list[str], at: list[str]) -> tuple[list[dict], list[dict], dict]:
+    """The tool list and tasks for one condition, plus what to record about it."""
+    meta: dict[str, Any] = {}
+    removed = without or at
+    if without:
+        tools = remove_tools(tools, without)
+        meta["without"] = list(without)
+    elif placebo:
+        tools = replace_with_placebos(tools, list(zip(at, placebo, strict=True)))
+        meta.update({"placebo": list(placebo), "at": list(at)})
+    for name in removed:
+        tasks = drop_tasks(tasks, name)
+    return tools, tasks, meta
+
+
 async def _run(args: argparse.Namespace) -> None:
-    if bool(args.placebo) != bool(args.at):
-        raise SystemExit("--placebo and --at go together")
-    if args.placebo and args.without:
-        raise SystemExit("use --without or --placebo, not both")
-    tools = await combined_tool_schemas()
-    tasks = combined_tasks()
-    meta: dict[str, Any] = {"model": args.model}
-    if args.without:
-        tools = remove_tool(tools, args.without)
-        tasks = drop_tasks(tasks, args.without)
-        meta["without"] = args.without
-    elif args.placebo:
-        tools = replace_with_placebo(tools, args.at, args.placebo)
-        tasks = drop_tasks(tasks, args.at)
-        meta.update({"placebo": args.placebo, "at": args.at})
+    tools, tasks, cond = build_condition(await combined_tool_schemas(), combined_tasks(),
+                                         args.without, args.placebo, args.at)
+    meta: dict[str, Any] = {"model": args.model, **cond}
     print(f"{len(tasks)} tasks, {len(tools)} tools", file=sys.stderr)
     async with ModelClient(args.base_url, args.model,
                            os.environ.get("OPENAI_API_KEY")) as client:
@@ -216,13 +265,19 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--out", required=True)
     r.add_argument("--base-url", default=DEFAULT_BASE_URL)
     r.add_argument("--runs", type=int, default=3)
-    r.add_argument("--without", default=None, metavar="TOOL")
-    r.add_argument("--placebo", default=None, choices=sorted(PLACEBOS))
-    r.add_argument("--at", default=None, metavar="TOOL")
+    r.add_argument("--without", action="append", default=[], metavar="TOOL",
+                   help="remove this tool; repeat to remove several")
+    r.add_argument("--placebo", action="append", default=[], choices=sorted(PLACEBOS),
+                   help="a neutral tool; repeat, each paired with the --at at the same position")
+    r.add_argument("--at", action="append", default=[], metavar="TOOL",
+                   help="the tool whose position the paired --placebo takes")
     c = sub.add_parser("compare", help="other record files against the first")
     c.add_argument("files", nargs="+", metavar="FILE")
     args = p.parse_args(argv)
     if args.command == "run":
+        problem = check_controls(args.without, args.placebo, args.at)
+        if problem:
+            p.error(problem)
         asyncio.run(_run(args))
         return
     if len(args.files) < 2:

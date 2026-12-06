@@ -8,12 +8,16 @@ import pytest
 
 from evals.routing_controls import (
     PLACEBOS,
+    build_condition,
     compare_runs,
     drop_tasks,
     format_comparison,
+    main,
     placebo_schema,
     remove_tool,
+    remove_tools,
     replace_with_placebo,
+    replace_with_placebos,
     run_records,
 )
 from evals.run import ToolCall
@@ -63,8 +67,10 @@ def test_placebo_has_the_named_description_and_one_string_argument():
         assert "get_incident" not in json.dumps(fn)
 
 
-def test_the_three_neutral_tools_are_the_session_ones():
-    assert sorted(PLACEBOS) == ["get_backup_job", "get_license_usage", "get_print_queue"]
+def test_the_four_neutral_tools():
+    assert sorted(PLACEBOS) == ["get_backup_job", "get_license_usage", "get_network_share",
+                                "get_print_queue"]
+    assert PLACEBOS["get_network_share"][0] == "share_name"
     assert PLACEBOS["get_license_usage"][0] == "sku_id"
     assert PLACEBOS["get_backup_job"][0] == "job_id"
     assert PLACEBOS["get_print_queue"][0] == "queue_name"
@@ -155,3 +161,83 @@ def test_format_comparison_lists_conditions_and_losers():
     assert any(ln.startswith("before") and " 6 " in ln for ln in lines)
     assert any(ln.startswith("after") and "a 3→0" in ln for ln in lines)
     assert "per tool, any condition differs from before:" in text
+
+
+BIG = [_tool(n) for n in ("a", "w", "b", "x", "c", "y", "d", "z", "e")]
+FOUR = ["w", "x", "y", "z"]
+FOUR_PLACEBOS = ["get_backup_job", "get_license_usage", "get_print_queue", "get_network_share"]
+
+
+def _run_argv(*extra):
+    return ["run", "--model", "m", "--out", "o.json", *extra]
+
+
+def test_without_accepts_several_tools():
+    out = remove_tools(BIG, FOUR)
+    assert _names(out) == ["a", "b", "c", "d", "e"]
+    assert _names(BIG)[1] == "w"  # input untouched
+    tasks = [{"prompt": t, "expect_tool": t} for t in _names(BIG)]
+    tools, kept, meta = build_condition(BIG, tasks, FOUR, [], [])
+    assert _names(tools) == ["a", "b", "c", "d", "e"]
+    assert [t["expect_tool"] for t in kept] == ["a", "b", "c", "d", "e"]
+    assert meta == {"without": FOUR}
+
+
+def test_four_placebos_replace_four_tools_in_place():
+    out = replace_with_placebos(BIG, list(zip(FOUR, FOUR_PLACEBOS, strict=True)))
+    assert len(out) == len(BIG)
+    names = _names(out)
+    for i, n in enumerate(_names(BIG)):
+        assert names[i] == (dict(zip(FOUR, FOUR_PLACEBOS, strict=True)).get(n, n))
+    assert len(set(names)) == len(names)
+    # given in another order, each still lands where its own tool sat in the original
+    again = replace_with_placebos(BIG, [("z", "get_network_share"), ("w", "get_backup_job")])
+    assert _names(again) == ["a", "get_backup_job", "b", "x", "c", "y", "d",
+                             "get_network_share", "e"]
+    tasks = [{"prompt": t, "expect_tool": t} for t in _names(BIG)]
+    tools, kept, meta = build_condition(BIG, tasks, [], FOUR_PLACEBOS, FOUR)
+    assert _names(tools) == names
+    assert [t["expect_tool"] for t in kept] == ["a", "b", "c", "d", "e"]
+    assert meta == {"placebo": FOUR_PLACEBOS, "at": FOUR}
+
+
+def test_placebo_and_at_counts_must_match(capsys):
+    with pytest.raises(SystemExit):
+        main(_run_argv("--placebo", "get_backup_job", "--placebo", "get_print_queue",
+                       "--at", "get_incident"))
+    assert "2 --placebo but 1 --at" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(_run_argv("--at", "get_incident"))
+    assert "--placebo" in capsys.readouterr().err
+
+
+def test_the_same_placebo_twice_is_an_error(capsys):
+    with pytest.raises(SystemExit):
+        main(_run_argv("--placebo", "get_backup_job", "--at", "a",
+                       "--placebo", "get_backup_job", "--at", "b"))
+    assert "same --placebo twice" in capsys.readouterr().err
+
+
+def test_the_same_at_twice_is_an_error(capsys):
+    with pytest.raises(SystemExit):
+        main(_run_argv("--placebo", "get_backup_job", "--at", "a",
+                       "--placebo", "get_print_queue", "--at", "a"))
+    assert "same --at twice" in capsys.readouterr().err
+
+
+def test_a_single_tool_condition_behaves_as_before():
+    tasks = [{"prompt": t, "expect_tool": t} for t in _names(BIG)]
+    tools, kept, meta = build_condition(BIG, tasks, ["x"], [], [])
+    assert tools == remove_tool(BIG, "x")
+    assert [t["expect_tool"] for t in kept] == [n for n in _names(BIG) if n != "x"]
+    assert meta == {"without": ["x"]}
+    tools, kept, meta = build_condition(BIG, tasks, [], ["get_backup_job"], ["x"])
+    assert tools == replace_with_placebo(BIG, "x", "get_backup_job")
+    assert meta == {"placebo": ["get_backup_job"], "at": ["x"]}
+    assert build_condition(BIG, tasks, [], [], [])[0] == BIG
+
+
+def test_without_and_placebo_together_is_an_error(capsys):
+    with pytest.raises(SystemExit):
+        main(_run_argv("--without", "a", "--placebo", "get_backup_job", "--at", "b"))
+    assert "not both" in capsys.readouterr().err

@@ -69,10 +69,23 @@ present cell is skipped without `--force`).
 
 ### Routing controls (does one more tool move the other tasks?)
 
-`evals/routing_controls.py` redoes the task-by-task routing counts and the "neutral extra tool" controls the lean-skills pilot reports: one pass of the combined suite per condition, one record per task. `--without TOOL` removes a tool; `--placebo NAME --at TOOL` puts a neutral tool (`get_license_usage`, `get_backup_job` or `get_print_queue`) in its position; both drop the tasks that expect TOOL.
+`evals/routing_controls.py` redoes the task-by-task routing counts and the "neutral extra tool" controls the lean-skills pilot reports: one pass of the combined suite per condition, one record per task. `--without TOOL` removes a tool; `--placebo NAME --at TOOL` puts a neutral tool (`get_license_usage`, `get_backup_job`, `get_print_queue` or `get_network_share`) in its position; both drop the tasks that expect TOOL. Both may be repeated to control for several tools at once: each `--placebo` pairs with the `--at` at the same position (unequal counts, or the same placebo or position twice, are an error), and each neutral tool takes the position its tool held in the unchanged registry. The record notes the removed or inserted tools as lists.
 
-    uv run python -m evals.routing_controls run --model M --out base.json [--without TOOL | --placebo NAME --at TOOL]
+    uv run python -m evals.routing_controls run --model M --out base.json [--without TOOL ... | --placebo NAME --at TOOL ...]
     uv run python -m evals.routing_controls compare base.json other.json [more.json ...]
+
+For the four tools of the agents server (`get_agent_summary`, `list_endpoint_agents`, `list_cloud_agents`, `get_agent`), the three conditions are the registry without them, the plain registry with them, and four neutral tools in their places (compare the other two against the first, which holds the tasks none of the four serve):
+
+    uv run python -m evals.routing_controls run --model M --out without.json \
+        --without get_agent_summary --without list_endpoint_agents \
+        --without list_cloud_agents --without get_agent
+    uv run python -m evals.routing_controls run --model M --out with.json
+    uv run python -m evals.routing_controls run --model M --out placebo.json \
+        --placebo get_license_usage --at get_agent_summary \
+        --placebo get_backup_job --at list_endpoint_agents \
+        --placebo get_print_queue --at list_cloud_agents \
+        --placebo get_network_share --at get_agent
+    uv run python -m evals.routing_controls compare without.json with.json placebo.json
 
 `compare` shows, for each later file on the tasks the first holds, the correct runs, the tasks that changed and the tools that lose more than one run. It needs a served model for `run` only.
 
