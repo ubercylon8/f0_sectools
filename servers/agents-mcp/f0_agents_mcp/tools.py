@@ -22,7 +22,7 @@ from f0_sectools_core.schema.findings import (
 
 from .inventory import READ_PERMISSION, READS, Snapshot
 from .records import AgentRecord
-from .rules import RULES, Rule, incomplete, matched, not_evaluated, severity_of
+from .rules import RULES, Rule, incomplete, matched, not_evaluated, owner_state, severity_of
 
 ENDPOINT_KINDS = ("all", "coding_agent", "chat_app", "model_runner", "automation", "other")
 ENDPOINT_RISKS = ("any", "auto_approve", "on_server", "has_tool_servers")
@@ -46,6 +46,8 @@ _LIST_OF = {
     **{k: ("list_endpoint_agents", r) for r, k in _ENDPOINT_RULE.items()},
 }
 _SUBSET = ("unowned_with_reach", "auto_approve_on_server")
+# risk value of a list -> the subset rule whose members must come first in it
+_PARENT_OF = {"unowned": "unowned_with_reach", "auto_approve": "auto_approve_on_server"}
 
 _LABEL = {
     "agent_table": "Defender agent table", "process_signals": "process signals",
@@ -94,21 +96,23 @@ def _capped(values: list[str], cap: int) -> str:
 
 
 def _owner(r: AgentRecord, snap: Snapshot) -> str:
-    if r.owner == "unknown":
-        return "unknown"
-    if r.owner == "unowned" and "sponsors" not in snap.coverage:
-        return "unknown (sponsors not read)"
-    return r.owner
+    if owner_state(r, snap.coverage) != "unknown":
+        return r.owner
+    # Two causes: an unreadable owner, or no owner with sponsors unread.
+    return "unknown (sponsors not read)" if r.owner == "unowned" else "unknown"
 
 
 def _rule_keys(r: AgentRecord, snap: Snapshot, now: datetime) -> set[str]:
     return {x.key for x in matched(r, snap.coverage, now)}
 
 
-def _sorted(records: list[AgentRecord], snap: Snapshot, now: datetime) -> list[AgentRecord]:
+def _sorted(records: list[AgentRecord], snap: Snapshot, now: datetime,
+            first: str = "") -> list[AgentRecord]:
+    """Severity, then members of rule ``first`` (a subset rule), then newest."""
     by_seen = sorted(records, key=lambda r: r.last_seen, reverse=True)
-    return sorted(by_seen, key=lambda r: _SEV.index(severity_of(r, snap.coverage, now)),
-                  reverse=True)
+    return sorted(by_seen, reverse=True, key=lambda r: (
+        _SEV.index(severity_of(r, snap.coverage, now)),
+        bool(first) and first in _rule_keys(r, snap, now)))
 
 
 def _members(snap: Snapshot, key: str, now: datetime) -> list[AgentRecord]:
@@ -190,7 +194,7 @@ def list_endpoint_agents(snap: Snapshot, now: datetime, kind: str = "all",
         key = _ENDPOINT_RULE[risk]
         rule = next(x for x in RULES if x.key == key)
         pool = [r for r in pool if key in _rule_keys(r, snap, now)]
-    return _list(snap, now, _sorted(pool, snap, now), limit,
+    return _list(snap, now, _sorted(pool, snap, now, _PARENT_OF.get(risk, "")), limit,
                  f"kind={kind}, risk={risk}", rule)
 
 
@@ -206,7 +210,8 @@ def list_cloud_agents(snap: Snapshot, now: datetime, risk: str = "any",
         key = _CLOUD_RULE[risk]
         rule = next(x for x in RULES if x.key == key)
         pool = [r for r in pool if key in _rule_keys(r, snap, now)]
-    return _list(snap, now, _sorted(pool, snap, now), limit, f"risk={risk}", rule)
+    return _list(snap, now, _sorted(pool, snap, now, _PARENT_OF.get(risk, "")), limit,
+                 f"risk={risk}", rule)
 
 
 def get_agent(snap: Snapshot, now: datetime, agent_id: str) -> list[Finding]:

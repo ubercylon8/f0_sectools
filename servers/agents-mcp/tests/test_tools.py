@@ -145,6 +145,32 @@ def test_subset_rule_members_are_the_first_rows_of_their_list(key, lister, risk,
     assert all(x.severity == "high" for x in rows[:3])
 
 
+def test_subset_members_come_first_even_when_the_owner_is_unknown():
+    """Unknown owner lowers the subset rule to medium; a medium non-member must not tie ahead."""
+    newest_non_member = _cloud(1, owner="unowned", tenant_wide_grant="true", last_seen=_ago(0))
+    member = _cloud(2, owner="unowned", reach="permission:Mail.Read", last_seen=_ago(20))
+    snap = _snap(newest_non_member, member, coverage=ALL - {"sponsors"})
+    out = tools.list_cloud_agents(snap, NOW, risk="unowned")
+    assert [f.entity.id for f in out if f.entity] == ["sp-0002", "sp-0001"]
+    endpoint = _snap(_endpoint(1, auto_approve="true", last_seen=_ago(0)),
+                     _endpoint(2, auto_approve="true", device_type="Server", last_seen=_ago(9)))
+    rows = tools.list_endpoint_agents(endpoint, NOW, risk="auto_approve")
+    assert rows[0].entity.id == "ag-0002"
+
+
+def test_endpoint_with_no_owner_is_not_reported_as_cloud_owner_unknown():
+    snap = _snap(_endpoint(1, owner="unknown"), coverage=ALL - {"sponsors"})
+    f = tools.list_endpoint_agents(snap, NOW)[0]
+    assert _ev(f, "owner") == "unknown" and "owner unknown" not in f.title
+
+
+def test_tool_servers_evidence_on_a_cloud_agent_only_when_it_has_some():
+    snap = _snap(_cloud(1, reach="mcp:files"), _cloud(2))
+    with_tools, without = tools.list_cloud_agents(snap, NOW)[:2]
+    assert _ev(with_tools, "tool_servers") == "files"
+    assert "tool_servers" not in [e.key for e in without.evidence]
+
+
 def test_summary_says_at_least_when_a_rule_is_incomplete():
     snap = _snap(_cloud(1, owner="unowned", reach=ADMIN), coverage=ALL - {"grants"})
     out = tools.get_agent_summary(snap, NOW)

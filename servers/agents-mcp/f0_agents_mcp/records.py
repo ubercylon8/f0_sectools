@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
 
 # Tenants that publish Microsoft's own first-party applications. A blueprint
 # owned by one of them has a product name; any other blueprint name is tenant data.
@@ -79,17 +79,14 @@ def _as_obj(value: Any) -> Any:
 
 def _safe_name(name: str) -> str:
     """A URL-shaped name keeps scheme://host[:port]/path; credentials, query and fragment go."""
-    try:
-        parts = urlsplit(name)
-        host, port = parts.hostname, parts.port
-    except ValueError:
-        return name
-    if not (parts.scheme and host):
-        return name
-    netloc = f"[{host}]" if ":" in host else host
-    if port is not None:
-        netloc += f":{port}"
-    return f"{parts.scheme}://{netloc}{parts.path}"
+    # Plain string operations only, so no parse error can skip the stripping.
+    name = re.split(r"[?#]", name, maxsplit=1)[0]
+    prefix, sep, rest = name.partition("://")
+    if not sep:
+        prefix, rest = "", name
+    authority, slash, path = rest.partition("/")
+    authority = authority.rpartition("@")[2]
+    return f"{prefix}{sep}{authority}{slash}{path}"
 
 
 def _server_names(items: Any) -> list[str]:

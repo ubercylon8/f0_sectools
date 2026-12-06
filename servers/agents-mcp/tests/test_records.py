@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from f0_agents_mcp import records as inv
 
 # Deliberately low-entropy: a realistic-looking value here trips the secret scanner.
@@ -178,11 +179,30 @@ def test_parse_entra_agents_includes_untagged_agent_identities():
     assert rec.reach_count == 3
 
 
-def test_tool_server_url_loses_its_query_userinfo_and_fragment():
-    names = ["https://seeded.example/mcp?key=seeded-secret",
-             "https://user:seeded-pass@seeded.example:8443/mcp#frag", "files"]
-    assert inv._server_names([{"name": n} for n in names]) == [
-        "https://seeded.example/mcp", "https://seeded.example:8443/mcp", "files"]
+SERVER_NAMES = [
+    ("https://seeded.example/mcp?key=seeded-secret", "https://seeded.example/mcp"),
+    ("https://user:seeded-pass@seeded.example:8443/mcp#frag",
+     "https://seeded.example:8443/mcp"),
+    ("files", "files"), ("github", "github"),
+    ("seeded.example/mcp?key=x", "seeded.example/mcp"),
+    ("https://host:99999/mcp?key=s", "https://host:99999/mcp"),
+    ("https://host:abc/x?key=s", "https://host:abc/x"),
+    ("host:8080/mcp?key=s", "host:8080/mcp"),
+    ("user:pw@host/x", "host/x"),
+    ("https://user:pw@host/x#frag", "https://host/x"),
+    ("https://[bad/x?key=s", "https://[bad/x"),
+]
+
+
+@pytest.mark.parametrize(("raw", "kept"), SERVER_NAMES)
+def test_tool_server_url_loses_its_query_userinfo_and_fragment(raw, kept):
+    assert inv._server_names([{"name": raw}]) == [kept]
+
+
+def test_tool_server_name_never_holds_query_fragment_or_userinfo():
+    out = inv._server_names([{"name": raw} for raw, _ in SERVER_NAMES])
+    assert len(out) == len(SERVER_NAMES)
+    assert not any(c in name for name in out for c in "?#@")
 
 
 def test_parsed_record_holds_no_url_secret():
