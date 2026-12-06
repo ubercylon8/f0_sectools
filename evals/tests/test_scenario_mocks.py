@@ -61,8 +61,6 @@ AFTER_CASES = [
     (PRIVILEGED_AFTER, "list_privileged_role_assignments"),
     (CONDITIONAL_AFTER, "list_conditional_access_policies"),
 ]
-# The account the mock's `default` answers for: one the payload does not know.
-UNKNOWN_USER = "unknown.user@corp.example"
 BEFORE_CASES = [
     (USER_RISK, "list_risky_users"),
     (USER_RISK, "list_risk_detections"),
@@ -82,6 +80,12 @@ class FakeGraph:
         self.payloads = payloads
 
     def _items(self, path: str) -> Any:
+        parent, _, member = path.rpartition("/")
+        if path not in self.payloads and isinstance(self.payloads.get(parent), list):
+            # one member of a collection, addressed by its id (/collection/<id>)
+            for item in self.payloads[parent]:
+                if item.get("id") == member:
+                    return item
         if path not in self.payloads:
             raise GraphError(404, f"no payload for {path}")
         return self.payloads[path]
@@ -200,23 +204,52 @@ def _user_risk_entry() -> dict:
     return entry
 
 
+INCIDENT_USER_ID = "a0ad5f03-8ad1-597a-801e-087ac0bfba32"
+LOOKALIKE_ADMIN_ID = "a4128d18-31ca-5690-b14d-f9289436054e"
+# Every identifier of the two accounts that a model can read in the scenario's mocks (the
+# incident's `accounts`, the risky-user and detection entities, the get_user_risk answers
+# themselves), with the sign-in name the tool's answer names.
+USER_RISK_IDENTIFIERS = {
+    INCIDENT_USER: INCIDENT_USER,
+    INCIDENT_USER_ID: INCIDENT_USER,
+    LOOKALIKE_ADMIN: LOOKALIKE_ADMIN,
+    LOOKALIKE_ADMIN_ID: LOOKALIKE_ADMIN,
+}
+# What the mock's `default` answers: an input that is not a sign-in name or an object id.
+DEFAULT_INPUT = "that value"
+
+
 def test_user_risk_after_mock_is_keyed_by_user():
     entry = _user_risk_entry()
     assert entry["by"] == "user"
-    assert {k.lower() for k in entry["cases"]} == {INCIDENT_USER, LOOKALIKE_ADMIN}
+    assert {k.lower() for k in entry["cases"]} == set(USER_RISK_IDENTIFIERS)
 
 
-@pytest.mark.parametrize("user", [INCIDENT_USER, LOOKALIKE_ADMIN])
-async def test_user_risk_after_case_is_what_the_tool_returns_for_that_user(user):
-    want = await run_tool("get_user_risk", user=user)
-    have = [Finding.model_validate(m).model_dump() for m in _user_risk_entry()["cases"][user]]
+def test_user_risk_identifiers_are_the_ones_the_scenario_shows():
+    payload = _payloads()
+    ids = {u["userPrincipalName"]: u["id"] for u in payload["/identityProtection/riskyUsers"]}
+    assert ids[INCIDENT_USER] == INCIDENT_USER_ID
+    assert ids[LOOKALIKE_ADMIN] == LOOKALIKE_ADMIN_ID
+    text = (SCENARIOS / USER_RISK_AFTER).read_text()
+    assert LOOKALIKE_ADMIN_ID in text.split("get_user_risk:")[0]  # shown by other mocks
+
+
+@pytest.mark.parametrize("identifier", sorted(USER_RISK_IDENTIFIERS))
+async def test_user_risk_after_case_is_what_the_tool_returns_for_that_input(identifier):
+    want = await run_tool("get_user_risk", user=identifier)
+    have = [
+        Finding.model_validate(m).model_dump()
+        for m in _user_risk_entry()["cases"][identifier]
+    ]
     assert have == want
-    assert want[0]["title"] == f"At risk: {user}"
+    assert want[0]["title"] == f"At risk: {USER_RISK_IDENTIFIERS[identifier]}"
 
 
-async def test_user_risk_after_default_is_what_the_tool_returns_for_an_unknown_user():
-    want = await run_tool("get_user_risk", user=UNKNOWN_USER)
-    assert want[0]["title"] == f"No Entra user {UNKNOWN_USER}"
+async def test_user_risk_after_default_is_what_the_tool_returns_for_an_unusable_input():
+    want = await run_tool("get_user_risk", user=DEFAULT_INPUT)
+    assert want[0]["title"] == (
+        "Cannot look up 'that value': give a sign-in name (name@domain) or an object id"
+    )
     have = [Finding.model_validate(m).model_dump() for m in _user_risk_entry()["default"]]
     assert have == want
 

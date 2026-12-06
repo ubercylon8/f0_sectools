@@ -50,8 +50,9 @@ Work **one tool at a time**: call, read the result, then decide the next step.
    level and its detections. "No active risk" is the only answer you may report
    as "not currently flagged risky in Entra"; "could not confirm the user
    exists" and "No Entra user" are reported as exactly that. "Cannot look up"
-   means the account had no domain: say the risk was not checked. Never decide
-   one user from `list_risky_users` (a user missing from its page proves nothing).
+   means the value was not a sign-in name (name@domain) or an object id: try the
+   sign-in name if the incident gives one, else say the risk was not checked.
+   Never decide one user from `list_risky_users` (a missing user proves nothing).
 3. **Host pivot (LimaCharlie).** If a device is involved, call `get_sensor` with
    the **hostname** → online status + platform. Then call `query_telemetry`
    scoped to that host for recent activity. The Defender device name and the

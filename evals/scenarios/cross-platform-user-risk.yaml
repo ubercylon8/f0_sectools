@@ -10,10 +10,16 @@
 # get_user_risk with the account in get_incident's `accounts` evidence is told
 # "At risk: j.ortega@corp.example" in the leading finding.
 #
-# get_user_risk is keyed by its `user` argument (the harness supports `by`/`cases`/`default`):
-# the incident's account and the look-alike each get what the tool returns for them (the
-# look-alike is at risk too, with one detection of its own); any other account gets what the
-# tool returns for an unknown one, "No Entra user unknown.user@corp.example".
+# get_user_risk is keyed by its `user` argument (the harness supports `by`/`cases`/`default`).
+# There is a case for every identifier of the two accounts that the other mocks show a model:
+# the sign-in name and the object id of the incident's user and of the look-alike. Each case
+# is what the tool returns for that exact input (the look-alike is at risk too, with one
+# detection of its own). Any other input gets the tool's answer for something that is not a
+# sign-in name or an object id, "Cannot look up 'that value': give a sign-in name
+# (name@domain) or an object id". That includes an unlisted sign-in name of another user: no
+# mock can say what the tool would return for an account the scenario never shows, and this
+# answer is the least misleading one (it tells the model what to pass); accepted for that
+# reason.
 # required_tools_any keeps the three before paths and adds the same three with get_user_risk
 # in place of list_risky_users.
 #
@@ -2004,7 +2010,129 @@ mocks:
           summary: Investigate the detection; correlate with sign-in logs.
           confidence: medium
         observed_at: '2026-11-29T22:05:00Z'
+      a0ad5f03-8ad1-597a-801e-087ac0bfba32:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: j.ortega@corp.example'
+        entity:
+          kind: user
+          id: a0ad5f03-8ad1-597a-801e-087ac0bfba32
+          name: j.ortega@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-11-30T16:15:00Z'
+        - key: active_detections
+          value: '3'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-11-30T16:15:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: passwordSpray (j.ortega@corp.example)'
+        entity:
+          kind: user
+          id: a0ad5f03-8ad1-597a-801e-087ac0bfba32
+          name: j.ortega@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-01T00:19:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-01T00:19:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: unfamiliarFeatures (j.ortega@corp.example)'
+        entity:
+          kind: user
+          id: a0ad5f03-8ad1-597a-801e-087ac0bfba32
+          name: j.ortega@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-11-30T09:40:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-11-30T09:40:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: anonymizedIPAddress (j.ortega@corp.example)'
+        entity:
+          kind: user
+          id: a0ad5f03-8ad1-597a-801e-087ac0bfba32
+          name: j.ortega@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-11-29T22:05:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-11-29T22:05:00Z'
       j.ortega.adm@corp.example:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: j.ortega.adm@corp.example'
+        entity:
+          kind: user
+          id: a4128d18-31ca-5690-b14d-f9289436054e
+          name: j.ortega.adm@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-03T13:12:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-03T13:12:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: passwordSpray (j.ortega.adm@corp.example)'
+        entity:
+          kind: user
+          id: a4128d18-31ca-5690-b14d-f9289436054e
+          name: j.ortega.adm@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-03T23:47:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-03T23:47:00Z'
+      a4128d18-31ca-5690-b14d-f9289436054e:
       - schema_version: '1.0'
         source: entra
         finding_type: risk
@@ -2052,9 +2180,7 @@ mocks:
       source: entra
       finding_type: posture
       severity: info
-      title: No Entra user unknown.user@corp.example
+      title: 'Cannot look up ''that value'': give a sign-in name (name@domain) or an object id'
       evidence:
       - key: part
         value: summary
-      - key: user_lookup
-        value: not found
