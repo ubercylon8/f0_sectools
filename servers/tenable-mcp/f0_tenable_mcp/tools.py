@@ -7,6 +7,7 @@ names are validated by the live smoke test (recipe step 9).
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -344,6 +345,17 @@ async def _resolve_asset(tio: Any, asset: str) -> _AssetMatch:
     return _AssetMatch(uuid=None, name="", candidates=())
 
 
+_CANDIDATE_ID_RE = re.compile(r" \([^()\s]+\)$")
+
+
+def _candidate_action(shown: Sequence[str]) -> str:
+    # An id is printed only for assets that share a name; point at it only then.
+    action = "Call again with one exact host name or IP address from `candidates`"
+    if any(_CANDIDATE_ID_RE.search(c) for c in shown):
+        action += " or the id in brackets"
+    return action + "."
+
+
 async def get_asset_vulnerabilities(
     tio: Any, asset: str, severity_min: str = "high", limit: int = 25
 ) -> list[Finding]:
@@ -351,18 +363,15 @@ async def get_asset_vulnerabilities(
     try:
         match = await _resolve_asset(tio, asset)
         if match.candidates:
+            shown = match.candidates[:_MAX_CANDIDATES]
             return [Finding(
                 source="tenable",
                 finding_type=FindingType.posture,
                 severity=Severity.info,
                 title=f"Tenable: {len(match.candidates)} assets match '{asset}'; "
                       "give an exact name",
-                evidence=[Evidence(
-                    key="candidates",
-                    value=", ".join(match.candidates[:_MAX_CANDIDATES]))],
-                recommended_action=RecommendedAction(
-                    summary="Ask again with an exact host name, IP address or the asset id shown.",
-                ),
+                evidence=[Evidence(key="candidates", value=", ".join(shown))],
+                recommended_action=RecommendedAction(summary=_candidate_action(shown)),
             )]
         uuid = match.uuid
         if uuid is None:

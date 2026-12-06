@@ -21,7 +21,12 @@ MAX_RETRIES = 3
 
 
 def odata_quote(value: str) -> str:
-    """Quote a string literal for an OData ``$filter``: wrap in single quotes, double any inside."""
+    """Quote a string literal for an OData ``$filter``: wrap in single quotes, double any inside.
+
+    Only for a string literal inside ``$filter`` (including function arguments such
+    as ``startswith``). Not for ``$search``, and not for a URL path segment: a path
+    segment must be percent-encoded instead (``urllib.parse.quote(value, safe="")``).
+    """
     return "'" + value.replace("'", "''") + "'"
 
 

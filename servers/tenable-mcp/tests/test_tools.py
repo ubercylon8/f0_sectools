@@ -220,6 +220,7 @@ async def test_tie_on_the_whole_name_asks_and_tells_the_assets_apart():
     assert len(findings) == 1
     cands = next(e.value for e in findings[0].evidence if e.key == "candidates")
     assert cands == f"web-01.corp.example ({_uid(1)}), web-01.corp.example ({_uid(2)})"
+    assert "or the id in brackets" in findings[0].recommended_action.summary
     assert not any(c[0].endswith("/vulnerabilities") for c in tio.calls)
 
 
@@ -283,6 +284,10 @@ async def test_several_candidates_ask_instead_of_guessing():
     cands = next(e.value for e in f.evidence if e.key == "candidates")
     assert len(cands.split(", ")) == 5
     assert not any(c[0].endswith("/vulnerabilities") for c in tio.calls)
+    # distinct names print no id, so the action must not point at one
+    action = f.recommended_action.summary
+    assert "host name or IP address" in action and "from `candidates`" in action
+    assert "id" not in action.lower().replace("candidates", "")
 
 
 @pytest.mark.asyncio

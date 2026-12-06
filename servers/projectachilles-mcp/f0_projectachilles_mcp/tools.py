@@ -7,6 +7,7 @@ controls blocked or detected them.
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -42,9 +43,16 @@ def _window(days: int) -> tuple[str, str]:
 
 
 def _score_or_none(r: dict[str, Any]) -> float | None:
-    # A missing score is unknown (None), never 0; a real 0 is a real score.
+    # A missing or unreadable score is unknown (None), never 0 and never an
+    # error; a real 0 is a real score.
     score = r.get("score")
-    return None if score is None else float(score)
+    if score is None or isinstance(score, bool):
+        return None
+    try:
+        value = float(score)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
 
 
 def _sort_score(r: dict[str, Any]) -> float:
@@ -453,14 +461,18 @@ async def get_weak_techniques(pa: Any, days: int = 30, limit: int = 10) -> list[
         refs = [Reference(type="mitre", id=name)] if name.upper().startswith("T") else []
         if score is None:
             severity, title, score_value = Severity.info, f"No score: {name}", "unknown"
+            finding_type = FindingType.posture
+            action = "Run a test for this technique to get a score."
         else:
             severity = _score_severity(score)
             title = f"Weak coverage: {name} ({score:.0f}%)"
             score_value = f"{score:.0f}%"
+            finding_type = FindingType.misconfig
+            action = "Strengthen the control/detection for this technique."
         out.append(
             Finding(
                 source="projectachilles",
-                finding_type=FindingType.misconfig,
+                finding_type=finding_type,
                 severity=severity,
                 title=title,
                 entity=Entity(kind=EntityKind.rule, id=name, name=name),
@@ -469,9 +481,7 @@ async def get_weak_techniques(pa: Any, days: int = 30, limit: int = 10) -> list[
                     Evidence(key="executions", value=str(r.get("count", 0))),
                 ],
                 references=refs,
-                recommended_action=RecommendedAction(
-                    summary="Strengthen the control/detection for this technique."
-                ),
+                recommended_action=RecommendedAction(summary=action),
             )
         )
     return out
