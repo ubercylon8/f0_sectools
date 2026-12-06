@@ -78,11 +78,16 @@ _ALERT_CLOSED = ("resolved",)
 # match is the kind of contract-vs-behaviour gap this module was fixed for.
 _STATES = ("open", "all")
 
-# Only the fields the mappers below actually read. Cuts the alerts_v2 payload
-# from 71.5 KB to 1.9 KB for six alerts (measured live) — each unselected alert
-# drags its full `evidence[]` array along.
+# Only the fields the mappers below actually read.
 _INCIDENT_SELECT = "id,displayName,severity,status,createdDateTime"
-_ALERT_SELECT = "id,title,severity,status,category,mitreTechniques,createdDateTime"
+# /security/alerts_v2 gets NO $select. Verified live 2026-12-06:
+# `$select=mitreTechniques` there is HTTP 500, alone or beside any other field,
+# so list_alerts failed on every call whatever its arguments. The other six
+# fields select fine, and the same field inside an incident's $expand works
+# (below). The findings need the techniques, so the whole alert is fetched: about
+# 12 KB an alert against 0.3 KB selected (measured live, before the 500), each
+# one dragging its `evidence[]` array along. That is network cost only; the
+# mapper keeps the same few fields either way.
 
 # /security/incidents omits `alerts` entirely unless it is expanded, so the
 # correlated-alert count was always 0 and the escalation rule below could never
@@ -183,7 +188,7 @@ def _query(
     severity_min: str,
     state: str,
     closed: tuple[str, ...],
-    select: str,
+    select: str = "",
     expand: str = "",
 ) -> dict[str, Any]:
     """Params for a bounded, newest-first page filtered SERVER-side.
@@ -203,8 +208,9 @@ def _query(
         "$top": limit,
         "$count": "true",
         "$orderby": _ORDER_BY,
-        "$select": select,
     }
+    if select:
+        params["$select"] = select
     if clauses:
         params["$filter"] = " and ".join(clauses)
     if expand:
@@ -474,7 +480,7 @@ async def list_alerts(
     try:
         page = await gc.get(
             "/security/alerts_v2",
-            params=_query(limit, severity_min, state, _ALERT_CLOSED, _ALERT_SELECT),
+            params=_query(limit, severity_min, state, _ALERT_CLOSED),
         )
     except GraphError as e:
         finding = map_graph_error(e, "defender", "SecurityAlert.Read.All", "Defender alerts")

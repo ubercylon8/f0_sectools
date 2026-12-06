@@ -35,6 +35,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The routing eval is unchanged.
 - The July scorecard for the multi-step eval moved to `evals/AGENTIC-2026-07.md`.
 
+### Fixed
+- **Defender `list_alerts` failed on every call with HTTP 500.** Microsoft Graph
+  now answers 500 to `$select=mitreTechniques` on `/security/alerts_v2`, alone or
+  beside any other field (found on a live tenant, 2026-12-06). The tool no
+  longer sends `$select` for alerts, so each alert comes back whole and the
+  findings keep their MITRE references. `list_incidents` and `get_incident` were
+  not affected: the same field inside an incident's `$expand` works.
+
 ## [0.3.0] — 2026-08-12
 
 ### Added
