@@ -146,7 +146,7 @@ What each core package owns:
 | `schema/` | The [findings schema](findings-schema.md) — the single output contract | Pydantic models; builders for permission/throttle/outage findings |
 | `redaction/` | Stripping secrets/PII from every return path | Key-hint match (`secret`, `token`, `apikey`, …) + value patterns (Bearer, JWT, key-shaped strings); replaces with `«redacted»` |
 | `auth/` | Per-platform credential loading + Microsoft Graph OAuth | Distinct env prefix per platform; missing vars fail fast; secrets never logged |
-| `paging/` | Bounded output | Default page 25, hard max 100 (`clamp_limit`); truncation emits a "more available" finding so the model stops re-querying |
+| `paging/` | Bounded output | Default page 25, hard max 100 (`clamp_limit`); truncation emits a "more available" finding so the model stops re-querying; summaries and that note carry a reserved `part` evidence mark, and `is_row` tells them from rows |
 | `smallmodel/` | Shared input-validation predicates | `scope_ok` (strict, 1–128 chars, bounded charset — gated-write targets), `search_ok` (permissive read-side bound) |
 | `gating/` | The write-action hard stop + audit trail | Flag + single-use out-of-band confirmation; see [security model](security-model.md#gated-write-actions) |
 | `renderers/` | Persona-shaped Markdown views of findings | Deterministic, model-free; output re-redacted as defense in depth |
