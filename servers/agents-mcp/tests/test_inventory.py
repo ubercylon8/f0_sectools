@@ -27,7 +27,7 @@ def _row(**over):
 
 
 def test_agent_table_row_with_matching_entra_id_is_merged_not_duplicated():
-    [row] = parse_defender_agents([_row(EntraAgentId=ID_A)])
+    [row] = parse_defender_agents([_row(EntraAgentId=ID_A)])  # no device in this row
     out = inventory.merge_agent_table([row], [_cloud()])
     assert len(out) == 1
     assert "mcp:files" in out[0].reach and "role:Some Reader" in out[0].reach
@@ -50,6 +50,18 @@ def test_agent_table_row_with_a_device_stays_an_endpoint_agent():
     [row] = parse_defender_agents([_row(RawAgentInfo=raw, EntraAgentId=ID_A)])
     out = inventory.merge_agent_table([row], [_cloud()])
     assert [r.agent_id for r in out] == ["row-1", ID_A]
+
+
+def test_device_row_with_entra_id_stays_endpoint_and_both_records_point_at_each_other():
+    raw = {"localAgentMetadata": {"deviceName": "host-seeded", "autoApprove": "true"}}
+    [row] = parse_defender_agents([_row(RawAgentInfo=raw, EntraAgentId=ID_A)])
+    out = inventory.merge_agent_table([row], [_cloud()])
+    assert len(out) == 2
+    endpoint = next(r for r in out if r.source == "defender_agents")
+    cloud = next(r for r in out if r.source == "entra")
+    assert f"has Entra identity {ID_A}" in endpoint.notes
+    assert f"also on a device in Defender's agent table ({row.agent_id})" in cloud.notes
+    assert endpoint.device == "host-seeded" and endpoint.auto_approve == "true"
 
 
 def test_agent_name_column_falls_back_to_agentname():

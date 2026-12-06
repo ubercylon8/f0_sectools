@@ -48,6 +48,10 @@ def process_id(tool: str, device: str, account: str) -> str:
     return f"proc-{digest[:8]}"
 
 
+def _join_notes(*notes: str) -> str:
+    return "; ".join(n for n in notes if n)
+
+
 def _add_reach(cloud: AgentRecord, items: str) -> AgentRecord:
     have = [i for i in cloud.reach.split("; ") if i]
     for item in (i for i in items.split("; ") if i):
@@ -68,10 +72,18 @@ def merge_agent_table(endpoint: list[AgentRecord], cloud: list[AgentRecord]) -> 
     kept: list[AgentRecord] = []
     defender_only: list[AgentRecord] = []
     for row in endpoint:
+        at = cloud_by_id.get(row.entra_agent_id.lower()) if row.entra_agent_id else None
         if row.device:
+            # Stays an endpoint record (the endpoint rules need its device and
+            # auto-approve flag); the notes say the two records are one agent.
+            if at is not None:
+                cloud_id = merged[at].agent_id
+                merged[at] = replace(merged[at], notes=_join_notes(
+                    merged[at].notes,
+                    f"also on a device in Defender's agent table ({row.agent_id})"))
+                row = replace(row, notes=_join_notes(row.notes, f"has Entra identity {cloud_id}"))
             kept.append(row)
             continue
-        at = cloud_by_id.get(row.entra_agent_id.lower()) if row.entra_agent_id else None
         if at is None:
             note = "no Entra identity found"
             defender_only.append(replace(
