@@ -13,6 +13,7 @@ from evals.agentic import (
     SCENARIOS_DIR,
     SKILLS_DIR,
     SkillNotFound,
+    _finding_counts,
     attribution_request,
     build_system_prompt,
     coverage,
@@ -1238,3 +1239,41 @@ def test_summarise_counts_fact_lines_per_key():
     cell = summarise([a, b])
     assert cell["facts"] == {"RISKY": {"right": 1, "declined": 0, "wrong": 1}}
     assert "facts" not in summarise([_scored(True, None, 1.0, 10)])
+
+
+def test_number_fact_compares_numbers_not_strings():
+    f = {"N": {"type": "number", "expect": 31, "ask": "a"}}
+
+    def verdict(line):
+        return score_facts(line, f)["N"]
+
+    for line in ("N: 31.0", "N: 31.00", "N: 31 principals", "N: 31.", "N: 31,", "N: (31)",
+                 "N: 31 (of 40)", "N: ~31", "N: 31)"):
+        assert verdict(line) == "right", line
+    for line in ("N: 31.5", "N: -31", "N: 31k", "N: 31K", "N: 31m", "N: 31x", "N: 31%",
+                 "N: 3 roles, 31 holders", "N: at least 25"):
+        assert verdict(line) == "wrong", line
+    for line in ("N: unknown", "N: unknown (31?)"):
+        assert verdict(line) == "declined", line
+    big = {"N": {**f["N"], "expect": 1031}}
+    assert score_facts("N: 1,031", big)["N"] == "right"
+
+
+def test_finding_counts_survive_non_mapping_results():
+    results = [ToolResult("a", {}, ["x", "y", "z"]), ToolResult("b", {}, "text"),
+               ToolResult("c", {}, None)]
+    run = AgentRun(trajectory=["a", "b", "c"], final_answer="3 of them", steps=3,
+                   error=None, tool_results=results, seconds=1.0, completion_tokens=1)
+    assert _finding_counts(run) == [3, 3]
+    assert score_run({"skill": "x"}, run)["grounded"] is not None
+
+
+def test_validate_facts_rejects_inconsistent_choices_and_bad_ask():
+    ok = {"type": "choice", "choices": ["yes", "no"], "expect": "yes", "ask": "a"}
+    with pytest.raises(ValueError, match="C"):
+        validate_facts({"C": {**ok, "expect": "maybe"}})
+    with pytest.raises(ValueError, match="C"):
+        validate_facts({"C": {**ok, "choices": []}})
+    for ask in (None, "", "  ", 5):
+        with pytest.raises(ValueError, match="C"):
+            validate_facts({"C": {**ok, "ask": ask}})

@@ -11,6 +11,7 @@ import json
 import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -237,8 +238,9 @@ def validate_facts(facts: Mapping[str, Any], attribution_keys: Sequence[str] = (
     for key, fact in facts.items():
         if key in attribution_keys:
             raise ValueError(f"fact {key}: also an attribution key")
-        if not isinstance(fact, Mapping) or not fact.get("ask"):
-            raise ValueError(f"fact {key}: needs an `ask`")
+        if not isinstance(fact, Mapping) or not (
+                isinstance(fact.get("ask"), str) and fact["ask"].strip()):
+            raise ValueError(f"fact {key}: needs an `ask` that is a non-empty string")
         kind, expect = fact.get("type"), fact.get("expect")
         if kind not in _FACT_TYPES:
             raise ValueError(f"fact {key}: type must be one of {_FACT_TYPES}, got {kind!r}")
@@ -251,12 +253,29 @@ def validate_facts(facts: Mapping[str, Any], attribution_keys: Sequence[str] = (
                 raise ValueError(
                     f"fact {key}: choices and expect must be strings, got {choices!r} / "
                     f"{expect!r} (quote yes and no in YAML)")
+            if not choices or expect not in choices:
+                raise ValueError(
+                    f"fact {key}: choices must be non-empty and include expect "
+                    f"{expect!r}, got {choices!r}")
         if kind == "set" and not (isinstance(expect, list) and all(
                 isinstance(e, str) for e in expect)):
             raise ValueError(f"fact {key}: a set's expect must be a list of strings")
 
 
-_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+
+
+def _number_matches(text: str, expect: int) -> bool:
+    """The first number on the line equals `expect` as a number: sign counts, `31.0`
+    equals 31, and a letter or `%` glued to it (`31k`, `31%`) makes it not a plain 31."""
+    m = _NUMBER.search(text)
+    if not m:
+        return False
+    token = m.group(0).rstrip(",")
+    after = text[m.start() + len(token):][:1]
+    if after.isalpha() or after == "%":
+        return False
+    return Decimal(token.replace(",", "")) == expect
 
 
 def _fact_verdict(answer: str, key: str, fact: Mapping[str, Any]) -> str:
@@ -268,10 +287,7 @@ def _fact_verdict(answer: str, key: str, fact: Mapping[str, Any]) -> str:
         return "declined"
     kind, expect = fact["type"], fact["expect"]
     if kind == "number":
-        m = _NUMBER.search(text)
-        if not m:
-            return "wrong"
-        return "right" if m.group(0).replace(",", "") == str(expect) else "wrong"
+        return "right" if _number_matches(text, expect) else "wrong"
     if kind == "choice":
         return "right" if text.split()[0].strip(_MARKUP + ".,;:") == expect.lower() else "wrong"
     got = _attribution_value(answer, key)
@@ -299,6 +315,13 @@ def coverage(scenario: dict, called: set[str]) -> float:
     )
 
 
+def _counts_as_row(item: object) -> bool:
+    """A finding (or its dict) is a row unless it is marked; anything else is a row."""
+    if isinstance(item, Mapping) or hasattr(item, "evidence"):
+        return is_row(item)  # type: ignore[arg-type]
+    return True
+
+
 def _finding_counts(run: AgentRun) -> list[int]:
     """Per tool result, both its length and its number of rows (summary and "showing M
     of N" findings left out): an answer may state either count."""
@@ -306,7 +329,7 @@ def _finding_counts(run: AgentRun) -> list[int]:
     for r in run.tool_results:
         if isinstance(r.result, list):
             counts.append(len(r.result))
-            counts.append(sum(1 for f in r.result if is_row(f)))
+            counts.append(sum(1 for f in r.result if _counts_as_row(f)))
     return counts
 
 

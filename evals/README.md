@@ -158,8 +158,9 @@ facts:
 
 Each key is graded `right` / `declined` / `wrong` on the last `KEY:` line. No line, or
 `unknown` / `n/a` / `not determined`, is `declined`. A `number` is right when the first
-number on the line (thousands separators removed) equals `expect`, so "at least 25" is
-wrong when 31 is expected. A `choice` is right when the first word, lower-cased, equals
+number on the line equals `expect` as a number (thousands separators removed, `31.0` equals
+31, the sign counts, and `31k` or `31%` is wrong), so "at least 25" is wrong when 31 is
+expected. A `choice` is right when the first word, lower-cased, equals
 `expect`. A `set` is compared as `attribution` sets are (order and case ignored). Quote
 `"yes"` and `"no"` in YAML: unquoted they are booleans, and the scenario fails to load
 naming the key (as does an unknown type, a non-int number, or a key that is also an
