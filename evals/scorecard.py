@@ -111,7 +111,7 @@ async def run_matrix(
                 if server == "all":
                     # Record the registry size HERE, where it is already known.
                     # Without it the renderer has to re-derive the count by
-                    # importing all eight server packages, which turns formatting
+                    # importing all ten server packages, which turns formatting
                     # a markdown table into a live dependency on every server
                     # importing cleanly.
                     results["tool_total"] = len(tools)

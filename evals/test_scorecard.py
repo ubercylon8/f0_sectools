@@ -247,7 +247,7 @@ def test_the_legend_reports_the_real_registry_size():
 
 def test_rendering_a_table_does_not_import_the_servers(monkeypatch):
     # This file's contract is "offline tests, no live model". A tool-count
-    # fallback that re-derives the registry by importing all eight server
+    # fallback that re-derives the registry by importing all ten server
     # packages quietly broke that: formatting markdown became a live dependency
     # on every server importing cleanly, so an unrelated break in (say) the
     # Purview package would fail scorecard-RENDERING tests. run_matrix records
