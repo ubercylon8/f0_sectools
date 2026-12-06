@@ -11,6 +11,8 @@
 # returned over payloads/entra-wave1.json at commit 9f3d98f (measured 2026-12-06). The tool
 # has since gained per-policy controls and scope and a leading summary, so the mock is no
 # longer regenerated and no test ties it to the tool; all data invented.
+# Measured 2026-12-06 with the tools and skills as of commit 9f3d98f; re-running it at a
+# later head pairs today's skill with the old tool output.
 skill: entra/conditional-access-audit
 task: "Audit our Entra conditional access policies."
 required_tools_any:

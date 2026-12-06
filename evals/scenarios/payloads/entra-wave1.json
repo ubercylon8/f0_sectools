@@ -859,12 +859,6 @@
    "ipAddress": "203.0.113.52"
   }
  ],
- "/users/j.ortega@corp.example": {
-  "id": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
-  "displayName": "J Ortega",
-  "userPrincipalName": "j.ortega@corp.example",
-  "accountEnabled": true
- },
  "/roleManagement/directory/roleDefinitions": [
   {
    "id": "dbe7c6f5-5607-5180-877f-808fec084a67",

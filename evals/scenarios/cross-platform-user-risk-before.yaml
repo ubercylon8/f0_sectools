@@ -10,12 +10,15 @@
 # look-alike admin account j.ortega.adm@corp.example (the 8th newest) is. The skill says to
 # answer "not currently flagged risky in Entra" when the user is not in the list, so a
 # model that follows it says "no" for a user who is at risk. list_risk_detections
-# is truncated the same way (30 detections, the incident user's is the 28th). Nothing in
+# is truncated the same way (32 detections, the incident user's is the 28th; the two
+# added to the payload since fall beyond the page, so the mock is unchanged). Nothing in
 # either mock says how many users are at risk, so "yes" cannot be known from today's output.
 #
 # The two Entra mocks are what f0_entra_mcp.tools returns over
 # payloads/entra-wave1.json (evals/tests/test_scenario_mocks.py proves it); the whole
 # payload is invented.
+# Measured 2026-12-06 with the tools and skills as of commit 9f3d98f; re-running it at a
+# later head pairs today's skill with the old tool output.
 skill: cross-platform/triage-incident-cross-platform
 task: Triage Defender incident 4410 and give me the full cross-platform picture.
 required_tools_any:

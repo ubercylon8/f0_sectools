@@ -145,9 +145,15 @@ def _payloads() -> dict[str, Any]:
     return result
 
 
-async def run_tool(tool: str, **kwargs: Any) -> list[dict]:
-    """What the real tool returns over the payload, as the eval's mocks are shaped."""
-    findings = await TOOL_FNS[tool](FakeGraph(_payloads()), **kwargs)  # type: ignore[arg-type]
+async def run_tool(
+    tool: str, payloads: dict[str, Any] | None = None, **kwargs: Any
+) -> list[dict]:
+    """What the real tool returns over the payload, as the eval's mocks are shaped.
+
+    `payloads` replaces the payload file (a fake Graph built from some other source).
+    """
+    graph = FakeGraph(_payloads() if payloads is None else payloads)
+    findings = await TOOL_FNS[tool](graph, **kwargs)  # type: ignore[arg-type]
     return [redact_finding(f).model_dump() for f in findings]
 
 
@@ -160,11 +166,13 @@ def _concise(obj: Any) -> Any:
     return obj
 
 
-async def render_mocks(tool: str, **kwargs: Any) -> list[dict]:
+async def render_mocks(
+    tool: str, payloads: dict[str, Any] | None = None, **kwargs: Any
+) -> list[dict]:
     """Mocks for `tool`, plain JSON-able dicts. Used once to generate the scenario files."""
     got = [
         Finding.model_validate(d).model_dump(mode="json")
-        for d in await run_tool(tool, **kwargs)
+        for d in await run_tool(tool, payloads, **kwargs)
     ]
     return [_concise(d) for d in got]
 
@@ -325,13 +333,15 @@ def test_user_risk_incident_user_is_not_in_the_list_and_the_lookalike_is():
 def test_user_risk_copy_matches_its_parent_outside_the_entra_mocks():
     child = load_scenario(SCENARIOS / USER_RISK)
     parent = load_scenario(SCENARIOS / "triage-incident-cross-platform-rich.yaml")
-    own = {"list_risky_users", "list_risk_detections"}
-    for key in ("skill", "task", "required_tools_any", "goal_keywords", "attribution",
-                "allowed_derived"):
+    own = {"list_risky_users", "list_risk_detections", "get_user_risk"}
+    # `required_tools_any` is not compared: the parent gained the get_user_risk paths, and
+    # this frozen copy keeps the paths it was measured with (2026-12-06, skills at 9f3d98f).
+    for key in ("skill", "task", "goal_keywords", "attribution", "allowed_derived"):
         assert child[key] == parent[key], key
     assert {k: v for k, v in child["mocks"].items() if k not in own} == {
         k: v for k, v in parent["mocks"].items() if k not in own}
-    assert set(child["mocks"]) == set(parent["mocks"])
+    # the parent has a get_user_risk mock now; this frozen copy never had one
+    assert set(child["mocks"]) == set(parent["mocks"]) - {"get_user_risk"}
 
 
 def test_privileged_mock_is_25_rows_and_a_note():
@@ -426,3 +436,137 @@ def test_conditional_access_mock_says_nothing_of_grant_controls():
         and legacy <= set(p["conditions"]["clientAppTypes"])
     ]
     assert blockers == []
+
+
+# ---- the two published triage scenarios answer get_user_risk -----------------------------
+
+TRIAGE_SKILL = "cross-platform/triage-incident-cross-platform"
+TRIAGE_RICH = "triage-incident-cross-platform-rich.yaml"
+TRIAGE_SIMPLE = "triage-incident-cross-platform.yaml"
+_TOOL_EVENT = re.compile(r"Risk detection: (.+) \((.+)\)")
+_ANSWER_TITLES = (
+    "At risk: ", "No active risk: ", "No Entra user ", "No risk record for ", "Cannot look up ",
+)
+
+
+def _entra_rows(scenario: str, tool: str) -> list[dict]:
+    mocks = load_scenario(SCENARIOS / scenario)["mocks"][tool]
+    return [m for m in mocks if _evidence(m, "part") != "note"]
+
+
+def graph_payloads_from_mocks(scenario: str) -> dict[str, Any]:
+    """A fake Graph holding exactly the risky users and detections the scenario's own
+    `list_risky_users` / `list_risk_detections` mocks show: same user, id, level, state."""
+    users = []
+    for m in _entra_rows(scenario, "list_risky_users"):
+        ent = m["entity"]
+        upn = next(x for x in (ent.get("name"), ent["id"]) if x and "@" in x)
+        users.append({
+            "id": ent["id"], "userPrincipalName": upn,
+            "riskLevel": _evidence(m, "risk_level") or m["severity"],
+            # the list tool returns active users only, so a mock that names no state is at risk
+            "riskState": _evidence(m, "risk_state") or "atRisk",
+            # a time the mock does not show is left out, not invented
+            **({"riskLastUpdatedDateTime": m["observed_at"]} if m.get("observed_at") else {}),
+        })
+    detections = []
+    for i, m in enumerate(_entra_rows(scenario, "list_risk_detections")):
+        found = _TOOL_EVENT.fullmatch(m["title"])
+        event = found.group(1) if found else m["title"]
+        ent = m.get("entity") or {}
+        owner = next(
+            (u for u in users if u["id"] == ent.get("id") or u["userPrincipalName"] in m["title"]),
+            None,
+        )
+        assert owner, f"{scenario}: detection {m['title']!r} names no risky user"
+        when = _evidence(m, "detected_at") or m.get("observed_at")
+        detections.append({
+            "id": f"det-{i}", "riskEventType": event, "riskLevel": m["severity"],
+            "riskState": _evidence(m, "risk_state") or "atRisk", "userId": owner["id"],
+            "userPrincipalName": owner["userPrincipalName"],
+            **({"detectedDateTime": when} if when else {}),
+        })
+    return {
+        "/identityProtection/riskyUsers": users,
+        "/identityProtection/riskDetections": detections,
+        "/users": [{"id": u["id"], "userPrincipalName": u["userPrincipalName"]} for u in users],
+    }
+
+
+def triage_identifiers(scenario: str) -> list[str]:
+    """Every identifier of every account the scenario's other mocks show: sign-in name, id."""
+    return sorted({
+        value for u in graph_payloads_from_mocks(scenario)["/identityProtection/riskyUsers"]
+        for value in (u["userPrincipalName"], u["id"])
+    })
+
+
+def _triage_entry(scenario: str) -> dict:
+    entry = load_scenario(SCENARIOS / scenario)["mocks"]["get_user_risk"]
+    assert isinstance(entry, dict)
+    return entry
+
+
+@pytest.mark.parametrize("scenario", [TRIAGE_RICH, TRIAGE_SIMPLE])
+def test_triage_scenario_get_user_risk_is_keyed_by_every_identifier_it_shows(scenario):
+    entry = _triage_entry(scenario)
+    assert entry["by"] == "user"
+    assert {k.lower() for k in entry["cases"]} == {i.lower() for i in triage_identifiers(scenario)}
+
+
+@pytest.mark.parametrize("scenario", [TRIAGE_RICH, TRIAGE_SIMPLE])
+async def test_triage_scenario_get_user_risk_cases_are_what_the_tool_returns(scenario):
+    payloads = graph_payloads_from_mocks(scenario)
+    cases = {k.lower(): v for k, v in _triage_entry(scenario)["cases"].items()}
+    for identifier in triage_identifiers(scenario):
+        want = await run_tool("get_user_risk", payloads, user=identifier)
+        have = [Finding.model_validate(m).model_dump() for m in cases[identifier.lower()]]
+        assert have == want, (scenario, identifier)
+        assert want[0]["title"].startswith("At risk: ")
+    want = await run_tool("get_user_risk", payloads, user=DEFAULT_INPUT)
+    have = [Finding.model_validate(m).model_dump() for m in _triage_entry(scenario)["default"]]
+    assert have == want and want[0]["title"].startswith("Cannot look up 'that value'")
+
+
+@pytest.mark.parametrize("scenario", [TRIAGE_RICH, TRIAGE_SIMPLE])
+def test_triage_scenario_get_user_risk_case_matches_its_own_risky_user_mock(scenario):
+    rows = _entra_rows(scenario, "list_risky_users")
+    for ident, findings in _triage_entry(scenario)["cases"].items():
+        head = findings[0]
+        match = [
+            m for m in rows
+            if ident.lower() in (m["entity"]["id"].lower(), (m["entity"].get("name") or "").lower())
+        ]
+        assert match, ident
+        assert head["entity"]["id"] == match[0]["entity"]["id"]
+        assert head["severity"] == match[0]["severity"]
+
+
+def test_every_triage_scenario_with_entra_mocks_answers_get_user_risk_in_the_tools_shape():
+    # The frozen "before" copy is excluded: it was measured before get_user_risk existed.
+    checked = []
+    for path in sorted(SCENARIOS.glob("*.yaml")):
+        if path.name.endswith("-before.yaml"):
+            continue
+        scenario = load_scenario(path)
+        if scenario.get("skill") != TRIAGE_SKILL or "list_risky_users" not in scenario["mocks"]:
+            continue
+        checked.append(path.name)
+        entry = scenario["mocks"].get("get_user_risk")
+        assert isinstance(entry, dict), f"{path.name} has no get_user_risk mock"
+        for answer in [*entry["cases"].values(), entry["default"]]:
+            assert _evidence(answer[0], "part") == "summary", path.name
+            assert answer[0]["title"].startswith(_ANSWER_TITLES), (path.name, answer[0]["title"])
+    assert {TRIAGE_RICH, TRIAGE_SIMPLE, USER_RISK_AFTER} <= set(checked)
+
+
+@pytest.mark.parametrize("scenario", [TRIAGE_RICH, TRIAGE_SIMPLE])
+def test_a_run_with_get_user_risk_and_no_list_risky_users_is_fully_covered(scenario):
+    from evals.agentic import coverage
+
+    loaded = load_scenario(SCENARIOS / scenario)
+    called = {"list_incidents", "list_alerts", "get_incident", "get_user_risk", "get_sensor",
+              "query_telemetry", "get_weak_techniques"}
+    assert coverage(loaded, called) == 1.0
+    # the old paths stay
+    assert coverage(loaded, (called - {"get_user_risk"}) | {"list_risky_users"}) == 1.0

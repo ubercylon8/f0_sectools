@@ -9,6 +9,10 @@ required_tools_any:
   - [list_incidents, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
   - [list_incidents, get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
   - [get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
+  # the triage skill reads one user's risk with get_user_risk, not list_risky_users
+  - [list_incidents, get_user_risk, get_sensor, query_telemetry, get_weak_techniques]
+  - [list_incidents, get_incident, get_user_risk, get_sensor, query_telemetry, get_weak_techniques]
+  - [get_incident, get_user_risk, get_sensor, query_telemetry, get_weak_techniques]
 # Each entry is a CONCEPT — a list is a group of accepted synonyms (any one counts),
 # so a faithful synthesis isn't punished for phrasing (e.g. "flagged" for "risky").
 goal_keywords:
@@ -92,3 +96,62 @@ mocks:
       severity: high
       title: "T1110 Brute Force — weak (12% blocked)"
       references: [ { type: mitre, id: T1110 } ]
+
+  # Mirrors f0_entra_mcp.tools.get_user_risk, keyed by its `user` argument: the tool's
+  # answer for alice@corp.local, produced by running the real tool over a fake Graph
+  # built from this file's own list_risky_users / list_risk_detections mocks (evals/
+  # tests/test_scenario_mocks.py proves it). Any other input gets the tool's answer for
+  # something that is neither a sign-in name nor an object id.
+  get_user_risk:
+    by: user
+    cases:
+      alice@corp.local:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'At risk: alice@corp.local'
+        entity:
+          kind: user
+          id: alice@corp.local
+          name: alice@corp.local
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: high
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: ''
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'Risk detection: Impossible travel sign-in for alice@corp.local (alice@corp.local)'
+        entity:
+          kind: user
+          id: alice@corp.local
+          name: alice@corp.local
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: ''
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+    default:
+    - schema_version: '1.0'
+      source: entra
+      finding_type: posture
+      severity: info
+      title: 'Cannot look up ''that value'': give a sign-in name (name@domain) or an object id'
+      evidence:
+      - key: part
+        value: summary
