@@ -53,8 +53,8 @@ Hermes profiles let you install f0_sectools in one command. The recommended path
    ```
    This creates `~/.hermes/profiles/f0sectools/` with:
    - `SOUL.md` (base identity: read-only / never-fabricate principles)
-   - `config.yaml` (the nine MCP servers — defender, entra, limacharlie,
-     projectachilles, pa-actions, intune, tenable, purview, sentinel — under
+   - `config.yaml` (the ten MCP servers — defender, entra, limacharlie,
+     projectachilles, pa-actions, intune, tenable, purview, sentinel, agents — under
      `mcp_servers`, plus personas and skills). Hermes reads MCP servers from
      `config.yaml`, not a separate `mcp.json`.
 
@@ -96,8 +96,8 @@ If you prefer to configure Hermes manually:
 
 3. **Merge the config** — combine [`integrations/hermes/config.example.yaml`](../../../integrations/hermes/config.example.yaml)
    into your `~/.hermes/config.yaml`, adjusting paths as needed. It wires:
-   - `mcp_servers` → the nine f0_sectools servers (defender, entra, limacharlie,
-     projectachilles, pa-actions, intune, tenable, purview, sentinel), launched
+   - `mcp_servers` → the ten f0_sectools servers (defender, entra, limacharlie,
+     projectachilles, pa-actions, intune, tenable, purview, sentinel, agents), launched
      via `uv run --directory`.
    - `skills.external_dirs` → this repo's `skills/` (loaded **in place**, version-controlled).
    - `agent.personalities` → `ciso`, `threat-hunter`, `detection-engineer`,

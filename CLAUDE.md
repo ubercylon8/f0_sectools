@@ -92,6 +92,7 @@ f0_sectools/
     tenable-mcp/            # built + live-validated
     purview-mcp/            # built + live-validated (data risk: DLP, insider risk, labels, audit)
     sentinel-mcp/           # built + live-validated (SIEM: KQL telemetry, incidents, analytics rules)
+    agents-mcp/             # built, not yet live-validated (AI-agent inventory: endpoint + cloud agents)
     # planned: wazuh, elastic, splunk, crowdstrike, sentinelone,
     #          sophos, misp, thehive, opencti (see Platform Integrations)
   skills/                   # portable agentskills.io playbooks (SKILL.md) — load in any skills-aware runtime
@@ -150,7 +151,7 @@ CISO, threat hunter, detection engineer, security engineer — each a behavioura
 - **Hermes Agent** (primary) — skills-aware, native MCP, OpenAI-compatible backend. `integrations/hermes/` holds `config.example.yaml` (the manual-merge template — wires `mcp_servers`, points `skills.external_dirs` at this repo's `skills/` in place, defines the four personalities) and **`distribution/`** — a **git-installable profile distribution** (`distribution.yaml` manifest + `config.yaml` + `SOUL.md`; `hermes profile install ./integrations/hermes/distribution`). NB: Hermes reads MCP servers from `config.yaml`'s `mcp_servers` (a distribution `mcp.json` is **not** auto-loaded by the CLI), and the gated-write server ships **disabled-by-default**. See its README + `docs/user-guide/runtimes/hermes.md`.
 - **Claude Code / other agentskills.io clients** — the same `skills/` load unmodified.
 - **pi** ([pi.dev](https://pi.dev/docs/latest)) — minimal agentskills.io terminal harness; the same `skills/` load unmodified. No native MCP — bridge our servers with the `pi-mcp-extension`. `integrations/pi/` holds `mcp.json`, `AGENTS.md` (base identity), and the four persona prompt templates. See `docs/user-guide/runtimes/pi.md`.
-- **opencode** ([opencode.ai](https://opencode.ai), ≥1.18) — terminal agent with native MCP **and** native SKILL.md skills. Wiring ships **in-repo**: root `opencode.json` (9 servers, relative commands, `f0-pa-actions` disabled), `.opencode/skills/` (30 committed symlinks into `skills/` — no forks), `.opencode/agents/` (4 persona agents). Run opencode from the checkout and it all auto-loads. See `integrations/opencode/README.md` + `docs/user-guide/runtimes/opencode.md`.
+- **opencode** ([opencode.ai](https://opencode.ai), ≥1.18) — terminal agent with native MCP **and** native SKILL.md skills. Wiring ships **in-repo**: root `opencode.json` (10 servers, relative commands, `f0-pa-actions` disabled), `.opencode/skills/` (30 committed symlinks into `skills/` — no forks), `.opencode/agents/` (4 persona agents). Run opencode from the checkout and it all auto-loads. See `integrations/opencode/README.md` + `docs/user-guide/runtimes/opencode.md`.
 - **Non-skill chat UIs (LM Studio, Open WebUI)** — no skill system; paste `prompts/f0-sectools-system-prompt.md` (persona-switchable) as the system prompt. See `docs/running-with-local-models.md`.
 
 **Rule of thumb:** skill *content* and persona *definitions* are authored once; `integrations/` and `prompts/` only carry runtime wiring, never copies of skill logic.
@@ -198,7 +199,7 @@ Note: the gate's guarantee holds only when confirm_action.py runs in a terminal 
 
 ## Platform Integrations
 
-Targets (build incrementally — the nine built servers below are the reference implementations):
+Targets (build incrementally — the ten built servers below are the reference implementations):
 
 | Platform | Category | Auth | Read | Gated write (examples) |
 |---|---|---|---|---|
@@ -219,6 +220,7 @@ Targets (build incrementally — the nine built servers below are the reference 
 | Intune | Identity/Endpoint mgmt | Entra app | devices, compliance, policies | — |
 | Tenable | Vulnerability Management | API key (access+secret) | vulnerabilities, assets, scans | — |
 | Microsoft Purview | Data security/compliance | Entra app | DLP alerts, insider-risk alerts, sensitivity labels, unified-audit search | — |
+| AI agents (Defender + Entra) | Agent inventory | Entra app | AI tools on devices, cloud agent identities, risk rules (unowned, privileged, idle) — built, not yet live-validated | — |
 
 Each integration follows `.env.<platform>` and the thin-server pattern. Read tools first; gated writes only where operationally valuable and clearly worth the risk.
 

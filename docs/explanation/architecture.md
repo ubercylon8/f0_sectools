@@ -137,7 +137,7 @@ no server→server edges (cross-platform correlation happens in *skills*, at the
 agent layer — not in code). No server re-implements a core concern; that is
 [Critical Rule 6](../../CLAUDE.md#critical-rules-never-violate), and it is what
 makes the guarantees auditable — reviewing `core/` reviews the safety posture
-of all nine integrations at once.
+of all ten integrations at once.
 
 What each core package owns:
 

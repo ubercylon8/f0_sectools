@@ -44,8 +44,8 @@ flowchart LR
 
 ## Look it up (reference)
 
-- **[Tool reference](reference/tools/README.md)** — all 59 tools across the
-  9 servers: descriptions, parameters, enums, defaults, gated-write badges.
+- **[Tool reference](reference/tools/README.md)** — all 63 tools across the
+  10 servers: descriptions, parameters, enums, defaults, gated-write badges.
   *Generated from the live tool registries; CI fails if it drifts.*
 - **[Skills catalog](reference/skills.md)** — all 30 portable skills, by
   platform. *Generated from `SKILL.md` frontmatter.*

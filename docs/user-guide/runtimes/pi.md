@@ -74,7 +74,7 @@ replace the placeholder path with your checkout:
 }
 ```
 
-(The shipped file wires all nine servers, including `f0-pa-actions` — the
+(The shipped file wires all ten servers, including `f0-pa-actions` — the
 gated-write ProjectAchilles companion, whose write tools stay inert without
 `PROJECTACHILLES_ALLOW_WRITE=true` and a per-action confirmation token.)
 
@@ -96,7 +96,7 @@ chmod +x .git/hooks/post-merge
 ```
 
 **Scope.** The default is project-level, because `pi-mcp-extension` reads
-`<cwd>/.pi/mcp.json` and lets it win over the global config: the nine servers
+`<cwd>/.pi/mcp.json` and lets it win over the global config: the ten servers
 then load only when pi runs in this checkout, instead of putting their tool
 schemas in front of the model in every unrelated pi session. Pass
 `--pi-home ~/.pi/agent` if you do want them everywhere — that directory must

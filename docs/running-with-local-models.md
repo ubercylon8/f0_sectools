@@ -2,7 +2,7 @@
 
 f0_sectools is designed so a **small, local model** drives the security tools with
 **no data leaving your host**. This page shows how the pieces fit and how to wire
-the nine f0_sectools MCP servers to a locally-served model.
+the ten f0_sectools MCP servers to a locally-served model.
 
 ## Architecture
 
@@ -27,7 +27,7 @@ the nine f0_sectools MCP servers to a locally-served model.
 └───────────────────────────┘
 ```
 
-Grouped by credential family, not drawn as nine literal boxes: the
+Grouped by credential family, not drawn as ten literal boxes: the
 **Microsoft-platform group** (defender, entra, intune, purview, sentinel) each
 authenticate to your tenant via an Entra app registration (its own
 `.env.<platform>` — client ID/secret and tenant ID are not shared across
@@ -44,7 +44,7 @@ Two distinct components:
    the MCP tool schemas to the model, executes the tool calls the model returns
    against the f0_sectools MCP servers, and feeds results back. vLLM/llama.cpp do
    **not** speak MCP themselves; the orchestrator bridges model ↔ MCP. Nothing
-   requires connecting all nine servers at once — point the orchestrator at
+   requires connecting all ten servers at once — point the orchestrator at
    whichever subset covers the platforms you actually run; each server is
    independent (its own `.env.<platform>`, its own process).
 
@@ -77,7 +77,7 @@ llama-server -m gpt-oss-20b.gguf --jinja --port 8000
 ## 2. Configure credentials (never committed)
 
 Each server loads only its own `.env.<platform>` — copy the template for
-whichever platforms you actually run; you do not need all nine to get started:
+whichever platforms you actually run; you do not need all ten to get started:
 
 ```bash
 cp servers/defender-mcp/.env.defender.example           .env.defender     # fill in values

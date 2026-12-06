@@ -7,12 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **`f0-agents-mcp`, a tenth server (built, not yet live-validated)** — a read-only
+  inventory of the AI agents a tenant shows: `get_agent_summary` (counts and the
+  risk rules that fire), `list_endpoint_agents` (AI tools found on devices),
+  `list_cloud_agents` (agent identities and agent-tagged service principals) and
+  `get_agent` (one agent with its complete reach). One snapshot is collected
+  through Microsoft Graph, shared by the four tools and kept for five minutes.
+  It reads `.env.agents` only. The library now has 63 tools.
 - **Defender `get_incident`** — one incident with the alerts that belong to it,
   plus the hosts and accounts those alerts name (read-only, at most 25 alerts,
   with a note when the incident has more). Until now no tool said which alerts
   belong to which incident: `list_alerts` is tenant-wide and carries no incident
   id, so a model asked to triage an incident had to guess. Defender now has
-  eight tools; the library has 59.
+  eight tools; the library has 63.
 - **Answer eval** (`evals/agentic_scorecard.py`, `evals/grounding.py`) — the
   multi-step skill eval now also reads the model's written answer. It reports
   whether the answer names the right alerts and hosts for an incident

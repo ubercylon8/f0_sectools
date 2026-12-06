@@ -1,6 +1,6 @@
 # Sample findings — one per server
 
-One representative finding from each of the nine MCP servers, showing the
+One representative finding from each of the ten MCP servers, showing the
 **same normalized shape** regardless of platform — the point of the
 [findings schema](../../docs/explanation/findings-schema.md). All values are
 fictional (example.com-style hosts and GUIDs); shapes mirror what the

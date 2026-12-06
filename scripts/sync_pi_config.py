@@ -9,7 +9,7 @@ it to the repo copy so it can never drift. Idempotent — run it after every
     chmod +x .git/hooks/post-merge
 
 The default is PROJECT scope. pi-mcp-extension reads `<cwd>/.pi/mcp.json` and
-lets it win over the global config, so the nine servers load only when pi runs
+lets it win over the global config, so the ten servers load only when pi runs
 in this checkout instead of putting 40-odd SOC tool schemas in front of the
 model in every unrelated session. `--pi-home ~/.pi/agent` installs them
 globally instead; that directory must already exist (a missing one means pi

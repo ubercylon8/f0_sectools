@@ -97,7 +97,7 @@ def test_redact_finding_still_applies_value_patterns():
 # `redact_obj`), so the evidence-key-hint pass runs on the live tool-output path
 # -- not only on the generated-report path (`core/reports/emit.py`). `_render`
 # is a module-private helper with no server-specific behaviour to exercise, so
-# this is one parametrised test over every server module rather than nine
+# this is one parametrised test over every server module rather than ten
 # near-identical copies.
 _SERVER_RENDER_MODULES = [
     "f0_defender_mcp.server",
