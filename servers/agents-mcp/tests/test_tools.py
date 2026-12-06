@@ -105,12 +105,21 @@ def test_summary_says_which_rules_were_not_evaluated_and_why():
                    for f in out)
 
 
-@pytest.mark.parametrize("read", READS)
+@pytest.mark.parametrize("read", [r for r in READS if r != "sponsors"])
 def test_summary_reports_a_denied_read_as_a_missing_permission(read):
-    out = tools.get_agent_summary(_snap(_cloud(1), coverage=ALL - {read}), NOW)
+    """Changed in the final-review fix (C2): only a DENIED read (HTTP 403) names a
+    permission; any other cause is a "not read: <cause>" posture finding, and
+    sponsors are never a missing permission (test_agents_truthfulness)."""
+    def summary(cause):
+        snap = Snapshot((_cloud(1),), ALL - {read}, (), STAMP, causes={read: cause})
+        return tools.get_agent_summary(snap, NOW)
+
     assert any(READ_PERMISSION[read] in f.title and f.title.startswith("Permission")
-               for f in out)
-    assert tools.get_agent_summary(_snap(_cloud(1)), NOW)[-1].title.count("Permission") == 0
+               for f in summary("denied"))
+    other = summary("error:503")
+    assert not any(f.title.startswith("Permission") for f in other)
+    assert any(f.title.endswith("not read: error:503 — temporarily unavailable") for f in other)
+    assert not any(f.title.startswith("Permission") for f in tools.get_agent_summary(_snap(), NOW))
 
 
 @pytest.mark.parametrize(("key", "which", "risk", "build"), ONE_TO_ONE)

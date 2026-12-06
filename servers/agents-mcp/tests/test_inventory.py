@@ -42,7 +42,9 @@ def test_agent_table_row_without_device_or_identity_is_a_cloud_agent():
     assert len(out) == 2
     only = out[1]
     assert only.kind == "cloud_agent" and only.platform == "CopilotStudio"
-    assert "no Entra identity found" in only.notes
+    # nothing about its directory status was read; the tools add the identity note
+    # from the snapshot's coverage (test_agents_truthfulness, I3)
+    assert only.status == "unknown"
 
 
 def test_agent_table_row_with_a_device_stays_an_endpoint_agent():

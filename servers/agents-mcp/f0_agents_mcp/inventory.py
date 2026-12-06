@@ -4,16 +4,13 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import time
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from types import MappingProxyType
 from typing import Any
 
-from .collect import (
-    collect_defender_agents,
-    collect_entra_reads,
-    collect_process_signals,
-)
+from .collect import read_agent_table, read_entra, read_process_signals
 from .records import AgentRecord
 
 READS = ("agent_table", "process_signals", "principals", "agent_identities", "roles",
@@ -40,8 +37,19 @@ READ_PERMISSION: dict[str, str] = {
 class Snapshot:
     records: tuple[AgentRecord, ...]
     coverage: frozenset[str]  # the READS that succeeded
-    notes: tuple[str, ...]  # one redacted note per read that failed
+    notes: tuple[str, ...]  # one note per read that failed: its label and cause only
     collected_at: str  # ISO, UTC
+    # Why each read outside ``coverage`` was not read: "denied" (HTTP 403),
+    # "error:<status or exception class>", or "not_attempted" (its base read
+    # failed). Read-only; a plain dict passed in is copied and wrapped.
+    causes: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "causes", MappingProxyType(dict(self.causes)))
+
+    def cause(self, read: str) -> str:
+        """The cause for an unread input; "error:unknown" when none was recorded."""
+        return self.causes.get(read, "error:unknown")
 
 
 def process_id(tool: str, device: str, account: str) -> str:
@@ -67,7 +75,7 @@ def merge_agent_table(endpoint: list[AgentRecord], cloud: list[AgentRecord]) -> 
 
     A row with a device is an endpoint agent. A row without one whose
     ``entra_agent_id`` is a collected cloud agent's id is merged into that agent.
-    Any other row is a cloud agent known to Defender only.
+    Any other row is a cloud agent known to Defender only, with status "unknown".
     """
     cloud_by_id = {c.agent_id.lower(): i for i, c in enumerate(cloud) if c.agent_id}
     merged = list(cloud)
@@ -87,10 +95,11 @@ def merge_agent_table(endpoint: list[AgentRecord], cloud: list[AgentRecord]) -> 
             kept.append(row)
             continue
         if at is None:
-            note = "no Entra identity found"
+            # Nothing about its directory status, roles or grants was looked up.
+            # Whether an Entra identity exists depends on what was read, so the
+            # tools add that note from the snapshot's coverage.
             defender_only.append(replace(
-                row, kind="cloud_agent", device_type="Cloud",
-                notes="; ".join(n for n in (row.notes, note) if n)))
+                row, kind="cloud_agent", device_type="Cloud", status="unknown"))
             continue
         target = _add_reach(merged[at], row.reach)
         if "also in Defender's agent table" not in target.notes:
@@ -101,22 +110,22 @@ def merge_agent_table(endpoint: list[AgentRecord], cloud: list[AgentRecord]) -> 
 
 
 async def collect_snapshot(gc: Any, *, days: int = 7, now: datetime | None = None) -> Snapshot:
-    (table, table_note), (procs, procs_note), (cloud, cloud_notes, cloud_cov) = (
-        await asyncio.gather(
-            collect_defender_agents(gc),
-            collect_process_signals(gc, days),
-            collect_entra_reads(gc)))
-    coverage = set(cloud_cov)
-    notes = list(cloud_notes)
-    for name, note in (("agent_table", table_note), ("process_signals", procs_note)):
-        if note:
-            notes.append(note)
-        else:
-            coverage.add(name)
-    process = [replace(r, agent_id=process_id(r.product, r.device, r.owner)) for r in procs]
-    records = merge_agent_table(table, cloud) + process
+    """Collect every read once. ``now`` stamps the snapshot; when it is None the
+    wall clock is read here (the server passes nothing, tests pass a fixed time)."""
+    table, procs, cloud = await asyncio.gather(
+        read_agent_table(gc), read_process_signals(gc, days), read_entra(gc))
+    coverage = table.coverage | procs.coverage | cloud.coverage
+    causes = {**cloud.causes, **table.causes, **procs.causes}
+    for read in READS:  # every unread input carries a cause, even an unforeseen one
+        if read not in coverage:
+            causes.setdefault(read, "error:unknown")
+    notes = cloud.notes + table.notes + procs.notes
+    process = [replace(r, agent_id=process_id(r.product, r.device, r.owner))
+               for r in procs.records]
+    records = merge_agent_table(table.records, cloud.records) + process
     stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat()
-    return Snapshot(tuple(records), frozenset(coverage), tuple(notes), stamp)
+    return Snapshot(tuple(records), frozenset(coverage), tuple(notes), stamp,
+                    causes={r: c for r, c in causes.items() if r not in coverage})
 
 
 class SnapshotCache:

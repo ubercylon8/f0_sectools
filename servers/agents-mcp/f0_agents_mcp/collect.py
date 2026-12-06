@@ -1,10 +1,15 @@
-"""Read-only collectors: Defender hunting and Microsoft Graph, each degrading to a note."""
+"""Read-only collectors: Defender hunting and Microsoft Graph, each degrading to a note.
+
+Every failed read is recorded with a CAUSE, decided in one place (``cause_of``):
+``denied`` (HTTP 403), ``error:<status code>`` or ``error:<exception class>``, or
+``not_attempted`` when the read it depends on failed. A cause and a note never
+hold an exception's message or a response body: those can carry secrets.
+"""
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
 from typing import Any, cast
-
-from f0_sectools_core.redaction.redact import redact_text
 
 from .records import (
     AgentRecord,
@@ -19,6 +24,12 @@ AGENT_IDENTITY_PATH = "/servicePrincipals/microsoft.graph.agentIdentity"
 AGENT_USER_PATH = "/users/microsoft.graph.agentUser"
 # Beta endpoint; GraphClient passes an absolute URL through unchanged.
 SIGN_IN_ACTIVITY_URL = "https://graph.microsoft.com/beta/reports/servicePrincipalSignInActivities"
+
+# The Entra reads, in the order they are made. The first is the base read: when it
+# fails, every other one is "not_attempted".
+ENTRA_READS = ("principals", "agent_identities", "roles", "app_permissions", "owners",
+               "sponsors", "grants", "agent_users", "sign_ins")
+NOT_ATTEMPTED = "not_attempted"
 
 # A command-line match only counts when the process is a runtime that could be
 # RUNNING the tool. The first live run matched on any command line and reported
@@ -53,9 +64,31 @@ DeviceProcessEvents
 _AGENTS_KQL = "AgentsInfo | summarize arg_max(Timestamp, *) by AgentId"
 
 
-def _note(source: str, exc: Exception) -> str:
-    status = getattr(exc, "status", "")
-    return redact_text(f"{source} unavailable: {status} {type(exc).__name__}: {exc}")[:240]
+def cause_of(exc: BaseException) -> str:
+    """Why a read failed: ``denied``, ``error:<status>`` or ``error:<class name>``.
+
+    Only a status code or a class name: never the message, which can hold a
+    response body.
+    """
+    status = getattr(exc, "status", None)
+    if isinstance(status, int) and not isinstance(status, bool):
+        return "denied" if status == 403 else f"error:{status}"
+    return f"error:{type(exc).__name__}"
+
+
+def _note(source: str, cause: str) -> str:
+    return f"{source} unavailable: {cause}"
+
+
+@dataclass
+class Collected:
+    """What one source produced: records, notes, the reads that succeeded, and a
+    cause for every read of the source that did not."""
+
+    records: list[AgentRecord] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    coverage: frozenset[str] = frozenset()
+    causes: dict[str, str] = field(default_factory=dict)
 
 
 async def _hunt(gc: Any, kql: str) -> list[dict[str, Any]]:
@@ -63,23 +96,47 @@ async def _hunt(gc: Any, kql: str) -> list[dict[str, Any]]:
     return resp.get("results") or []
 
 
-async def collect_defender_agents(gc: Any) -> tuple[list[AgentRecord], str]:
+async def read_agent_table(gc: Any) -> Collected:
+    """Defender's agent table (read ``agent_table``)."""
     try:
-        return parse_defender_agents(await _hunt(gc, _AGENTS_KQL)), ""
+        records = parse_defender_agents(await _hunt(gc, _AGENTS_KQL))
     except Exception as e:  # noqa: BLE001 — every source degrades to a note
-        return [], _note("defender agent table", e)
+        cause = cause_of(e)
+        return Collected(notes=[_note("defender agent table", cause)],
+                         causes={"agent_table": cause})
+    return Collected(records=records, coverage=frozenset({"agent_table"}))
+
+
+async def read_process_signals(gc: Any, days: int = 7) -> Collected:
+    """Agent runtimes seen in process events (read ``process_signals``)."""
+    try:
+        records = parse_process_signals(await _hunt(gc, _PROCESS_KQL.format(days=int(days))))
+    except Exception as e:  # noqa: BLE001
+        cause = cause_of(e)
+        return Collected(notes=[_note("endpoint process signals", cause)],
+                         causes={"process_signals": cause})
+    return Collected(records=records, coverage=frozenset({"process_signals"}))
+
+
+async def collect_defender_agents(gc: Any) -> tuple[list[AgentRecord], str]:
+    got = await read_agent_table(gc)
+    return got.records, "; ".join(got.notes)
 
 
 async def collect_process_signals(gc: Any, days: int = 7) -> tuple[list[AgentRecord], str]:
-    try:
-        return parse_process_signals(await _hunt(gc, _PROCESS_KQL.format(days=int(days)))), ""
-    except Exception as e:  # noqa: BLE001
-        return [], _note("endpoint process signals", e)
+    got = await read_process_signals(gc, days)
+    return got.records, "; ".join(got.notes)
 
 
 def _people(page: dict[str, Any]) -> list[str]:
-    return [str(o.get("userPrincipalName") or o.get("displayName"))
-            for o in page.get("value") or []]
+    """Owner or sponsor names. An object with neither name field is not a person."""
+    out = []
+    for o in page.get("value") or []:
+        if isinstance(o, dict):
+            name = o.get("userPrincipalName") or o.get("displayName")
+            if name:
+                out.append(str(name))
+    return out
 
 
 async def _related_people(gc: Any, ids: list[str], template: str) -> dict[str, list[str]]:
@@ -106,73 +163,102 @@ def _newest_sign_ins(rows: list[dict[str, Any]]) -> dict[str, str]:
     return out
 
 
-async def collect_entra_reads(gc: Any) -> tuple[list[AgentRecord], list[str], frozenset[str]]:
-    """Agent identities plus agent-tagged principals, with one note per failed read.
+async def _role_reads(gc: Any) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    names = {d["id"]: d.get("displayName", "role") for d in
+             await gc.get_all("/roleManagement/directory/roleDefinitions")}
+    return names, await gc.get_all("/roleManagement/directory/roleAssignments")
 
-    Losing the base principal list, roles, app permissions or owners fails the
-    source (no records, empty coverage). The newer Agent ID pieces (identity
-    list, sponsors, agent users, delegated grants, sign-in activity) each degrade
-    to a note, so a tenant without ``AgentIdentity.Read.All`` still gets the
-    tag-based result. The third value names the reads that succeeded.
+
+async def _app_permission_reads(gc: Any, ids: set[str]) -> dict[str, list[str]]:
+    perms: dict[str, list[str]] = {}
+    graph = (await gc.get("/servicePrincipals", params={
+        "$filter": f"appId eq '{GRAPH_APP_ID}'", "$select": "id,appRoles"})).get("value") or []
+    if graph:
+        values = {r["id"]: r.get("value") for r in graph[0].get("appRoles") or []}
+        for a in await gc.get_all(f"/servicePrincipals/{graph[0]['id']}/appRoleAssignedTo",
+                                  params={"$top": 999}):
+            if a.get("principalId") in ids:
+                perms.setdefault(a["principalId"], []).append(
+                    str(values.get(a.get("appRoleId"), "unknown")))
+    return perms
+
+
+async def read_entra(gc: Any) -> Collected:
+    """Agent identities plus agent-tagged principals, with a cause per failed read.
+
+    The service-principal list is the base read: losing it fails the source (no
+    records, every other Entra read ``not_attempted``). Every other read degrades
+    on its own (roles, app permissions, owners, the Agent ID pieces, grants,
+    sign-in activity), so a tenant without ``AgentIdentity.Read.All`` still gets
+    the tag-based result, and the rules that need a lost read are not evaluated.
     """
     notes: list[str] = []
     done: set[str] = set()
+    causes: dict[str, str] = {}
 
     async def optional(name: str, label: str, call: Any, default: Any) -> Any:
         try:
             result = await call
-        except Exception as e:  # noqa: BLE001 — optional enrichment degrades to a note
-            notes.append(_note(label, e))
+        except Exception as e:  # noqa: BLE001 — each read degrades to a note
+            causes[name] = cause_of(e)
+            notes.append(_note(label, causes[name]))
             return default
         done.add(name)
         return result
+
+    def failed(name: str, label: str, e: BaseException) -> Collected:
+        cause = cause_of(e)
+        rest = {r: NOT_ATTEMPTED for r in ENTRA_READS if r != name}
+        return Collected(notes=[*notes, _note(label, cause)],
+                         causes={**rest, **causes, name: cause})
 
     try:
         sps = await gc.get_all("/servicePrincipals", params={
             "$select": "id,appId,displayName,tags,createdDateTime,accountEnabled,"
                        "appOwnerOrganizationId",
             "$top": 999})
-        by_id = {s["id"]: s for s in sps}
+    except Exception as e:  # noqa: BLE001
+        return failed("principals", "entra service principals", e)
+    done.add("principals")
+
+    try:
+        by_id = {s["id"]: s for s in sps if s.get("id")}
         by_app = {s.get("appId"): s for s in sps if s.get("appId")}
-        agents = {s["id"]: s for s in sps if is_agent_tagged(s.get("tags"))}
+        agents = {s["id"]: s for s in sps if s.get("id") and is_agent_tagged(s.get("tags"))}
 
         identities = await optional(
             "agent_identities", "entra agent identity list (needs AgentIdentity.Read.All)",
             gc.get_all(AGENT_IDENTITY_PATH), [])
+        identity_ids = [a["id"] for a in identities if isinstance(a, dict) and a.get("id")]
         for a in identities:
-            # The cast endpoint omits appId; the plain principal row supplies it.
-            agents[a["id"]] = {**by_id.get(a["id"], {}), **a}
+            if isinstance(a, dict) and a.get("id"):
+                # The cast endpoint omits appId; the plain principal row supplies it.
+                agents[a["id"]] = {**by_id.get(a["id"], {}), **a}
         ids = set(agents)
-        identity_ids = [a["id"] for a in identities]
 
-        role_names = {d["id"]: d.get("displayName", "role") for d in
-                      await gc.get_all("/roleManagement/directory/roleDefinitions")}
-        assignments = await gc.get_all("/roleManagement/directory/roleAssignments")
+        role_names, assignments = await optional(
+            "roles", "entra directory roles", _role_reads(gc), ({}, []))
         roles: dict[str, list[str]] = {}
         for a in assignments:
             if a.get("principalId") in ids:
                 roles.setdefault(a["principalId"], []).append(
                     role_names.get(a.get("roleDefinitionId"), "role"))
 
-        perms: dict[str, list[str]] = {}
-        graph = (await gc.get("/servicePrincipals", params={
-            "$filter": f"appId eq '{GRAPH_APP_ID}'", "$select": "id,appRoles"})).get("value") or []
-        if graph:
-            values = {r["id"]: r.get("value") for r in graph[0].get("appRoles") or []}
-            for a in await gc.get_all(f"/servicePrincipals/{graph[0]['id']}/appRoleAssignedTo",
-                                      params={"$top": 999}):
-                if a.get("principalId") in ids:
-                    perms.setdefault(a["principalId"], []).append(
-                        str(values.get(a.get("appRoleId"), "unknown")))
+        perms = await optional("app_permissions", "entra application permissions",
+                               _app_permission_reads(gc, ids), {})
 
-        owners = await _related_people(gc, sorted(ids), "/servicePrincipals/{id}/owners")
-        sponsors = await optional(
-            "sponsors", "entra agent sponsors",
-            _related_people(gc, identity_ids,
-                            "/servicePrincipals/{id}/microsoft.graph.agentIdentity/sponsors"),
-            {})
-        if "agent_identities" not in done:
-            done.discard("sponsors")  # no identity list, so nothing was asked
+        owners = await optional("owners", "entra owners", _related_people(
+            gc, sorted(ids), "/servicePrincipals/{id}/owners"), None)
+
+        if "agent_identities" in done:
+            sponsors = await optional(
+                "sponsors", "entra agent sponsors",
+                _related_people(gc, identity_ids,
+                                "/servicePrincipals/{id}/microsoft.graph.agentIdentity/sponsors"),
+                {})
+        else:
+            causes["sponsors"] = NOT_ATTEMPTED  # no identity list, so nothing to ask
+            sponsors = {}
 
         delegated: dict[str, list[str]] = {}
         tenant_wide: set[str] = set()
@@ -188,10 +274,11 @@ async def collect_entra_reads(gc: Any) -> tuple[list[AgentRecord], list[str], fr
         users = await optional(
             "agent_users", "entra agent users", gc.get_all(AGENT_USER_PATH, params={
                 "$select": "id,identityParentId"}), [])
-        parent_of = {u["id"]: u.get("identityParentId") for u in users}
+        parent_of = {u["id"]: u.get("identityParentId") for u in users
+                     if isinstance(u, dict) and u.get("id")}
         for parent in parent_of.values():
             if parent in ids:
-                agent_user_roles.setdefault(parent, [])
+                agent_user_roles.setdefault(cast(str, parent), [])
         for a in assignments:
             parent = parent_of.get(a.get("principalId"))
             if parent in ids:
@@ -209,10 +296,15 @@ async def collect_entra_reads(gc: Any) -> tuple[list[AgentRecord], list[str], fr
             tenant_wide_sps=tenant_wide if grants is not None else None,
             last_sign_in_by_app=(
                 _newest_sign_ins(sign_in_rows) if sign_in_rows is not None else None))
-        done |= {"principals", "roles", "app_permissions", "owners"}
-        return records, notes, frozenset(done)
-    except Exception as e:  # noqa: BLE001
-        return [], [_note("entra agent identities", e)], frozenset()
+    except Exception as e:  # noqa: BLE001 — an odd shape in our own processing
+        return failed("principals", "entra agent identities", e)
+    return Collected(records=records, notes=notes, coverage=frozenset(done), causes=causes)
+
+
+async def collect_entra_reads(gc: Any) -> tuple[list[AgentRecord], list[str], frozenset[str]]:
+    """``read_entra`` as (records, notes, the reads that succeeded)."""
+    got = await read_entra(gc)
+    return got.records, got.notes, got.coverage
 
 
 async def collect_entra_agents(gc: Any) -> tuple[list[AgentRecord], str, frozenset[str]]:

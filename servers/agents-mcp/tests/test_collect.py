@@ -29,7 +29,7 @@ async def test_collectors_degrade_to_a_note_instead_of_raising():
         records, note, *coverage = await collector(client)
         assert not any(coverage)  # a failed source reports no successful read
         assert records == []
-        assert "403" in note
+        assert "denied" in note and "Insufficient" not in note  # a cause, never the message
 
 
 class _EntraFake:
@@ -92,7 +92,7 @@ async def test_collect_entra_agents_keeps_tagged_results_when_agent_id_is_denied
     fake = _EntraFake(deny=("agentIdentity", "agentUser"))
     records, note, _ = await collect.collect_entra_agents(fake)
     assert [r.agent_id for r in records] == ["sp-tag"]
-    assert "403" in note and "AgentIdentity.Read.All" in note
+    assert "denied" in note and "AgentIdentity.Read.All" in note
 
 
 class _GrantsAndSignIns(_EntraFake):

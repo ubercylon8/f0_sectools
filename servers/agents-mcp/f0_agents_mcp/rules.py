@@ -38,40 +38,50 @@ class Rule:
     action: str  # one sentence for recommended_action
     # Reads whose absence leaves the rule evaluated but its member list possibly short.
     partial_without: frozenset[str] = frozenset()
+    # The rule is also evaluated when at least ONE of these was read (and all of
+    # ``needs`` were); empty means no such alternative.
+    needs_one_of: frozenset[str] = frozenset()
 
 
 # The reads reach is built from; without one, a reach-based list may be short.
 _REACH_READS = frozenset({"roles", "app_permissions", "grants", "agent_users"})
+# Agent identities that are not agent-tagged come only from this read; without it
+# every cloud rule's member list may be short.
+_IDENTITIES = frozenset({"agent_identities"})
+_ENDPOINT_SOURCES = frozenset({"agent_table", "process_signals"})
 
 RULES: tuple[Rule, ...] = (
     Rule("unowned_with_reach", "Unowned agent with reach", Severity.high, "cloud",
          frozenset({"owners"}),
          "Assign an owner or sponsor to this agent, or remove its roles, permissions and grants.",
-         _REACH_READS),
+         _REACH_READS | _IDENTITIES),
     Rule("takeover", "Agent can take over the tenant", Severity.high, "cloud",
          frozenset({"roles", "app_permissions"}),
          "Remove the privileged role or Graph permission, or confirm the agent needs it.",
-         frozenset({"agent_users"})),
+         frozenset({"agent_users"}) | _IDENTITIES),
     Rule("auto_approve_on_server", "Self-approving agent on a server", Severity.high,
          "endpoint", frozenset({"agent_table"}),
          "Turn auto-approve off for this agent or remove it from the server."),
     Rule("unowned", "Unowned agent", Severity.medium, "cloud", frozenset({"owners"}),
-         "Assign an owner or sponsor to this agent."),
+         "Assign an owner or sponsor to this agent.", _IDENTITIES),
     Rule("tenant_wide_grant", "Tenant-wide delegated grant", Severity.medium, "cloud",
          frozenset({"grants"}),
-         "Replace the all-principals consent with a grant scoped to the users who need it."),
+         "Replace the all-principals consent with a grant scoped to the users who need it.",
+         _IDENTITIES),
     Rule("auto_approve", "Self-approving agent", Severity.medium, "endpoint",
          frozenset({"agent_table"}),
          "Turn auto-approve off so a person approves what the agent runs."),
-    Rule("on_server", "Agent on a server", Severity.medium, "endpoint",
-         frozenset({"agent_table"}),
-         "Confirm an AI agent belongs on this server, or remove it."),
+    # Members come from the agent table (device type) and from process signals
+    # (servers running an agent runtime): evaluated when either was read.
+    Rule("on_server", "Agent on a server", Severity.medium, "endpoint", frozenset(),
+         "Confirm an AI agent belongs on this server, or remove it.",
+         _ENDPOINT_SOURCES, needs_one_of=_ENDPOINT_SOURCES),
     Rule("idle_with_reach", "Idle agent with reach", Severity.medium, "cloud",
          frozenset({"sign_ins"}),
          "Disable or delete this agent if it is no longer used, or record why it is kept.",
-         _REACH_READS),
+         _REACH_READS | _IDENTITIES),
     Rule("disabled", "Disabled agent", Severity.info, "cloud", frozenset({"principals"}),
-         "Delete the agent if it is not coming back."),
+         "Delete the agent if it is not coming back.", _IDENTITIES),
 )
 
 _ORDER = (Severity.info, Severity.low, Severity.medium, Severity.high, Severity.critical)
@@ -152,13 +162,26 @@ def _holds(key: str, record: AgentRecord, now: datetime, state: str) -> bool:
     return False
 
 
+def evaluable(rule: Rule, coverage: frozenset[str]) -> bool:
+    """Every read in ``needs`` succeeded, and one of ``needs_one_of`` if it names any."""
+    return rule.needs <= coverage and (not rule.needs_one_of or bool(rule.needs_one_of & coverage))
+
+
+def missing_for(rule: Rule, coverage: frozenset[str]) -> frozenset[str]:
+    """The unread inputs that keep ``rule`` from being evaluated."""
+    missing = rule.needs - coverage
+    if rule.needs_one_of and not rule.needs_one_of & coverage:
+        missing |= rule.needs_one_of
+    return missing
+
+
 def matched(record: AgentRecord, coverage: frozenset[str], now: datetime) -> list[Rule]:
     """The rules this record matches, in table order, skipping unread inputs."""
     cloud = record.kind == "cloud_agent"
     state = owner_state(record, coverage)
     out: list[Rule] = []
     for rule in RULES:
-        if (rule.applies_to == "cloud") != cloud or not rule.needs <= coverage:
+        if (rule.applies_to == "cloud") != cloud or not evaluable(rule, coverage):
             continue
         if not _holds(rule.key, record, now, state):
             continue
@@ -175,9 +198,9 @@ def severity_of(record: AgentRecord, coverage: frozenset[str], now: datetime) ->
 
 
 def not_evaluated(coverage: frozenset[str]) -> list[Rule]:
-    return [r for r in RULES if not r.needs <= coverage]
+    return [r for r in RULES if not evaluable(r, coverage)]
 
 
 def incomplete(coverage: frozenset[str]) -> list[Rule]:
     """Evaluated rules whose member list may be short for want of a read."""
-    return [r for r in RULES if r.needs <= coverage and not r.partial_without <= coverage]
+    return [r for r in RULES if evaluable(r, coverage) and not r.partial_without <= coverage]

@@ -247,7 +247,6 @@ def test_a_rule_whose_read_is_missing_is_never_reported():
     cases = {
         "tenant_wide_grant": (_cloud(tenant_wide_grant="true"), "grants"),
         "auto_approve": (_endpoint(auto_approve="true"), "agent_table"),
-        "on_server": (_endpoint(device_type="Server"), "agent_table"),
         "auto_approve_on_server": (
             _endpoint(auto_approve="true", device_type="Server"), "agent_table"),
         "unowned": (_cloud(owner="unowned"), "owners"),
@@ -255,17 +254,21 @@ def test_a_rule_whose_read_is_missing_is_never_reported():
         "takeover": (_cloud(reach="role:Global Administrator"), "roles"),
         "disabled": (_cloud(status="disabled"), "principals"),
     }
-    for key, (rec, read) in cases.items():
-        cov = ALL - {read}
+    # on_server is evaluated from either endpoint read (I2): it needs both missing
+    cases["on_server"] = (_endpoint(device_type="Server"), "agent_table", "process_signals")
+    for key, (rec, *reads) in cases.items():
+        cov = ALL - set(reads)
         assert key not in _keys(rec, cov), key
         assert key in [x.key for x in rules.not_evaluated(cov)], key
         assert key in _keys(rec, ALL), key
+    assert "on_server" not in [x.key for x in rules.not_evaluated(ALL - {"agent_table"})]
 
 
 def test_everything_is_evaluated_with_full_coverage_and_needs_are_real_reads():
     assert rules.not_evaluated(ALL) == []
     for rule in rules.RULES:
-        assert rule.needs <= ALL and rule.needs
+        assert rule.needs <= ALL and rule.needs_one_of <= ALL
+        assert rule.needs or rule.needs_one_of
     assert [r.key for r in rules.not_evaluated(frozenset())] == [r.key for r in rules.RULES]
 
 

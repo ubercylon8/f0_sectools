@@ -185,7 +185,16 @@ def accountable_party(owners: list[str], sponsors: list[str]) -> str:
     a sponsor, should count.
     """
     people = list(owners) + [f"sponsor:{s}" for s in sponsors]
-    return "; ".join(people) if people else "unowned"
+    if not people:
+        return "unowned"
+    shown = "; ".join(p[:_PERSON_CAP] for p in people[:_PEOPLE_CAP])
+    if len(people) > _PEOPLE_CAP:
+        shown += f"; +{len(people) - _PEOPLE_CAP} more"
+    return shown
+
+
+# Bounds on the owner string: a few names, each of a sensible length.
+_PEOPLE_CAP, _PERSON_CAP = 5, 50
 
 
 def _status(account_enabled: Any) -> str:
@@ -198,8 +207,9 @@ def parse_entra_agents(
     sps: list[dict[str, Any]],
     roles_by_sp: dict[str, list[str]],
     perms_by_sp: dict[str, list[str]],
-    owners_by_sp: dict[str, list[str]],
+    owners_by_sp: dict[str, list[str]] | None,
     *,
+    owners_unread: frozenset[str] = frozenset(),
     sponsors_by_sp: dict[str, list[str]] | None = None,
     delegated_by_sp: dict[str, list[str]] | None = None,
     agent_user_roles_by_sp: dict[str, list[str]] | None = None,
@@ -211,8 +221,14 @@ def parse_entra_agents(
 
     ``tenant_wide_sps`` is the principals holding an AllPrincipals grant, or None
     when grants were not read. ``last_sign_in_by_app`` maps appId to the newest
-    sign-in time, or is None when sign-in activity was not read.
+    sign-in time, or is None when sign-in activity was not read. ``owners_by_sp``
+    is None when the owner read failed; ``owners_unread`` names the principals
+    whose own owner call failed. Either way such an agent's owner is "unknown"
+    unless a sponsor was read. An agent with no ``appId`` cannot be joined to
+    sign-in activity, so its ``last_sign_in`` is "" (not read), never "never".
     """
+    owners_unknown = owners_by_sp is None
+    owners_by_sp = owners_by_sp or {}
     sponsors_by_sp = sponsors_by_sp or {}
     delegated_by_sp = delegated_by_sp or {}
     agent_user_roles_by_sp = agent_user_roles_by_sp or {}
@@ -243,16 +259,20 @@ def parse_entra_agents(
             platform, creator = _platform_from_tags(tags)
             if creator:
                 notes.append(f"creator tag: {creator}")
+        owner = accountable_party(owners_by_sp.get(sid) or [], sponsors_by_sp.get(sid) or [])
+        if owner == "unowned" and (owners_unknown or sid in owners_unread):
+            owner = "unknown"
+        app_id = str(sp.get("appId") or "")
         out.append(AgentRecord(
             source="entra",
             kind="cloud_agent",
             product=str(sp.get("displayName") or ""),
             platform=platform,
             agent_id=sid,
-            owner=accountable_party(owners_by_sp.get(sid) or [], sponsors_by_sp.get(sid) or []),
+            owner=owner,
             device="",
             device_type="Cloud",
-            identity=str(sp.get("appId") or ""),
+            identity=app_id,
             auto_approve="unknown",
             reach="; ".join(reach),
             reach_count=len(reach),
@@ -261,8 +281,8 @@ def parse_entra_agents(
             status=_status(sp.get("accountEnabled")),
             created=str(sp.get("createdDateTime") or ""),
             last_sign_in=(
-                "" if last_sign_in_by_app is None
-                else last_sign_in_by_app.get(str(sp.get("appId") or ""), "never")),
+                "" if last_sign_in_by_app is None or not app_id
+                else last_sign_in_by_app.get(app_id, "never")),
             tenant_wide_grant=(
                 "unknown" if tenant_wide_sps is None
                 else ("true" if sid in tenant_wide_sps else "false")),
