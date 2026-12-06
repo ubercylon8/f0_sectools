@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **`get_user_risk` (Entra)** — answers "is this user risky" for ONE user, by sign-in name
+  or object id: a leading at-risk / no-active-risk / no-such-user answer, then up to ten
+  active detections (`active_detections` reads `10+` when more exist). Replaces scanning
+  the newest 25 of `list_risky_users`, which missed users beyond the first page.
 - **`f0-agents-mcp`, a tenth server (built, not yet live-validated)** — a read-only
   inventory of the AI agents a tenant shows: `get_agent_summary` (counts and the
   risk rules that fire), `list_endpoint_agents` (AI tools found on devices),

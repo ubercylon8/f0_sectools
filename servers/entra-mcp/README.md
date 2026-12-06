@@ -8,6 +8,7 @@ Read-only [Model Context Protocol](https://modelcontextprotocol.io) server for
 | Tool | Graph endpoint | Permission |
 |------|----------------|------------|
 | `list_risky_users` | `/identityProtection/riskyUsers` | `IdentityRiskyUser.Read.All` (P2) |
+| `get_user_risk` | `/identityProtection/riskyUsers`, `/identityProtection/riskDetections`, `/users` (existence only) | `IdentityRiskyUser.Read.All` (P2); detections need `IdentityRiskEvent.Read.All`; the user read needs `User.Read.All` (degrades to "not permitted") |
 | `list_risk_detections` | `/identityProtection/riskDetections` | `IdentityRiskEvent.Read.All` (P2) |
 | `list_conditional_access_policies` | `/identity/conditionalAccess/policies` | `Policy.Read.All` |
 | `list_privileged_role_assignments` | `/roleManagement/directory/roleAssignments` | `RoleManagement.Read.Directory` |

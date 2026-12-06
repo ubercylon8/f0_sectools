@@ -6,11 +6,12 @@ still produces actionable guidance instead of failing.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from f0_sectools_core.auth.graph import GraphClient, GraphError
+from f0_sectools_core.auth.graph import GraphClient, GraphError, odata_quote
 from f0_sectools_core.graph_errors import map_graph_error
-from f0_sectools_core.paging import clamp_limit, more_available_finding
+from f0_sectools_core.paging import PART_KEY, clamp_limit, more_available_finding
 from f0_sectools_core.schema.findings import (
     Entity,
     EntityKind,
@@ -100,6 +101,30 @@ async def list_risky_users(
     return out
 
 
+def _detection_finding(d: dict[str, Any]) -> Finding:
+    upn = d.get("userPrincipalName") or d.get("id", "unknown")
+    event = d.get("riskEventType", "risk detection")
+    return Finding(
+        source="entra",
+        finding_type=FindingType.risk,
+        severity=_risk(d.get("riskLevel", "none")),
+        title=f"Risk detection: {event} ({upn})",
+        entity=Entity(
+            kind=EntityKind.user,
+            id=str(d.get("userId", "")),
+            name=d.get("userPrincipalName"),
+        ),
+        evidence=[
+            Evidence(key="risk_state", value=str(d.get("riskState", ""))),
+            Evidence(key="detected_at", value=str(d.get("detectedDateTime", ""))),
+        ],
+        recommended_action=RecommendedAction(
+            summary="Investigate the detection; correlate with sign-in logs."
+        ),
+        observed_at=d.get("detectedDateTime"),
+    )
+
+
 async def list_risk_detections(
     gc: GraphClient, limit: int = 25, state: str = "active"
 ) -> list[Finding]:
@@ -116,31 +141,7 @@ async def list_risk_detections(
         raise
     raw = page.get("value", [])
     has_more = bool(page.get("@odata.nextLink"))
-    out: list[Finding] = []
-    for d in raw:
-        upn = d.get("userPrincipalName") or d.get("id", "unknown")
-        event = d.get("riskEventType", "risk detection")
-        out.append(
-            Finding(
-                source="entra",
-                finding_type=FindingType.risk,
-                severity=_risk(d.get("riskLevel", "none")),
-                title=f"Risk detection: {event} ({upn})",
-                entity=Entity(
-                    kind=EntityKind.user,
-                    id=str(d.get("userId", "")),
-                    name=d.get("userPrincipalName"),
-                ),
-                evidence=[
-                    Evidence(key="risk_state", value=str(d.get("riskState", ""))),
-                    Evidence(key="detected_at", value=str(d.get("detectedDateTime", ""))),
-                ],
-                recommended_action=RecommendedAction(
-                    summary="Investigate the detection; correlate with sign-in logs."
-                ),
-                observed_at=d.get("detectedDateTime"),
-            )
-        )
+    out: list[Finding] = [_detection_finding(d) for d in raw]
     out = out[:limit]
     if has_more:
         out.append(more_available_finding("entra", shown=len(out)))
@@ -232,3 +233,172 @@ async def list_privileged_role_assignments(gc: GraphClient, limit: int = 25) -> 
     if has_more:
         out.append(more_available_finding("entra", shown=len(out)))
     return out
+
+
+_GUID = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+_AT_RISK_STATES = {"atrisk", "confirmedcompromised"}
+_DETECTION_CAP = 10
+
+
+def _posture(title: str, evidence: list[Evidence], entity: Entity | None = None) -> Finding:
+    """A leading answer finding for get_user_risk, marked part=summary."""
+    return Finding(
+        source="entra",
+        finding_type=FindingType.posture,
+        severity=Severity.info,
+        title=title,
+        entity=entity,
+        evidence=[Evidence(key=PART_KEY, value="summary"), *evidence],
+    )
+
+
+async def _detections_for(gc: GraphClient, user_id: str) -> tuple[list[Finding], str]:
+    """Up to ten active detections for one user plus an honest count.
+
+    Asks for one more than the cap so a full page is told apart from an exact ten:
+    the count is "10+" whenever more than ten exist (or Graph offers a next page).
+    Any Graph failure is "not read": the caller still has the risk answer.
+    """
+    try:
+        page = await gc.get(
+            "/identityProtection/riskDetections",
+            params={
+                "$top": _DETECTION_CAP + 1,
+                "$orderby": "detectedDateTime desc",
+                "$filter": f"userId eq {odata_quote(user_id)} and ({_ACTIVE_RISK_FILTER})",
+            },
+        )
+    except GraphError:
+        return [], "not read"
+    raw = page.get("value", [])
+    rows = [_detection_finding(d) for d in raw[:_DETECTION_CAP]]
+    if len(raw) > _DETECTION_CAP:
+        return rows, f"{_DETECTION_CAP}+"
+    if page.get("@odata.nextLink"):
+        return rows, f"{len(raw)}+"
+    return rows, str(len(raw))
+
+
+async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
+    user = (user or "").strip()
+    is_id = bool(_GUID.fullmatch(user))
+    if not is_id and not ("@" in user and not any(c.isspace() or c == "\\" for c in user)):
+        shown = user if len(user) <= 80 else user[:80]
+        return [
+            _posture(
+                f"Cannot look up '{shown}': give a sign-in name (name@domain) or an object id",
+                [],
+            )
+        ]
+
+    # 1. The risk record. A name is only ever a $filter value, never a path segment.
+    try:
+        if is_id:
+            try:
+                record: dict[str, Any] | None = await gc.get(
+                    f"/identityProtection/riskyUsers/{user}"
+                )
+            except GraphError as e:
+                if e.status != 404:
+                    raise
+                record = None
+        else:
+            page = await gc.get(
+                "/identityProtection/riskyUsers",
+                params={"$filter": f"userPrincipalName eq {odata_quote(user)}", "$top": 1},
+            )
+            values = page.get("value", [])
+            record = values[0] if values else None
+    except GraphError as e:
+        finding = map_graph_error(e, "entra", "IdentityRiskyUser.Read.All", "Entra risky users")
+        if finding:
+            return [finding]
+        raise
+
+    if record is not None:
+        name = record.get("userPrincipalName") or user
+        entity = Entity(kind=EntityKind.user, id=str(record.get("id") or ""), name=name)
+        state = str(record.get("riskState", ""))
+        updated = str(record.get("riskLastUpdatedDateTime", ""))
+        if state.lower() in _AT_RISK_STATES:
+            level = str(record.get("riskLevel", "none"))
+            rows, count = await _detections_for(gc, str(record.get("id") or ""))
+            head = Finding(
+                source="entra",
+                finding_type=FindingType.risk,
+                severity=_risk(level),
+                title=f"At risk: {name}",
+                entity=entity,
+                evidence=[
+                    Evidence(key=PART_KEY, value="summary"),
+                    Evidence(key="risk_level", value=level),
+                    Evidence(key="risk_state", value=state),
+                    Evidence(key="risk_updated", value=updated),
+                    Evidence(key="active_detections", value=count),
+                ],
+                recommended_action=RecommendedAction(
+                    summary="Review sign-in risk; consider risk-based CA or a password reset."
+                ),
+                observed_at=record.get("riskLastUpdatedDateTime"),
+            )
+            return [head, *rows]
+        return [
+            _posture(
+                f"No active risk: {name}",
+                [
+                    Evidence(key="risk_state", value=state),
+                    Evidence(key="risk_updated", value=updated),
+                ],
+                entity,
+            )
+        ]
+
+    # 2. No record: does the user exist at all?
+    try:
+        if is_id:
+            try:
+                found: dict[str, Any] | None = await gc.get(
+                    f"/users/{user}", params={"$select": "id,userPrincipalName"}
+                )
+            except GraphError as e:
+                if e.status != 404:
+                    raise
+                found = None
+        else:
+            page = await gc.get(
+                "/users",
+                params={
+                    "$filter": f"userPrincipalName eq {odata_quote(user)}",
+                    "$select": "id,userPrincipalName",
+                    "$top": 1,
+                },
+            )
+            values = page.get("value", [])
+            found = values[0] if values else None
+    except GraphError as e:
+        if e.status != 403:
+            raise
+        return [
+            _posture(
+                f"No risk record for {user}; could not confirm the user exists",
+                [
+                    Evidence(key="risk_state", value="none"),
+                    Evidence(key="user_lookup", value="not permitted"),
+                ],
+                Entity(
+                    kind=EntityKind.user, id=user if is_id else "", name=None if is_id else user
+                ),
+            )
+        ]
+    if found is None:
+        return [_posture(f"No Entra user {user}", [Evidence(key="user_lookup", value="not found")])]
+    name = found.get("userPrincipalName") or user
+    return [
+        _posture(
+            f"No active risk: {name}",
+            [Evidence(key="risk_state", value="none")],
+            Entity(kind=EntityKind.user, id=str(found.get("id") or ""), name=name),
+        )
+    ]

@@ -47,6 +47,15 @@ async def list_risky_users(
 
 @mcp.tool()
 @guarded_tool("entra")
+async def get_user_risk(user: str) -> list[dict[str, Any]]:
+    """Risk for ONE user: at risk or not, with their active detections. `user` is a sign-in name (name@domain) or an object id. Use for "is this user risky"; use list_risky_users for "who is risky"."""  # noqa: E501
+    cfg = PlatformConfig.from_env("ENTRA")
+    async with GraphClient(cfg) as gc:
+        return _render(await tools.get_user_risk(gc, user))
+
+
+@mcp.tool()
+@guarded_tool("entra")
 async def list_risk_detections(
     limit: int = 25, state: Literal["active", "all"] = "active"
 ) -> list[dict[str, Any]]:

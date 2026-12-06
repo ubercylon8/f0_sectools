@@ -2,7 +2,7 @@
 
 # `f0-entra` tool reference
 
-Module `f0_entra_mcp.server` · **4 tools** (all read-only) · [server README](../../../servers/entra-mcp/README.md)
+Module `f0_entra_mcp.server` · **5 tools** (all read-only) · [server README](../../../servers/entra-mcp/README.md)
 
 ## `list_risky_users`
 
@@ -18,6 +18,14 @@ indefinitely and which are usually already handled.
 | `state` | `"active"` \| `"all"` | `"active"` |
 
 Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md), [`review-entra-identity-risk`](../../../skills/entra/identity-risk-review/SKILL.md)
+
+## `get_user_risk`
+
+Risk for ONE user: at risk or not, with their active detections. `user` is a sign-in name (name@domain) or an object id. Use for "is this user risky"; use list_risky_users for "who is risky".
+
+| Parameter | Type | Default |
+|---|---|---|
+| `user` | `string` | *(required)* |
 
 ## `list_risk_detections`
 

@@ -2,6 +2,7 @@ import httpx
 import pytest
 import respx
 from f0_entra_mcp.tools import (
+    get_user_risk,
     list_conditional_access_policies,
     list_privileged_role_assignments,
     list_risk_detections,
@@ -299,3 +300,285 @@ async def test_list_risk_detections_state_all_drops_the_filter():
         params = _captured_params(router, "/identityProtection/riskDetections")
     assert "$filter" not in params
     assert params["$orderby"] == "detectedDateTime desc"
+
+
+# --- get_user_risk -----------------------------------------------------------
+
+UID = "11111111-2222-3333-4444-555555555555"
+RISKY = GRAPH + "/identityProtection/riskyUsers"
+DETECTIONS = GRAPH + "/identityProtection/riskDetections"
+USERS = GRAPH + "/users"
+
+
+def _requested(router) -> list[tuple[str, dict[str, str]]]:
+    """(path, params) of every Graph call made, token calls excluded."""
+    return [
+        (call.request.url.path, dict(call.request.url.params))
+        for call in router.calls
+        if "login.microsoftonline.com" not in str(call.request.url)
+    ]
+
+
+def _ev(finding) -> dict[str, str]:
+    return {e.key: e.value for e in finding.evidence}
+
+
+def _detection(i: int) -> dict:
+    return {"id": f"d{i}", "riskEventType": "anonymizedIPAddress", "riskLevel": "high",
+            "riskState": "atRisk", "userId": UID, "userPrincipalName": "ada@corp.example",
+            "detectedDateTime": f"2026-12-0{(i % 9) + 1}T10:00:00Z"}
+
+
+@pytest.mark.asyncio
+async def test_at_risk_user_by_name_leads_with_a_summary_then_detections():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": [{
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskLevel": "high",
+            "riskState": "atRisk", "riskLastUpdatedDateTime": "2026-12-05T08:00:00Z"}]}))
+        router.get(DETECTIONS).mock(
+            return_value=httpx.Response(200, json={"value": [_detection(1), _detection(2)]})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "  ada@corp.example ")
+        reqs = _requested(router)
+    head = findings[0]
+    assert head.finding_type.value == "risk" and head.severity.value == "high"
+    assert head.title == "At risk: ada@corp.example"
+    assert head.entity.kind.value == "user" and head.entity.id == UID
+    assert head.evidence[0].key == "part" and head.evidence[0].value == "summary"
+    ev = _ev(head)
+    assert ev["risk_level"] == "high" and ev["risk_state"] == "atRisk"
+    assert ev["risk_updated"] == "2026-12-05T08:00:00Z" and ev["active_detections"] == "2"
+    assert len(findings) == 3 and all("Risk detection" in f.title for f in findings[1:])
+    # risk read is a filtered collection; detections filter on the id AND the active states
+    assert reqs[0][1]["$filter"] == "userPrincipalName eq 'ada@corp.example'"
+    det = reqs[1][1]
+    assert det["$filter"] == (
+        f"userId eq '{UID}' and (riskState eq 'atRisk' or riskState eq 'confirmedCompromised')"
+    )
+    assert det["$orderby"] == "detectedDateTime desc"
+
+
+@pytest.mark.asyncio
+async def test_at_risk_user_by_object_id_uses_the_record_path():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + UID).mock(return_value=httpx.Response(200, json={
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskLevel": "medium",
+            "riskState": "confirmedCompromised"}))
+        router.get(DETECTIONS).mock(return_value=httpx.Response(200, json={"value": []}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, UID.upper())
+    assert findings[0].title == "At risk: ada@corp.example"
+    assert findings[0].severity.value == "medium"
+    assert _ev(findings[0])["active_detections"] == "0" and len(findings) == 1
+
+
+@pytest.mark.asyncio
+async def test_detections_are_capped_at_ten():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": [{
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskLevel": "high",
+            "riskState": "atRisk"}]}))
+        router.get(DETECTIONS).mock(return_value=httpx.Response(
+            200, json={"value": [_detection(i) for i in range(11)]}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+        top = _requested(router)[1][1]["$top"]
+    assert top == "11"
+    assert len(findings) == 11  # summary + ten rows
+    assert _ev(findings[0])["active_detections"] == "10+"
+
+
+@pytest.mark.asyncio
+async def test_exactly_ten_detections_is_a_true_ten():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": [{
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskState": "atRisk"}]}))
+        router.get(DETECTIONS).mock(return_value=httpx.Response(
+            200, json={"value": [_detection(i) for i in range(10)]}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+    assert _ev(findings[0])["active_detections"] == "10" and len(findings) == 11
+
+
+@pytest.mark.asyncio
+async def test_failed_detections_read_keeps_the_at_risk_answer():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": [{
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskLevel": "high",
+            "riskState": "atRisk"}]}))
+        router.get(DETECTIONS).mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+    assert len(findings) == 1
+    assert findings[0].title == "At risk: ada@corp.example"
+    assert _ev(findings[0])["active_detections"] == "not read"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "state", ["remediated", "dismissed", "confirmedSafe", "none", "someFutureState"]
+)
+async def test_record_with_no_active_risk_shows_the_state_as_graph_spells_it(state):
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": [{
+            "id": UID, "userPrincipalName": "ada@corp.example", "riskLevel": "high",
+            "riskState": state, "riskLastUpdatedDateTime": "2026-01-02T03:04:05Z"}]}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+        reqs = _requested(router)
+    assert len(findings) == 1 and len(reqs) == 1  # no detections, no user read
+    f = findings[0]
+    assert f.finding_type.value == "posture" and f.severity.value == "info"
+    assert f.title == "No active risk: ada@corp.example"
+    assert f.evidence[0].value == "summary"
+    assert _ev(f)["risk_state"] == state
+    assert _ev(f)["risk_updated"] == "2026-01-02T03:04:05Z"
+
+
+@pytest.mark.asyncio
+async def test_no_record_but_user_exists():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": [
+            {"id": UID, "userPrincipalName": "ada@corp.example"}]}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+        reqs = _requested(router)
+    f = findings[0]
+    assert len(findings) == 1 and f.finding_type.value == "posture"
+    assert f.title == "No active risk: ada@corp.example"
+    assert _ev(f)["risk_state"] == "none" and f.entity.id == UID
+    assert reqs[1] == ("/v1.0/users", {
+        "$filter": "userPrincipalName eq 'ada@corp.example'",
+        "$select": "id,userPrincipalName", "$top": "1"})
+
+
+@pytest.mark.asyncio
+async def test_no_record_and_user_read_denied():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+    f = findings[0]
+    assert f.title == "No risk record for ada@corp.example; could not confirm the user exists"
+    assert f.severity.value == "info" and f.finding_type.value == "posture"
+    assert _ev(f)["risk_state"] == "none" and _ev(f)["user_lookup"] == "not permitted"
+
+
+@pytest.mark.asyncio
+async def test_no_such_user_by_name_has_no_entity():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": []}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ghost@corp.example")
+    f = findings[0]
+    assert len(findings) == 1 and f.title == "No Entra user ghost@corp.example"
+    assert _ev(f)["user_lookup"] == "not found" and f.entity is None
+    assert f.severity.value == "info" and f.finding_type.value == "posture"
+
+
+@pytest.mark.asyncio
+async def test_no_such_user_by_object_id_404s_fall_through():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY + "/" + UID).mock(
+            return_value=httpx.Response(404, json={"error": {"message": "not found"}})
+        )
+        router.get(USERS + "/" + UID).mock(
+            return_value=httpx.Response(404, json={"error": {"message": "not found"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, UID)
+        reqs = _requested(router)
+    assert findings[0].title == f"No Entra user {UID}"
+    assert reqs[1] == (f"/v1.0/users/{UID}", {"$select": "id,userPrincipalName"})
+
+
+@pytest.mark.asyncio
+async def test_risk_read_403_maps_to_a_permission_finding():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "ada@corp.example")
+    assert len(findings) == 1 and "IdentityRiskyUser.Read.All" in findings[0].title
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", ["jdoe", "CORP\\jdoe", "", "   ", "a b@corp.example"])
+async def test_account_name_makes_no_graph_call(bad):
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, bad)
+        assert _requested(router) == []
+    f = findings[0]
+    assert len(findings) == 1 and f.entity is None and list(_ev(f)) == ["part"]
+    assert f.title == (
+        f"Cannot look up '{bad.strip()}': give a sign-in name (name@domain) or an object id"
+    )
+
+
+@pytest.mark.asyncio
+async def test_cannot_look_up_echo_is_truncated_to_80_characters():
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        async with GraphClient(CFG) as gc:
+            findings = await get_user_risk(gc, "x" * 200)
+    assert "'" + "x" * 80 + "'" in findings[0].title and "x" * 81 not in findings[0].title
+
+
+@pytest.mark.asyncio
+async def test_quote_in_a_sign_in_name_is_doubled():
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": []}))
+        async with GraphClient(CFG) as gc:
+            await get_user_risk(gc, "o'brien@corp.example")
+        reqs = _requested(router)
+    assert reqs[0][1]["$filter"] == "userPrincipalName eq 'o''brien@corp.example'"
+    assert reqs[1][1]["$filter"] == "userPrincipalName eq 'o''brien@corp.example'"
+
+
+@pytest.mark.asyncio
+async def test_guest_style_name_is_only_ever_a_filter_value_never_a_path():
+    name = "a.b_partner.example#EXT#@corp.example"
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": []}))
+        async with GraphClient(CFG) as gc:
+            await get_user_risk(gc, name)
+        reqs = _requested(router)
+    assert [p for p, _ in reqs] == ["/v1.0/identityProtection/riskyUsers", "/v1.0/users"]
+    assert all("EXT" not in p and "partner" not in p for p, _ in reqs)
+    assert all(q["$filter"] == f"userPrincipalName eq '{name}'" for _, q in reqs)
+
+
+@pytest.mark.asyncio
+async def test_server_registers_get_user_risk():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    assert "get_user_risk" in tools
+    props = tools["get_user_risk"].input_schema["properties"]
+    assert list(props) == ["user"] and props["user"]["type"] == "string"
