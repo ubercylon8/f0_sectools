@@ -1,7 +1,9 @@
 # Design: an agent-inventory server (`agents-mcp`)
 
-**Status:** draft for the operator's approval. Nothing is built.
+**Status:** approved by the operator on 2026-12-06, with the designer's three
+picks below accepted as written. Nothing is built.
 **Date:** 2026-12-06
+**Plan:** `docs/superpowers/plans/2026-12-06-agents-mcp.md`
 
 ## Intent and why
 
@@ -18,11 +20,11 @@ accountable person for every agent, non-human identities that can take over the
 tenant, guardrails on agents). Its agent rules were ported from this repository's
 script. This design gives the same answers to a model, as findings.
 
-## Decisions the operator has not made yet
+## Decisions the operator approved
 
-The operator said "start" without choosing between the options below. The design
-takes the designer's pick for each and marks it. Either can be overruled before
-the plan is written.
+The operator said "start" without choosing between the options below, so the
+design took the designer's pick for each. The operator then approved the design
+as written.
 
 1. **Where the tools live.** Pick: a new server (see Approaches).
 2. **How far "usage" goes.** Pick: the inventory the script already reads, plus
@@ -165,7 +167,10 @@ All four are read-only.
 `automation` rows (n8n, agent frameworks, standalone MCP servers) come from
 process command lines, not from Defender's agent table. Each carries a "matched on
 process command line; verify before acting" note and low confidence, as in the
-script. The process query runs only when `kind` is `all` or `automation`.
+script. The process query runs with every collection (amended when the plan was
+written: one snapshot is simpler than a lazy half, and the five-minute cache
+makes the saving small). The live test measures it; if it is slow it moves to its
+own half.
 
 How the lists behave:
 
