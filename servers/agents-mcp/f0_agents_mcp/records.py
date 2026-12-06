@@ -78,15 +78,18 @@ def _as_obj(value: Any) -> Any:
 
 
 def _safe_name(name: str) -> str:
-    """A URL-shaped name keeps scheme://host[:port]/path; credentials, query and fragment go."""
-    # Plain string operations only, so no parse error can skip the stripping.
+    """A tool server's display name, with no query, fragment or credentials.
+
+    Fail-closed and lossy by design: no URL parsing, so nothing can skip the
+    stripping. Cut at the first ``?`` or ``#``; keep an npm-style ``@scope/pkg``
+    (starts with ``@``, no ``:``) as is; otherwise keep only what follows the
+    last ``@`` in every ``/`` segment. A display name losing a prefix is
+    acceptable; a credential surviving is not.
+    """
     name = re.split(r"[?#]", name, maxsplit=1)[0]
-    prefix, sep, rest = name.partition("://")
-    if not sep:
-        prefix, rest = "", name
-    authority, slash, path = rest.partition("/")
-    authority = authority.rpartition("@")[2]
-    return f"{prefix}{sep}{authority}{slash}{path}"
+    if name.startswith("@") and ":" not in name:
+        return name.strip()
+    return "/".join(seg.rpartition("@")[2] for seg in name.split("/")).strip()
 
 
 def _server_names(items: Any) -> list[str]:
