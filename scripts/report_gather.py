@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 from f0_sectools_core.auth.env import load_platform_env
+from f0_sectools_core.paging import is_row
 from f0_sectools_core.redaction.redact import redact_finding, redact_text
 from f0_sectools_core.reports.content import MetricCard, ScopeMeta
 from f0_sectools_core.reports.i18n import group_label
@@ -127,7 +128,7 @@ async def _pillar_detection_coverage(window_hours: int) -> list[Finding]:
     # inventory belongs to the detection-engineer group below, not the
     # executive rollup. Sliced, not indexed, so an (unexpected) empty result
     # comes back as [] rather than raising.
-    return findings[:1]
+    return [f for f in findings if is_row(f)][:1]
 
 
 # ── Detection-engineer / threat-hunter factories ─────────────────────
@@ -206,7 +207,8 @@ async def _entra_conditional_access(window_hours: int) -> list[Finding]:
         # list_conditional_access_policies has no limit param (it pages unbounded),
         # so bound it here — the report is a human-facing document and every other
         # group is capped.
-        return (await tools.list_conditional_access_policies(gc))[:10]
+        rows = [f for f in await tools.list_conditional_access_policies(gc) if is_row(f)]
+        return rows[:10]
 
 
 async def _entra_privileged_roles(window_hours: int) -> list[Finding]:
@@ -342,7 +344,9 @@ def _count_metric(group: str, findings: list[Finding]) -> MetricCard:
 
 async def _run_group(group: str, factory, window_hours: int) -> tuple[str, list[Finding]]:
     try:
-        findings = await factory(window_hours)
+        # Summaries and "showing M of N" notes are not report rows: drop them
+        # here so no count tile or section counts one.
+        findings = [f for f in await factory(window_hours) if is_row(f)]
     except Exception as exc:  # noqa: BLE001 — any platform failure degrades, never aborts
         return group, [_degraded(group, str(exc))]
     # The report is a shared artifact — apply the same structural redaction every

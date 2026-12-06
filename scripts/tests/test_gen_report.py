@@ -567,3 +567,25 @@ def test_sentinel_detection_coverage_unconfigured_is_not_assessed(monkeypatch):
     assert is_not_assessed(findings[0])
     assert meta.not_assessed == ["detection_coverage"]
     assert meta.assessed == []
+
+
+def test_report_rows_skip_notes_and_summaries(monkeypatch):
+    from unittest.mock import AsyncMock, patch
+
+    from f0_sectools_core.paging import is_row, more_available_finding, summary_finding
+
+    monkeypatch.setenv("ENTRA_TENANT_ID", "t")
+    monkeypatch.setenv("ENTRA_CLIENT_ID", "c")
+    monkeypatch.setenv("ENTRA_CLIENT_SECRET", "s")
+
+    rows = [Finding(source="entra", finding_type=FindingType.posture,
+                    severity=Severity.info, title=f"Policy {i}") for i in range(12)]
+    fake = [summary_finding("entra", "12 policies", []), *rows,
+            more_available_finding("entra", shown=12, total=40)]
+
+    with patch("f0_entra_mcp.tools.list_conditional_access_policies",
+              AsyncMock(return_value=fake)):
+        result = asyncio.run(report_gather._entra_conditional_access(168))
+
+    assert len(result) == 10
+    assert all(is_row(f) for f in result)
