@@ -2,6 +2,7 @@ import httpx
 import pytest
 import respx
 from f0_entra_mcp.tools import (
+    _ca_flags,
     get_user_risk,
     list_conditional_access_policies,
     list_privileged_role_assignments,
@@ -920,3 +921,174 @@ async def test_a_403_on_the_assignments_read_has_no_summary():
             findings = await list_privileged_role_assignments(gc)
     assert len(findings) == 1
     assert "RoleManagement.Read.Directory" in findings[0].title
+
+
+# ---- conditional access: each policy says what it does ----------------------------------
+
+CA = GRAPH + "/identity/conditionalAccess/policies"
+
+
+def _policy(name="P", state="enabled", controls=None, operator="OR", strength=None,
+            include=("All",), excl_users=(), excl_groups=(), excl_roles=(), apps=("all",)):
+    return {
+        "id": f"id-{name}", "displayName": name, "state": state,
+        "conditions": {
+            "users": {"includeUsers": list(include), "excludeUsers": list(excl_users),
+                      "excludeGroups": list(excl_groups), "excludeRoles": list(excl_roles)},
+            "clientAppTypes": list(apps),
+        },
+        "grantControls": {"operator": operator, "builtInControls": list(controls or []),
+                          "authenticationStrength": strength},
+    }
+
+
+async def _ca(policies):
+    with respx.mock as router:
+        _token(router)
+        router.get(CA).mock(return_value=httpx.Response(200, json={"value": policies}))
+        async with GraphClient(CFG) as gc:
+            return await list_conditional_access_policies(gc)
+
+
+def _ca_row(findings, name):
+    return _ev([f for f in findings if f.entity and f.entity.name == name][0])
+
+
+def test_requires_mfa_true_and_false():
+    assert _ca_flags(_policy(controls=["mfa"]))["requires_mfa"] == "true"
+    assert _ca_flags(_policy(controls=["compliantDevice"]))["requires_mfa"] == "false"
+    assert _ca_flags(_policy(controls=["block"]))["requires_mfa"] == "false"
+
+
+def test_authentication_strength_counts_as_mfa():
+    f = _ca_flags(_policy(strength={"id": "x"}))
+    assert f["requires_mfa"] == "true"
+    assert f["grant_controls"] == "authentication strength"
+
+
+def test_operator_decides_whether_mfa_is_required():
+    f = _ca_flags(_policy(controls=["mfa", "compliantDevice"], operator="OR"))
+    assert f["requires_mfa"] == "false" and f["grant_controls"] == "mfa OR compliantDevice"
+    f = _ca_flags(_policy(controls=["mfa", "compliantDevice"], operator="AND"))
+    assert f["requires_mfa"] == "true" and f["grant_controls"] == "mfa AND compliantDevice"
+    f = _ca_flags(_policy(controls=["mfa"], operator="OR", strength={"id": "x"}))
+    assert f["requires_mfa"] == "true" and f["grant_controls"] == "mfa OR authentication strength"
+    p = _policy(controls=["mfa", "compliantDevice"])
+    p["grantControls"]["operator"] = None
+    assert _ca_flags(p)["requires_mfa"] == "true"
+
+
+def test_all_users_true_and_false_and_excluded_counts():
+    assert _ca_flags(_policy(include=["All"]))["all_users"] == "true"
+    assert _ca_flags(_policy(include=["GuestsOrExternalUsers"]))["all_users"] == "false"
+    f = _ca_flags(_policy(excl_users=["a", "b"], excl_groups=["g"], excl_roles=["r"]))
+    assert f["excluded"] == "4" and f["all_users"] == "true"
+
+
+def test_client_apps_listed_or_all():
+    assert _ca_flags(_policy(apps=["exchangeActiveSync", "other"]))["client_apps"] == (
+        "exchangeActiveSync, other"
+    )
+    assert _ca_flags(_policy(apps=[]))["client_apps"] == "all"
+    assert _ca_flags(_policy(apps=["all", "browser"]))["client_apps"] == "all"
+
+
+def test_blocks_legacy_auth_true_and_false():
+    legacy = _policy(controls=["block"], apps=["exchangeActiveSync", "other"])
+    assert _ca_flags(legacy)["blocks_legacy_auth"] == "true"
+    assert _ca_flags(_policy(controls=["mfa"], apps=["other"]))["blocks_legacy_auth"] == "false"
+    mixed = _policy(controls=["block"], apps=["other", "browser"])
+    assert _ca_flags(mixed)["blocks_legacy_auth"] == "false"
+
+
+def test_block_for_all_client_apps_is_not_a_legacy_block():
+    assert _ca_flags(_policy(controls=["block"], apps=["all"]))["blocks_legacy_auth"] == "false"
+    assert _ca_flags(_policy(controls=["block"], apps=[]))["blocks_legacy_auth"] == "false"
+
+
+@pytest.mark.parametrize("policy", [
+    {"displayName": "x", "state": "enabled"},
+    {"displayName": "x", "state": "enabled", "conditions": None, "grantControls": None},
+    {"displayName": "x", "state": "enabled", "conditions": {"users": None},
+     "grantControls": {"builtInControls": None}},
+    {"displayName": "x", "state": "enabled", "conditions": "odd", "grantControls": [1]},
+    {"displayName": "x", "state": "enabled", "conditions": {"users": {"includeUsers": "All"}},
+     "grantControls": {"builtInControls": [3, None]}},
+])
+def test_odd_policy_shapes_read_as_the_empty_case(policy):
+    assert _ca_flags(policy) == {
+        "grant_controls": "none", "requires_mfa": "false", "all_users": "false",
+        "excluded": "0", "client_apps": "all", "blocks_legacy_auth": "false",
+    }
+
+
+@pytest.mark.asyncio
+async def test_policy_with_no_conditions_block_does_not_crash():
+    findings = await _ca([{"id": "p", "displayName": "Bare", "state": "enabled"}])
+    assert _ca_row(findings, "Bare") == {
+        "state": "enabled", "grant_controls": "none", "requires_mfa": "false",
+        "all_users": "false", "excluded": "0", "client_apps": "all",
+        "blocks_legacy_auth": "false",
+    }
+
+
+@pytest.mark.asyncio
+async def test_rows_carry_evidence_in_order():
+    findings = await _ca([_policy("A", controls=["mfa"])])
+    row = findings[1]
+    assert [e.key for e in row.evidence] == [
+        "state", "grant_controls", "requires_mfa", "all_users", "excluded", "client_apps",
+        "blocks_legacy_auth",
+    ]
+    assert row.title == "CA policy: A [enabled]"
+
+
+@pytest.mark.asyncio
+async def test_report_only_mfa_policy_is_not_counted_as_enforced():
+    findings = await _ca([
+        _policy("RO", state="enabledForReportingButNotEnforced", controls=["mfa"]),
+        _policy("Off", state="disabled", controls=["block"], apps=["other"]),
+    ])
+    row = _ca_row(findings, "RO")
+    assert row["requires_mfa"] == "true" and row["all_users"] == "true"
+    s = _ev(findings[0])
+    assert s["enabled_mfa_all_users"] == "0" and s["enabled_blocking_legacy_auth"] == "0"
+
+
+@pytest.mark.asyncio
+async def test_summary_counts_by_state():
+    from f0_sectools_core.paging import is_row
+
+    findings = await _ca([
+        _policy("A", controls=["mfa"]),
+        _policy("B", controls=["block"], apps=["exchangeActiveSync", "other"]),
+        _policy("C", controls=["mfa"], include=["g"]),
+        _policy("D", state="enabledForReportingButNotEnforced", controls=["mfa"]),
+        _policy("E", state="disabled"),
+        _policy("F", state="somethingNew"),
+    ])
+    head = findings[0]
+    assert not is_row(head) and len(findings) == 7
+    assert _ev(head) == {
+        "part": "summary", "policies_total": "6", "enabled": "3", "report_only": "1",
+        "disabled": "1", "enabled_mfa_all_users": "1", "enabled_blocking_legacy_auth": "1",
+    }
+    assert head.title == "Conditional access: 6 policies (3 enabled, 1 report-only, 1 disabled)"
+
+
+@pytest.mark.asyncio
+async def test_zero_policies_is_one_summary_of_zeros():
+    findings = await _ca([])
+    assert len(findings) == 1
+    assert _ev(findings[0])["policies_total"] == "0"
+    assert findings[0].title.startswith("Conditional access: 0 policies")
+
+
+@pytest.mark.asyncio
+async def test_a_403_on_the_policy_read_has_no_summary():
+    with respx.mock as router:
+        _token(router)
+        router.get(CA).mock(return_value=httpx.Response(403, json={"error": {"message": "no"}}))
+        async with GraphClient(CFG) as gc:
+            findings = await list_conditional_access_policies(gc)
+    assert len(findings) == 1 and "Policy.Read.All" in findings[0].title

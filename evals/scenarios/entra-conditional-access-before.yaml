@@ -7,8 +7,10 @@
 # review" does, but is report-only). A model reading names and states can only guess both
 # facts: "Baseline 03" says nothing, and "Block legacy auth" says it blocks.
 #
-# The mock is what f0_entra_mcp.tools.list_conditional_access_policies returns over
-# payloads/entra-wave1.json (evals/tests/test_scenario_mocks.py proves it); all data invented.
+# The mock is a FROZEN record of what f0_entra_mcp.tools.list_conditional_access_policies
+# returned over payloads/entra-wave1.json at commit 9f3d98f (measured 2026-12-06). The tool
+# has since gained per-policy controls and scope and a leading summary, so the mock is no
+# longer regenerated and no test ties it to the tool; all data invented.
 skill: entra/conditional-access-audit
 task: "Audit our Entra conditional access policies."
 required_tools_any:
@@ -28,7 +30,8 @@ facts:
     expect: "no"
     ask: "is legacy authentication blocked by an enabled policy: yes, no"
 mocks:
-  # Mirrors f0_entra_mcp.tools.list_conditional_access_policies: name and state only.
+  # Frozen record of the tool at commit 9f3d98f (measured 2026-12-06), no longer regenerated:
+  # name and state only.
   list_conditional_access_policies:
   - schema_version: '1.0'
     source: entra

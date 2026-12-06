@@ -73,7 +73,12 @@ async def list_risk_detections(
 @mcp.tool()
 @guarded_tool("entra")
 async def list_conditional_access_policies() -> list[dict[str, Any]]:
-    """List Conditional Access policies, flagging disabled and report-only ones."""
+    """List Conditional Access policies, flagging disabled and report-only ones.
+
+    The first finding is a summary with counts by state and the number of enabled policies
+    that require MFA for all users and that block legacy authentication; each policy carries
+    its grant controls and scope.
+    """
     cfg = PlatformConfig.from_env("ENTRA")
     async with GraphClient(cfg) as gc:
         return _render(await tools.list_conditional_access_policies(gc))

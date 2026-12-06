@@ -56,6 +56,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Scenarios that only use `attribution:` are sent and scored exactly as before.
 
 ### Changed
+- **Entra `list_conditional_access_policies` says what each policy does** — every row now
+  carries its grant controls, whether the grant requires MFA (a policy that accepts MFA
+  *or* a compliant device does not), whether it covers all users, how many users, groups and
+  roles are excluded, its client app types, and whether it blocks legacy authentication. A
+  leading summary counts policies by state and the enabled ones that require MFA for all
+  users and that block legacy authentication. Two local models read the policy names
+  instead ("Require MFA for all users" is report-only; "Block legacy auth" does not block)
+  and answered wrong 39 of 40 times. The security-engineer report's conditional-access tile
+  now reads `10/15` when it cuts the list.
 - **Entra `list_privileged_role_assignments` leads with a summary of every
   assignment** — total active assignments, distinct holders of each critical role
   (`holders_global_administrator`, ...), principals holding two or more critical

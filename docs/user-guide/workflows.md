@@ -137,7 +137,7 @@ server that carries firewall, DNS/web, and M365-audit telemetry.
 > access."
 
 Calls `list_risky_users` and `list_risk_detections` (Entra ID Protection, P2),
-`list_conditional_access_policies` (flagging disabled/report-only), and
+`list_conditional_access_policies` (flagging disabled/report-only, with each policy's controls and scope), and
 `list_privileged_role_assignments` (highlighting Global/Security Admins).
 Returns concrete hardening recommendations.
 

@@ -153,6 +153,76 @@ async def list_risk_detections(
     return out
 
 
+_AUTH_STRENGTH = "authentication strength"
+_LEGACY_CLIENT_APPS = {"exchangeActiveSync", "other"}
+_REPORT_ONLY = "enabledforreportingbutnotenforced"
+
+
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _str_list(value: Any) -> list[str]:
+    return [x for x in value if isinstance(x, str)] if isinstance(value, list) else []
+
+
+def _ca_flags(policy: dict[str, Any]) -> dict[str, str]:
+    """What one policy does, as flat strings. Pure: a policy dict in, evidence values out.
+
+    Describes the policy whatever its state (the summary applies state). Anything missing
+    or oddly typed reads as the empty case: no controls, not all users, all client apps.
+    """
+    grant = _as_dict(policy.get("grantControls"))
+    cond = _as_dict(policy.get("conditions"))
+    users = _as_dict(cond.get("users"))
+
+    controls = _str_list(grant.get("builtInControls"))
+    if grant.get("authenticationStrength"):
+        controls = [*controls, _AUTH_STRENGTH]
+    # Graph's default operator is AND.
+    operator = "OR" if str(grant.get("operator") or "").upper() == "OR" else "AND"
+    grant_controls = f" {operator} ".join(controls) if controls else "none"
+
+    mfa_like = [c for c in controls if c in ("mfa", _AUTH_STRENGTH)]
+    requires_mfa = (
+        bool(mfa_like)
+        and "block" not in controls
+        and (len(controls) == 1 or operator == "AND" or len(mfa_like) == len(controls))
+    )
+
+    apps = _str_list(cond.get("clientAppTypes"))
+    client_apps = "all" if not apps or "all" in apps else ", ".join(apps)
+    blocks_legacy = (
+        "block" in controls and bool(apps) and all(a in _LEGACY_CLIENT_APPS for a in apps)
+    )
+
+    excluded = sum(
+        len(_str_list(users.get(k))) for k in ("excludeUsers", "excludeGroups", "excludeRoles")
+    )
+    return {
+        "grant_controls": grant_controls,
+        "requires_mfa": str(requires_mfa).lower(),
+        "all_users": str("All" in _str_list(users.get("includeUsers"))).lower(),
+        "excluded": str(excluded),
+        "client_apps": client_apps,
+        "blocks_legacy_auth": str(blocks_legacy).lower(),
+    }
+
+
+def _ca_summary(counts: dict[str, int]) -> Finding:
+    total = counts["policies_total"]
+    noun = "policy" if total == 1 else "policies"
+    return summary_finding(
+        "entra",
+        f"Conditional access: {total} {noun} ({counts['enabled']} enabled, "
+        f"{counts['report_only']} report-only, {counts['disabled']} disabled)",
+        [Evidence(key=k, value=str(v)) for k, v in counts.items()],
+        "The last two counts cover enabled policies only and do not weigh exclusions or "
+        "narrower scopes: read each policy's all_users, excluded and client_apps. "
+        "A report-only or disabled policy enforces nothing.",
+    )
+
+
 async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
     try:
         raw = await gc.get_all("/identity/conditionalAccess/policies")
@@ -162,17 +232,31 @@ async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
             return [finding]
         raise
     out: list[Finding] = []
+    counts = dict.fromkeys(
+        ("policies_total", "enabled", "report_only", "disabled",
+         "enabled_mfa_all_users", "enabled_blocking_legacy_auth"), 0
+    )
+    counts["policies_total"] = len(raw)
     for p in raw:
         state = str(p.get("state", "")).lower()
+        flags = _ca_flags(p)
         if state == "disabled":
             sev = Severity.medium
             note = "Policy is DISABLED — confirm this is intentional."
-        elif state == "enabledforreportingbutnotenforced":
+            counts["disabled"] += 1
+        elif state == _REPORT_ONLY:
             sev = Severity.low
             note = "Policy is report-only — not enforced."
+            counts["report_only"] += 1
         else:
             sev = Severity.info
             note = "Policy is enabled."
+        if state == "enabled":
+            counts["enabled"] += 1
+            counts["enabled_mfa_all_users"] += (
+                flags["requires_mfa"] == "true" and flags["all_users"] == "true"
+            )
+            counts["enabled_blocking_legacy_auth"] += flags["blocks_legacy_auth"] == "true"
         out.append(
             Finding(
                 source="entra",
@@ -182,11 +266,14 @@ async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
                 entity=Entity(
                     kind=EntityKind.policy, id=str(p.get("id", "")), name=p.get("displayName")
                 ),
-                evidence=[Evidence(key="state", value=state or "unknown")],
+                evidence=[
+                    Evidence(key="state", value=state or "unknown"),
+                    *(Evidence(key=k, value=v) for k, v in flags.items()),
+                ],
                 recommended_action=RecommendedAction(summary=note),
             )
         )
-    return out
+    return [_ca_summary(counts), *out]
 
 
 _ELIGIBLE_PERM = "RoleEligibilitySchedule.Read.Directory"

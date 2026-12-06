@@ -53,7 +53,9 @@ BEFORE_CASES = [
     # PRIVILEGED / list_privileged_role_assignments is deliberately absent: its mock is a
     # frozen record of the tool at commit 9f3d98f (measured 2026-12-06), from before the
     # tool gained a leading summary. It is not regenerated and no longer tied to the tool.
-    (CONDITIONAL, "list_conditional_access_policies"),
+    # CONDITIONAL / list_conditional_access_policies is deliberately absent too: its mock is
+    # a frozen record of the tool at commit 9f3d98f (measured 2026-12-06), from before each
+    # policy carried its controls and scope and the tool gained a leading summary.
 ]
 
 
@@ -248,6 +250,22 @@ async def test_new_privileged_tool_summary_gives_the_facts_the_after_scenario_as
     assert ev["eligible_assignments"] == "3"
     assert ev["group_holders"] == "1"
     assert ev["assignments_total"] == "45"
+
+
+async def test_new_conditional_access_tool_gives_the_facts_the_after_scenario_asks_for():
+    from f0_sectools_core.paging import is_row
+
+    findings = await list_conditional_access_policies(FakeGraph(_payloads()))  # type: ignore[arg-type]
+    head = findings[0]
+    assert not is_row(head)
+    ev = {e.key: e.value for e in head.evidence}
+    assert ev["policies_total"] == "9"
+    assert ev["enabled_mfa_all_users"] == "1"
+    assert ev["enabled_blocking_legacy_auth"] == "0"
+    baseline = [f for f in findings[1:] if f.entity and f.entity.name == "Baseline 03"]
+    assert len(baseline) == 1
+    row = {e.key: e.value for e in baseline[0].evidence}
+    assert (row["state"], row["requires_mfa"], row["all_users"]) == ("enabled", "true", "true")
 
 
 def test_conditional_access_mock_says_nothing_of_grant_controls():

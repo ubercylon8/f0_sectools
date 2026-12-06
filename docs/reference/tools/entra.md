@@ -46,6 +46,10 @@ Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platfor
 
 List Conditional Access policies, flagging disabled and report-only ones.
 
+The first finding is a summary with counts by state and the number of enabled policies
+that require MFA for all users and that block legacy authentication; each policy carries
+its grant controls and scope.
+
 *No parameters.*
 
 Used by skills: [`audit-conditional-access`](../../../skills/entra/conditional-access-audit/SKILL.md)

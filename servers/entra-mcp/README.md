@@ -17,6 +17,11 @@ Read-only [Model Context Protocol](https://modelcontextprotocol.io) server for
 critical role, multi-role principals, group holders, eligible count) counted over every
 assignment, then a bounded page of rows.
 
+`list_conditional_access_policies` leads with a summary (counts by state, plus how many
+enabled policies require MFA for all users and block legacy authentication); each policy row
+carries `grant_controls`, `requires_mfa`, `all_users`, `excluded`, `client_apps` and
+`blocks_legacy_auth`.
+
 Every tool returns `f0_sectools_core` findings and is **permission-aware**: if a
 permission/license is not present, the tool returns a posture finding naming the
 missing permission instead of failing. (The Identity Protection tools need
