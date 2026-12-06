@@ -67,6 +67,15 @@ Then resume the sweep — the recorded `ok` cells are skipped and only the faile
 ones re-run (delete the error cells from the results JSON first, since any
 present cell is skipped without `--force`).
 
+### Routing controls (does one more tool move the other tasks?)
+
+`evals/routing_controls.py` redoes the task-by-task routing counts and the "neutral extra tool" controls the lean-skills pilot reports: one pass of the combined suite per condition, one record per task. `--without TOOL` removes a tool; `--placebo NAME --at TOOL` puts a neutral tool (`get_license_usage`, `get_backup_job` or `get_print_queue`) in its position; both drop the tasks that expect TOOL.
+
+    uv run python -m evals.routing_controls run --model M --out base.json [--without TOOL | --placebo NAME --at TOOL]
+    uv run python -m evals.routing_controls compare base.json other.json [more.json ...]
+
+`compare` shows, for each later file on the tasks the first holds, the correct runs, the tasks that changed and the tools that lose more than one run. It needs a served model for `run` only.
+
 ## Multi-step (agentic) skill eval
 
 `evals/agentic.py` + `evals/agentic_scorecard.py` measure whether a model can drive a
