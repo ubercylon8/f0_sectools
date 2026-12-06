@@ -276,8 +276,8 @@ Two columns never leave the server: `Instructions` (the agent's system prompt)
 and any credential configuration inside `McpServers`.
 
 `AgentsInfo` also carries an `ObservabilityId`, which Microsoft describes as the
-key to an agent's usage and activity data in Agent 365. It is kept in the record
-and not used. It is where a later design for real usage would start.
+key to an agent's usage and activity data in Agent 365. This design does not read
+it. It is where a later design for real usage would start.
 
 ### One collection, shared by the four tools
 

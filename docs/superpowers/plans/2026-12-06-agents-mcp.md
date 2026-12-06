@@ -29,11 +29,11 @@
 
 ## Review Focus
 
-1. **A read that failed must not look like a clean result.** With sign-in activity unread, no agent is idle and no count says "0 idle"; the summary says the rule was not evaluated. (Tests in Tasks 3 and 5.)
+1. **A read that failed must not look like a clean result.** With sign-in activity unread, no agent is idle and no count says "0 idle"; the summary says the rule was not evaluated. (Tests in Tasks 3 and 4.)
 2. **An agent in both Defender's table and Entra is one finding.** A row with `EntraAgentId` equal to a collected identity's id must not also appear as an endpoint agent or be counted twice. (Task 2.)
-3. **A secret inside a tool server's arguments or URL must not reach a finding.** Feed a record whose raw data has `commandArgs` with a token and an `McpServers` URL with a key in its query string. (Tasks 2 and 5.)
-4. **The summary's count for a rule equals what the list returns for that `risk`,** including when the list is cut at `limit`. (Task 5.)
-5. **An unknown or malformed `agent_id` returns a finding, not an exception,** and a `proc-` id never contains an account or device name. (Tasks 2 and 5.)
+3. **A secret inside a tool server's arguments or URL must not reach a finding.** Feed a record whose raw data has `commandArgs` with a token and an `McpServers` URL with a key in its query string. (Tasks 2 and 4.)
+4. **The summary's count for a rule equals what the list returns for that `risk`,** including when the list is cut at `limit`. (Task 4.)
+5. **An unknown or malformed `agent_id` returns a finding, not an exception,** and a `proc-` id never contains an account or device name. (Tasks 2 and 4.)
 
 ---
 
