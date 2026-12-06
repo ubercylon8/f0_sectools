@@ -304,6 +304,17 @@ async def test_get_defense_score_502_degrades():
 
 
 @pytest.mark.asyncio
+async def test_weak_techniques_puts_a_zero_score_first():
+    pa = FakeClient(responses={"/analytics/defense-score/by-technique": [
+        {"name": "T1059", "score": 40},
+        {"name": "T1003", "score": 0},
+        {"name": "T1021"},  # no score: unknown, sorts last
+    ]})
+    findings = await tools.get_weak_techniques(pa, limit=2)
+    assert [f.references[0].id for f in findings] == ["T1003", "T1059"]
+
+
+@pytest.mark.asyncio
 async def test_get_weak_techniques_handles_bare_list():
     # Live PA returns a bare array (no {data} wrapper) for by-technique.
     pa = FakeClient(responses={"/analytics/defense-score/by-technique": [

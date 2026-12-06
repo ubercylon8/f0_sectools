@@ -41,6 +41,12 @@ def _window(days: int) -> tuple[str, str]:
     return (now - timedelta(days=days)).date().isoformat(), now.date().isoformat()
 
 
+def _sort_score(r: dict[str, Any]) -> float:
+    # A missing score is unknown, so it sorts last; a real 0 is the weakest.
+    score = r.get("score")
+    return 100.0 if score is None else float(score)
+
+
 def _score_severity(score: float) -> Severity:
     # Higher defense score = better, so a LOW score is a HIGH-risk finding.
     if score < 40:
@@ -433,7 +439,7 @@ async def get_weak_techniques(pa: Any, days: int = 30, limit: int = 10) -> list[
         if finding:
             return [finding]
         raise
-    rows = sorted(_rows(d), key=lambda r: float(r.get("score", 100) or 100))[:limit]
+    rows = sorted(_rows(d), key=_sort_score)[:limit]
     out: list[Finding] = []
     for r in rows:
         name = str(r.get("name", "technique"))
