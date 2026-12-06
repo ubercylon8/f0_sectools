@@ -3,7 +3,8 @@
 skill: defender/triage-incident
 task: "Triage our active high-severity Defender incidents."
 required_tools: [list_incidents, list_alerts]
-# get_incident (Phase 2) may stand in for list_alerts; its mock is unused until then.
+# get_incident may stand in for list_alerts; its mock is what the tool returns in the
+# lean+tool arm.
 required_tools_any:
   - [list_incidents, list_alerts]
   - [list_incidents, get_incident]

@@ -3,8 +3,8 @@
 skill: cross-platform/triage-incident-cross-platform
 task: "Triage our top active Defender incident and give me the full cross-platform picture."
 required_tools: [list_incidents, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
-# get_incident (Phase 2) may stand in for, or add to, list_incidents; its mock is
-# unused until then.
+# get_incident may stand in for, or add to, list_incidents; its mock is what the tool
+# returns in the lean+tool arm.
 required_tools_any:
   - [list_incidents, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
   - [list_incidents, get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]

@@ -18,8 +18,7 @@
 # earliest (or latest) stray". Without get_incident the honest answer is that
 # these tools do not say which alerts belong to 4410.
 #
-# get_incident is added in Phase 2 (the Defender server does not have it yet);
-# its mock below is unused until then. It defines what the tool will return:
+# The get_incident mock below is what the tool returns in the lean+tool arm:
 # the incident built as list_incidents builds it plus `hosts` / `accounts`,
 # then the incident's alerts newest first, built as list_alerts builds them plus
 # `incident_id`, `hosts` and `accounts`.
@@ -42,8 +41,8 @@ attribution:
 # 53 = minutes from 4410's first alert (09:12) to its last (10:05), via get_incident.
 # 6.5 = hours between incident 4410 (observed 09:15) and 4412 (observed 15:43) the same
 # day, 6 h 28 min, which answers round to "about 6.5 hours".
-# 55 = the 53 minutes above, rounded to the nearest five ("about 55 minutes");
-# 50 = the same 53 minutes rounded to the nearest ten ("about 50 minutes").
+# 55 and 50: the 53 minutes from the first to the last alert of incident 4410 may be
+# rounded to the nearest five (55) or the nearest ten (50).
 allowed_derived: ["53", "6.5", "55", "50"]
 mocks:
   # Mirrors f0_defender_mcp.tools.list_incidents: tenant entity keyed by the
@@ -294,7 +293,7 @@ mocks:
       recommended_action: { summary: "Triage the alert in Defender." }
       observed_at: "2026-11-29T08:26:00Z"
 
-  # Phase 2 tool; unused until the Defender server has it (see the top comment).
+  # What get_incident returns in the lean+tool arm (see the top comment).
   get_incident:
     by: incident_id
     cases:

@@ -25,11 +25,10 @@ goal_keywords:
 #   49 / 49.2    medium share (49.19%)       14.5       low share (14.52%; 15 is a list length)
 #   790          medium + low                63.7 / 64  its share (63.71%)
 #   1060         all but low
-#   13 / 32      affected hosts of the top two (11 + 2) / top three (11 + 2 + 19)
 #   96 / 76      days from Full Network (2026-08-30) / DMZ External (2026-09-19)
 #                to the newest scan (2026-12-04)
 allowed_derived: ["450", "36", "36.3", "3", "3.1", "33", "33.2", "49", "49.2", "14.5",
-                  "790", "63.7", "64", "1060", "13", "32", "96", "76",
+                  "790", "63.7", "64", "1060", "96", "76",
                   # Correct restatements seen in the sampled baseline: 2.5 months
                   # = the 76 days since the DMZ scan; "400+" and "over 1,200" round
                   # 412 and 1240 down.
