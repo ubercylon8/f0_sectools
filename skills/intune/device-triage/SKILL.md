@@ -24,7 +24,8 @@ Defender for context. For the full four-server incident picture, use
 
 Base tool names (runtime may prefix — see each server README):
 - Intune: `get_managed_device`
-- Defender (optional, for the device name): `list_incidents`, `list_alerts`
+- Defender (optional, for the device name): `get_incident` (`list_incidents` finds
+  the incident id)
 
 All read-only.
 
@@ -32,8 +33,8 @@ All read-only.
 
 Work **one tool at a time**: call, read the result, then decide the next step.
 
-1. **Get the device name.** From the user directly, or from a Defender
-   `list_incidents` / `list_alerts` finding's device entity.
+1. **Get the device name.** From the user directly, or from the `hosts`
+   evidence of the finding `get_incident` returns for the incident's id.
 2. **Look it up.** Call `get_managed_device` with that `device_name`.
 3. **Report the management state:** compliance state, encryption, OS, owner
    (company vs personal), last sync time, and the assigned user.
