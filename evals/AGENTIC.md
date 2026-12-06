@@ -177,13 +177,14 @@ check missed: "CVSS ≈ 8–9" for findings that range from 7.0 to 8.8.
 - A name with no digit and no dot is not checked: a bare host or account name
   (`DC-EAST`, `jsmith`), a tool or malware name (`Mimikatz`, `psexec`).
 - A number passes when it equals any number anywhere in the inputs, whatever it
-  counted there. With every mock called, the inputs support 23 of the 89 whole
-  numbers from 11 to 99 on the Tenable rich scenario and 21 of 89 on the
+  counted there. With every mock called, the inputs support 21 of the 89 whole
+  numbers from 11 to 99 on the Tenable rich scenario and 19 of 89 on the
   cross-platform rich one. "Within 24 hours" passes on two of the three rich
   scenarios; "within 72 hours" is reported.
 - A magnitude suffix is not read (`25k` passes when 25 is supported). A supported
-  name followed by `-word` passes (`fin-ws-014-b`), and a name glued to a leading
-  hyphen is not read as a name.
+  name followed by `-word` passes (`fin-ws-014-b`), a name glued to a leading
+  hyphen is not read as a name, and a whole number up to ten glued to a word is
+  read as that number, so a name of that form (`2-fileserver`) is not checked.
 - A correct derivation passes only when the scenario lists it; an unlisted one is
   reported even when the arithmetic is right.
 - The attribution score reads the final line only. It does not read the prose, and
@@ -229,9 +230,9 @@ rich scenarios).
 
 *How close the lean-text verdict is.* It fails by one run. Qwen4's grounded rate
 is 27 of 30 with the current skills and 29 of 30 with the lean ones, and "better"
-needs a gap of three runs. The result depends on which rounded values the Tenable
+needs a gap of three runs. The result depends on which restatements the Tenable
 rich scenario allows: with any one of `400` ("400+" for 412), `2.5` ("~2.5
-months" for 76 days), `36` or the version `3.0.14` taken off its list, the current
+months" for 76 days), `36` or the version `3.0.14` taken off its lists, the current
 arm loses runs and the verdict is a pass. Three of those four entries were added
 after the baseline answers were read, in a commit that had no independent
 reviewer. Each is a correct restatement, and they favour the current arm.
@@ -356,6 +357,7 @@ The task-by-task passes and the neutral tools can be run again with
 `evals/routing_controls.py` (`run --without get_incident`, `run --placebo NAME
 --at get_incident`, `compare`). The numbers above came from session scripts that
 the committed script consolidates; the first neutral tool's argument schema may
-differ slightly from the one used here. The per-task records of these runs and
-the answer-eval results file (`evals/results/agentic-2026-12-05.json`, not in
-git) are kept locally.
+differ slightly from the one used here. The per-task records of these runs
+(`evals/results/routing-controls-2026-12-05/`) and the answer-eval results file
+(`evals/results/agentic-2026-12-05.json`) are kept in the operator's checkout;
+that folder is not in git.
