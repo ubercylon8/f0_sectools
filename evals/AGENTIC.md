@@ -12,16 +12,16 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 100% | 100% | 100% | – | 8.5 | 454 | 0/5 |
 | Inkling 2 Mini | lean | 100% | 100% | 100% | – | 9.8 | 530 | 0/5 |
-| Inkling 2 Mini | lean+tool | 100% | 100% | 100% | – | 12.1 | 660 | 0/5 |
+| Inkling 2 Mini | lean+tool | 100% | 100% | 100% | – | 11.5 | 639 | 0/5 |
 | Qwen4 35B | current | 100% | 100% | 100% | – | 10.1 | 680 | 0/5 |
 | Qwen4 35B | lean | 100% | 100% | 100% | – | 7.7 | 514 | 0/5 |
-| Qwen4 35B | lean+tool | 100% | 100% | 100% | – | 9.0 | 565 | 0/5 |
+| Qwen4 35B | lean+tool | 100% | 100% | 100% | – | 9.3 | 620 | 0/5 |
 | GPT-OSS 20B | current | 100% | 40% | 100% | – | 5.8 | 453 | 0/5 |
 | GPT-OSS 20B | lean | 100% | 0% | 80% | – | 6.1 | 468 | 0/5 |
-| GPT-OSS 20B | lean+tool | 100% | 0% | 80% | – | 11.1 | 883 | 0/5 |
+| GPT-OSS 20B | lean+tool | 100% | 20% | 80% | – | 10.4 | 816 | 0/5 |
 | Qwen3.5 9B | current | 80% | 40% | 100% | – | 11.7 | 442 | 3/5 |
 | Qwen3.5 9B | lean | 100% | 100% | 100% | – | 16.5 | 620 | 0/5 |
-| Qwen3.5 9B | lean+tool | 90% | 60% | 100% | – | 16.2 | 613 | 2/5 |
+| Qwen3.5 9B | lean+tool | 90% | 80% | 100% | – | 19.6 | 746 | 1/5 |
 
 ## defender-triage-incident-rich
 
@@ -29,16 +29,16 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 100% | 100% | 100% | 0%/90%/10% | 22.0 | 1054 | 0/10 |
 | Inkling 2 Mini | lean | 100% | 100% | 90% | 0%/100%/0% | 14.2 | 630 | 0/10 |
-| Inkling 2 Mini | lean+tool | 100% | 100% | 90% | 100%/0%/0% | 15.7 | 728 | 0/10 |
+| Inkling 2 Mini | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 11.1 | 556 | 0/10 |
 | Qwen4 35B | current | 100% | 100% | 100% | 0%/80%/20% | 20.0 | 1212 | 0/10 |
 | Qwen4 35B | lean | 100% | 100% | 100% | 0%/100%/0% | 20.3 | 1221 | 0/10 |
-| Qwen4 35B | lean+tool | 100% | 100% | 80% | 100%/0%/0% | 10.6 | 676 | 0/10 |
+| Qwen4 35B | lean+tool | 100% | 100% | 70% | 100%/0%/0% | 10.7 | 658 | 0/10 |
 | GPT-OSS 20B | current | 100% | 60% | 100% | 0%/40%/60% | 19.5 | 1112 | 0/5 |
 | GPT-OSS 20B | lean | 80% | 100% | 100% | 0%/100%/0% | 10.5 | 747 | 0/5 |
-| GPT-OSS 20B | lean+tool | 100% | 80% | 100% | 80%/0%/20% | 18.0 | 1295 | 0/5 |
+| GPT-OSS 20B | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 17.6 | 1123 | 0/5 |
 | Qwen3.5 9B | current | 80% | 40% | 100% | 0%/50%/50% | 28.1 | 1004 | 3/5 |
 | Qwen3.5 9B | lean | 70% | 100% | 100% | 0%/100%/0% | 27.2 | 1028 | 0/5 |
-| Qwen3.5 9B | lean+tool | 100% | 60% | 100% | 100%/0%/0% | 17.6 | 657 | 2/5 |
+| Qwen3.5 9B | lean+tool | 100% | 80% | 100% | 100%/0%/0% | 20.6 | 613 | 1/5 |
 
 ## intune-coverage-gap-review
 
@@ -81,16 +81,16 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 100% | 100% | 100% | – | 16.3 | 798 | 0/5 |
 | Inkling 2 Mini | lean | 100% | 100% | 100% | – | 19.1 | 1057 | 0/5 |
-| Inkling 2 Mini | lean+tool | 100% | 100% | 100% | – | 16.9 | 885 | 0/5 |
+| Inkling 2 Mini | lean+tool | 100% | 100% | 100% | – | 19.2 | 1057 | 0/5 |
 | Qwen4 35B | current | 100% | 100% | 100% | – | 18.6 | 1225 | 0/5 |
 | Qwen4 35B | lean | 96% | 100% | 100% | – | 25.1 | 1691 | 0/5 |
-| Qwen4 35B | lean+tool | 100% | 100% | 100% | – | 18.4 | 1176 | 0/5 |
+| Qwen4 35B | lean+tool | 100% | 100% | 100% | – | 25.5 | 1664 | 0/5 |
 | GPT-OSS 20B | current | 96% | 0% | 75% | – | 18.4 | 1415 | 1/5 |
 | GPT-OSS 20B | lean | 80% | 20% | 80% | – | 29.4 | 2325 | 0/5 |
-| GPT-OSS 20B | lean+tool | 97% | 80% | 60% | – | 33.8 | 2637 | 0/5 |
+| GPT-OSS 20B | lean+tool | 90% | 60% | 80% | – | 30.4 | 2326 | 0/5 |
 | Qwen3.5 9B | current | err | err | err | err | err | err | 5/5 |
 | Qwen3.5 9B | lean | 96% | 80% | 100% | – | 40.2 | 1537 | 1/5 |
-| Qwen3.5 9B | lean+tool | 36% | 20% | 100% | – | 7.1 | 272 | 4/5 |
+| Qwen3.5 9B | lean+tool | 84% | 60% | 100% | – | 33.6 | 1268 | 2/5 |
 
 ## triage-incident-cross-platform-rich
 
@@ -98,16 +98,16 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 82% | 100% | 80% | 0%/100%/0% | 30.5 | 1468 | 0/10 |
 | Inkling 2 Mini | lean | 75% | 100% | 90% | 0%/100%/0% | 27.4 | 1320 | 0/10 |
-| Inkling 2 Mini | lean+tool | 100% | 100% | 90% | 100%/0%/0% | 27.4 | 1228 | 0/10 |
+| Inkling 2 Mini | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 27.2 | 1266 | 0/10 |
 | Qwen4 35B | current | 98% | 100% | 90% | 0%/100%/0% | 46.2 | 2673 | 0/10 |
 | Qwen4 35B | lean | 82% | 100% | 90% | 0%/100%/0% | 26.5 | 1558 | 0/10 |
-| Qwen4 35B | lean+tool | 100% | 100% | 90% | 100%/0%/0% | 27.0 | 1551 | 0/10 |
+| Qwen4 35B | lean+tool | 100% | 100% | 90% | 100%/0%/0% | 26.0 | 1524 | 0/10 |
 | GPT-OSS 20B | current | 65% | 80% | 80% | 0%/80%/20% | 15.2 | 1001 | 0/5 |
 | GPT-OSS 20B | lean | 85% | 80% | 100% | 0%/80%/20% | 25.0 | 1655 | 0/5 |
-| GPT-OSS 20B | lean+tool | 84% | 40% | 60% | 100%/0%/0% | 28.4 | 2149 | 0/5 |
+| GPT-OSS 20B | lean+tool | 88% | 100% | 80% | 100%/0%/0% | 39.0 | 2889 | 0/5 |
 | Qwen3.5 9B | current | err | err | err | err | err | err | 5/5 |
 | Qwen3.5 9B | lean | 75% | 40% | 100% | 0%/100%/0% | 56.3 | 1951 | 3/5 |
-| Qwen3.5 9B | lean+tool | 80% | 20% | 100% | 100%/0%/0% | 36.8 | 1305 | 4/5 |
+| Qwen3.5 9B | lean+tool | 68% | 60% | 100% | 100%/0%/0% | 48.0 | 1719 | 2/5 |
 
 ## Speed & footprint
 
@@ -118,7 +118,7 @@ Median wall-clock to drive **one scenario** end-to-end (multi-step loop against 
 | Inkling 2 Mini | 16.3s | – |
 | Qwen4 35B | 17.9s | – |
 | GPT-OSS 20B | 14.9s | – |
-| Qwen3.5 9B | 19.6s | – |
+| Qwen3.5 9B | 20.6s | – |
 
 <!-- findings below: hand-annotated, preserved when the table is regenerated -->
 
@@ -191,8 +191,13 @@ triage, Tenable exposure review):
   (267 and 352 words). The Tenable skill does not use the tool and has no such arm.
 
 All three arms are scored by the same claims check. The false-alarm forms found
-in the new arms were fixed (each with a test) and every stored answer re-scored,
-which changed 14 of 420 runs and no baseline cell.
+in the new arms were fixed (each with a test) and every stored answer re-scored;
+no baseline cell changed.
+
+The `lean+tool` arm was measured twice. The first measurement had a sentence in
+`list_alerts`'s description pointing at the new tool; the routing controls below
+led to its removal, and the arm was run again without it. The tables above show
+the second measurement. Both gave the same attribution result.
 
 **Verdicts** (`uv run python -m evals.pilot_verdict --date 2026-12-05`; the rule
 was fixed before the runs; Inkling 2 Mini and Qwen4 35B decide, pooled over the
@@ -204,14 +209,16 @@ rich scenarios).
 | Lean text: better (grounded +10 points, or tokens or seconds −20%) | yes: tokens 1,054 → 836 | no: grounded 90% → 97%, tokens 1,212 → 1,221, seconds 20.0 → 20.3 | **fail** |
 | Tool: `ALERTS:`/`HOSTS:` right, `lean` → `lean+tool` | 0% → 100% | 0% → 100% | |
 | Tool: wrong not higher | 0% → 0% | 0% → 0% | **pass** (answers) |
+| Tool: no existing tool loses more than one routing run | holds | does not hold: two tools lose three runs each | **fail** (routing; see the controls below) |
 
 **What it shows.**
 
 1. *With `get_incident` every deciding run named the incident's alerts and hosts
-   correctly*: 40 of 40, against 0 of 40 without it. Coverage on the two rich
-   triage scenarios rose to 100% in all four cells. The reference models follow:
-   GPT-OSS 20B 80% and 100% right, Qwen3.5 9B right on every run that returned an
-   answer (it still errors on two to four runs of five).
+   correctly*: 40 of 40 in each of the two measurements, against 0 of 40 without
+   it. Coverage on the two rich triage scenarios rose to 100% in all four cells.
+   The reference models follow: GPT-OSS 20B right on 10 of 10 runs, Qwen3.5 9B
+   right on every run that returned an answer (it still errors on one or two runs
+   of five).
 2. *The lean text removed wrong attribution without the tool.* Wrong `ALERTS:`
    lines fell from 5% (Inkling) and 10% (Qwen4) to 0%; every lean run declined.
 3. *The lean text is not shorter to answer on Qwen4, taken over the three
@@ -226,7 +233,7 @@ rich scenarios).
    Inkling grounded 80% → 70%, Qwen4 80% → 100%, tokens flat.
 
 **Audit of the new arms.** Ten answers (one per deciding model, rich scenario and
-arm) were read by a separate reader that saw only the task, the tool results and
+arm; the `lean+tool` ones from the first measurement) were read by a separate reader that saw only the task, the tool results and
 the answer. The reader agreed with the attribution score on all ten: the four
 `lean+tool` lines are supported by what `get_incident` returned, and nothing in
 the results of the six `lean` runs could have settled the question. The check
@@ -238,37 +245,66 @@ numeric arguments count as sources), "~1 week old" for scans four and five days
 old (number words are not checked), and a date list for six alerts that omits one
 alert's date (each date is in the results; the pairing is wrong).
 
-**Errors that remain with the tool** (reported by the check, deciding models):
-a garbled file path (`C:\Users\Pb.Dmp` for `C:\Users\Public\dbg.dmp`), a wrong
-interval ("38 minutes before" an alert that is 15 minutes away), a process name
-from general knowledge (`scm.exe`), and the rounded "~09:00".
+**Errors that remain with the tool** (reported by the check, deciding models).
+First measurement: a garbled file path (`C:\Users\Pb.Dmp` for
+`C:\Users\Public\dbg.dmp`), a wrong interval ("38 minutes before" an alert that
+is 15 minutes away), a process name from general knowledge (`scm.exe`), and the
+rounded "~09:00". Second measurement, four items in 40 answers, all Qwen4:
+`scm.exe` and `services.exe` from general knowledge, "within ~45 min of the first
+alert" (38 or 46 minutes, depending on the timestamp meant), and "the 3-alert
+threshold", which comes from the skill and not from a tool result.
 
 **Routing (single-call eval, temperature 0, three runs a task).** The spec's rule
-for the tool is that no existing tool loses more than one run in its tasks.
+for the tool is that no existing tool loses more than one run in its tasks, on
+both deciding models. **By that rule the tool fails: Inkling passes and Qwen4 does
+not.** The controls below show that the rule cannot tell `get_incident` from a
+neutral tool on this suite.
 
 - Defender suite alone: no existing task changed on any model (Inkling 93% → 94%
-  overall, Qwen4 and GPT-OSS 100% → 100%); `get_incident`'s own three tasks are
-  100% on all three.
-- All servers together (59 tools): Qwen4 unchanged (95% → 95%). GPT-OSS 20B
-  (reference) 94% → 92%. Inkling fell from 313 to 303 correct of 354 on the 118
-  existing tasks, and five tools lost two or more runs. **As built, the rule fails
-  for Inkling.** The lost runs went to other platforms' tools, not to
-  `get_incident`, except one task (a containment request that mentions an
-  incident number).
+  overall, Qwen4 and GPT-OSS 100% → 100%). `get_incident`'s own three tasks are
+  3 of 3 on all three models there, and on both deciding models with every
+  server loaded.
+- All servers together (59 tools), compared task by task on the 118 tasks that
+  existed before (354 runs):
 
-Controls on Inkling, same 118 tasks:
+| Tool list | Inkling: correct | Inkling: tools losing more than one run | Qwen4: correct | Qwen4: tools losing more than one run |
+|---|---|---|---|---|
+| without `get_incident` (58 tools) | 313 | – | 333 | – |
+| with `get_incident` (as merged) | 315 | 0 | 330 | 2 |
+| with `get_incident` and a sentence in `list_alerts` pointing at it (first build) | 303 | 5 | not measured task by task | |
+| a neutral 59th tool in the same position (licence usage) | 316 | 1 | not run | |
+| a neutral 59th tool (backup job) | 309 | 5 | 342 | 0 |
+| a neutral 59th tool (print queue) | 310 | 2 | 336 | 1 |
 
-| Tool list | Correct of 354 | Tools losing more than one run |
-|---|---|---|
-| before (58 tools) | 313 | – |
-| `get_incident` and the sentence this branch added to `list_alerts` | 303 | 5 |
-| `get_incident` alone, `list_alerts` as before | 315 | 0 |
-| a neutral 59th tool in the same position (licence usage) | 316 | 1 |
-| a neutral 59th tool (backup job) | 309 | 5 |
-| a neutral 59th tool (print queue) | 310 | 2 |
+What the table supports:
 
-Two readings follow. The tool alone does not cost Inkling anything measurable;
-the loss appears with the sentence added to `list_alerts`. And the rule is
-stricter than this suite's noise on Inkling: all three neutral additions fail it.
-A change anywhere in a 59-tool list moves eight to thirteen borderline tasks at
-temperature 0, in both directions.
+1. *The sentence added to `list_alerts` cost Inkling ten runs; the tool did not.*
+   The sentence was removed (`fix(defender): drop the sentence added to
+   list_alerts`). `get_incident`'s own description already says that
+   `list_alerts` cannot tell which incident an alert belongs to.
+2. *Any 59th tool moves borderline tasks, in both directions.* On Inkling eight to
+   thirteen tasks change with each neutral tool. On Qwen4 three tasks flip in all
+   three runs with each of the three additions; "show the results for the
+   Kerberoast test" becomes right in all of them, and "which vulnerabilities
+   should we patch first" becomes wrong with `get_incident` and with one neutral
+   tool.
+3. *On Qwen4 `get_incident` ends 6 and 12 runs below the two neutral tools*, which
+   is two and four tasks. "Did anyone access mailboxes they shouldn't have in
+   Exchange" moves to the insider-risk tool only with `get_incident`, and one or
+   two hunting tasks that the neutral tools turn right stay wrong with it. None
+   of the three tasks that move with `get_incident` is a Defender task, and none
+   goes to `get_incident`.
+4. *Every neutral tool fails the rule on Inkling, and one of the two fails it on
+   Qwen4*, so a single pass per condition with this threshold measures the
+   suite's sensitivity at temperature 0, not the tool.
+
+GPT-OSS 20B (reference, report totals only, midday against evening and so
+indicative only): 94% before, 93% as merged.
+
+A caution on these numbers. The earlier report files of the same suite, taken
+at midday with the same tool list, disagree with the evening's task-by-task
+passes on a few borderline tasks (for Qwen4, "patch first" was wrong at midday
+and right in the evening without the tool); the cause was not found, and only
+task-by-task passes taken from mid-afternoon on are compared above. Among those,
+a repeated pass gave the same calls on all 118 tasks each time it was tried
+(Inkling: three passes without the tool, two with it).
