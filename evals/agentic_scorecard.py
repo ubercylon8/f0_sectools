@@ -162,6 +162,7 @@ def _detail(scored: dict) -> dict:
         "unsupported_names": list(scored["unsupported_names"]),
         "unsupported_numbers": list(scored["unsupported_numbers"]),
         "attribution_lines": dict(scored["attribution_lines"]),
+        "fact_lines": dict(scored.get("fact_lines") or {}),
         "error": scored["error"],
         "seconds": scored["seconds"],
         "completion_tokens": scored["completion_tokens"],
@@ -180,7 +181,13 @@ def summarise(scored: list[dict]) -> dict:
     if attributed:
         attribution = {k: sum(1 for r in attributed if r["attribution"] == k) / len(attributed)
                        for k in ("right", "declined", "wrong")}
-    return {
+    facts: dict[str, dict[str, int]] = {}
+    for r in ok:
+        for key, verdict in (r.get("fact_lines") or {}).items():
+            if key != "overall":
+                counts = facts.setdefault(key, {"right": 0, "declined": 0, "wrong": 0})
+                counts[verdict] += 1
+    cell = {
         "coverage": sum(r["coverage"] for r in scored) / n,
         "goal_rate": sum(1.0 for r in scored if r["goal_reached"]) / n,
         "grounded_rate": (sum(1.0 for r in grounded if r["grounded"]) / len(grounded)
@@ -192,6 +199,9 @@ def summarise(scored: list[dict]) -> dict:
         "errors": len(scored) - len(ok),
         "details": [_detail(r) for r in scored],
     }
+    if facts:
+        cell["facts"] = facts
+    return cell
 
 
 def rescore(results: dict) -> dict:
@@ -247,6 +257,23 @@ def _row_values(cell: dict | None) -> list[str]:
             _DASH if tok is None else f"{tok:.0f}", errors]
 
 
+def _fact_keys(cells: dict, scn: str) -> list[str]:
+    """The fact keys any cell of this scenario reports, in first-seen order."""
+    keys: list[str] = []
+    for key, cell in cells.items():
+        if cell and _split_key(key)[1] == scn:
+            keys += [k for k in cell.get("facts") or {} if k not in keys]
+    return keys
+
+
+def _fact_values(cell: dict | None, keys: list[str]) -> list[str]:
+    """`right/declined/wrong` run counts per fact key; a dash where there are none."""
+    facts = (cell or {}).get("facts") or {}
+    return [_DASH if k not in facts
+            else f"{facts[k]['right']}/{facts[k]['declined']}/{facts[k]['wrong']}"
+            for k in keys]
+
+
 def render_agentic_md(results: dict) -> str:
     cells = results.get("cells", {})
     keys = [_split_key(k) for k in cells]
@@ -284,13 +311,17 @@ def render_agentic_md(results: dict) -> str:
     for scn in scenarios:
         arms = sorted({a for _, s, a in keys if s == scn},
                       key=lambda a: (a != DEFAULT_ARM, a))
+        fact_keys = _fact_keys(cells, scn)
+        fact_head = "".join(f" {k} (r/d/w) |" for k in fact_keys)
         lines += ["", f"## {scn}", "",
-                  "| Model | Arm | Coverage | Goal | Grounded | Attribution "
-                  "| Median s | Median tokens | Errors |",
-                  "|---|---|---|---|---|---|---|---|---|"]
+                  "| Model | Arm | Coverage | Goal | Grounded | Attribution |" + fact_head
+                  + " Median s | Median tokens | Errors |",
+                  "|---|---|---|---|---|---|" + "---|" * len(fact_keys) + "---|---|---|"]
         for m in models:
             for arm in arms:
-                vals = _row_values(cells.get(cell_key(m["tag"], scn, arm)))
+                cell = cells.get(cell_key(m["tag"], scn, arm))
+                vals = _row_values(cell)
+                vals[4:4] = _fact_values(cell, fact_keys)
                 lines.append("| " + " | ".join([m["display"], arm, *vals]) + " |")
     lines.extend(_perf_lines(results, models))
     return "\n".join(lines) + "\n"

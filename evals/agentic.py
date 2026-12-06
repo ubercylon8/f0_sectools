@@ -12,8 +12,10 @@ import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import yaml
+from f0_sectools_core.paging import is_row
 
 from .grounding import check_answer, normalise_text
 from .run import AgentRun, ModelClient, combined_tool_schemas
@@ -127,18 +129,31 @@ def attribution_request(keys: Sequence[str]) -> str:
             + "\n".join(ATTRIBUTION_REQUESTS[k] for k in keys))
 
 
+def fact_request_lines(facts: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """`KEY: <ask, or unknown>` for each fact, in the scenario's order."""
+    return [f"{key}: <{fact['ask']}, or unknown>" for key, fact in facts.items()]
+
+
 def task_as_sent(scenario: dict) -> str:
-    """The user message the model receives: the task, plus the attribution request."""
-    if scenario.get("attribution"):
-        return f"{scenario.get('task', '')}\n\n{attribution_request(list(scenario['attribution']))}"
-    return scenario.get("task", "")
+    """The user message the model receives: the task, plus one block of the lines it
+    must finish with: the attribution lines first, then the fact lines."""
+    task = scenario.get("task", "")
+    attribution = scenario.get("attribution")
+    facts = scenario.get("facts")
+    if not attribution and not facts:
+        return task
+    if not facts:
+        return f"{task}\n\n{attribution_request(list(attribution))}"
+    lines = [ATTRIBUTION_REQUESTS[k] for k in attribution or ()] + fact_request_lines(facts)
+    return (f"{task}\n\nFinish your answer with these lines, exactly in this form:\n"
+            + "\n".join(lines))
 
 
 _MARKUP = " \t*`_[]()<>\"'"
 
 
-def _attribution_value(answer: str, key: str) -> set[str] | None:
-    """The set on the last `<key>:` line of the answer, or None when there is none."""
+def _line_value(answer: str, key: str) -> str | None:
+    """The text after `<key>:` on the last such line of the answer, or None."""
     value = None
     for line in normalise_text(answer).splitlines():
         text = line.lstrip(" \t*`_-+\u2022>")
@@ -146,6 +161,12 @@ def _attribution_value(answer: str, key: str) -> set[str] | None:
         m = re.match(rf"{re.escape(key)}[\s*`_]*:(.*)", text, re.IGNORECASE)
         if m:
             value = m.group(1)
+    return value
+
+
+def _attribution_value(answer: str, key: str) -> set[str] | None:
+    """The set on the last `<key>:` line of the answer, or None when there is none."""
+    value = _line_value(answer, key)
     if value is None:
         return None
     value = _drop_parentheses(value)
@@ -208,6 +229,66 @@ def score_attribution(answer: str, expected: Mapping[str, Sequence[str]]) -> dic
     return out
 
 
+_FACT_TYPES = ("number", "choice", "set")
+
+
+def validate_facts(facts: Mapping[str, Any], attribution_keys: Sequence[str] = ()) -> None:
+    """Raise ValueError, naming the key, for a fact the scorer could not grade."""
+    for key, fact in facts.items():
+        if key in attribution_keys:
+            raise ValueError(f"fact {key}: also an attribution key")
+        if not isinstance(fact, Mapping) or not fact.get("ask"):
+            raise ValueError(f"fact {key}: needs an `ask`")
+        kind, expect = fact.get("type"), fact.get("expect")
+        if kind not in _FACT_TYPES:
+            raise ValueError(f"fact {key}: type must be one of {_FACT_TYPES}, got {kind!r}")
+        if kind == "number" and (not isinstance(expect, int) or isinstance(expect, bool)):
+            raise ValueError(f"fact {key}: a number's expect must be an int, got {expect!r}")
+        if kind == "choice":
+            choices = fact.get("choices")
+            if not isinstance(expect, str) or not isinstance(choices, list) or not all(
+                    isinstance(c, str) for c in choices):
+                raise ValueError(
+                    f"fact {key}: choices and expect must be strings, got {choices!r} / "
+                    f"{expect!r} (quote yes and no in YAML)")
+        if kind == "set" and not (isinstance(expect, list) and all(
+                isinstance(e, str) for e in expect)):
+            raise ValueError(f"fact {key}: a set's expect must be a list of strings")
+
+
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _fact_verdict(answer: str, key: str, fact: Mapping[str, Any]) -> str:
+    raw = _line_value(answer, key)
+    if raw is None:
+        return "declined"
+    text = raw.strip(_MARKUP + ".").lower()
+    if not text or _is_decline(text):
+        return "declined"
+    kind, expect = fact["type"], fact["expect"]
+    if kind == "number":
+        m = _NUMBER.search(text)
+        if not m:
+            return "wrong"
+        return "right" if m.group(0).replace(",", "") == str(expect) else "wrong"
+    if kind == "choice":
+        return "right" if text.split()[0].strip(_MARKUP + ".,;:") == expect.lower() else "wrong"
+    got = _attribution_value(answer, key)
+    if not got or all(_is_decline(i) for i in got):
+        return "declined"
+    return "right" if got == {e.lower() for e in expect} else "wrong"
+
+
+def score_facts(answer: str, facts: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """Grade each fact line right / declined / wrong, plus an `overall`."""
+    out = {key: _fact_verdict(answer, key, fact) for key, fact in facts.items()}
+    values = list(out.values())
+    out["overall"] = ("wrong" if "wrong" in values
+                      else "right" if all(v == "right" for v in values) else "declined")
+    return out
+
+
 def coverage(scenario: dict, called: set[str]) -> float:
     """Fraction of required tools called; with `required_tools_any`, the best
     fraction over the alternative lists."""
@@ -216,6 +297,17 @@ def coverage(scenario: dict, called: set[str]) -> float:
         (sum(1 for t in req if t in called) / len(req)) if req else 1.0
         for req in options
     )
+
+
+def _finding_counts(run: AgentRun) -> list[int]:
+    """Per tool result, both its length and its number of rows (summary and "showing M
+    of N" findings left out): an answer may state either count."""
+    counts: list[int] = []
+    for r in run.tool_results:
+        if isinstance(r.result, list):
+            counts.append(len(r.result))
+            counts.append(sum(1 for f in r.result if is_row(f)))
+    return counts
 
 
 def score_run(scenario: dict, run: AgentRun, skill_body: str = "") -> dict:
@@ -228,6 +320,8 @@ def score_run(scenario: dict, run: AgentRun, skill_body: str = "") -> dict:
     unsupported_numbers: tuple[str, ...] = ()
     attribution: str | None = None
     attribution_lines: dict[str, str] = {}
+    facts: str | None = None
+    fact_lines: dict[str, str] = {}
     if run.error is None:
         # The model's own numeric arguments (`limit=50`) are sources: an answer may
         # report its own parameters. String and boolean arguments are not.
@@ -238,8 +332,7 @@ def score_run(scenario: dict, run: AgentRun, skill_body: str = "") -> dict:
         ] + arguments
         g = check_answer(
             answer, sources,
-            finding_counts=[len(r.result) for r in run.tool_results
-                            if isinstance(r.result, list)],
+            finding_counts=_finding_counts(run),
             allowed_derived=scenario.get("allowed_derived", ()),
             allowed_names=scenario.get("allowed_names", ()),
         )
@@ -248,6 +341,9 @@ def score_run(scenario: dict, run: AgentRun, skill_body: str = "") -> dict:
         if scenario.get("attribution"):
             attribution_lines = score_attribution(answer, scenario["attribution"])
             attribution = attribution_lines["overall"]
+        if scenario.get("facts"):
+            fact_lines = score_facts(answer, scenario["facts"])
+            facts = fact_lines["overall"]
     return {
         "coverage": cov,
         "goal_reached": goal_reached,
@@ -259,6 +355,8 @@ def score_run(scenario: dict, run: AgentRun, skill_body: str = "") -> dict:
         "unsupported_numbers": unsupported_numbers,
         "attribution": attribution,
         "attribution_lines": attribution_lines,
+        "facts": facts,
+        "fact_lines": fact_lines,
         "seconds": run.seconds,
         "completion_tokens": run.completion_tokens,
         "answer": answer,
@@ -273,13 +371,23 @@ def load_scenario(path: Path) -> dict:
     scenario = yaml.safe_load(path.read_text())
     parent_stem = scenario.pop("extends", None)
     if parent_stem is None:
-        return scenario
+        return _checked(scenario, path)
     parent = yaml.safe_load((path.parent / f"{parent_stem}.yaml").read_text())
     if "extends" in parent:
         raise ValueError(f"{path.name}: parent {parent_stem!r} itself has extends")
     merged = {**parent, **scenario}
     merged["mocks"] = {**parent.get("mocks", {}), **scenario.get("mocks", {})}
-    return merged
+    return _checked(merged, path)
+
+
+def _checked(scenario: dict, path: Path) -> dict:
+    """Fail when a scenario loads, not when it is scored, if its facts are malformed."""
+    if scenario.get("facts"):
+        try:
+            validate_facts(scenario["facts"], list(scenario.get("attribution") or ()))
+        except ValueError as e:
+            raise ValueError(f"{path.name}: {e}") from e
+    return scenario
 
 
 async def run_scenario(client: ModelClient, scenario: dict, *,

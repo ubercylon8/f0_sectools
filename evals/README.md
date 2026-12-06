@@ -139,6 +139,33 @@ matches nothing exits with an error listing the valid choices, before any model 
 the model was sent (`skill_body`, which `--rescore` grounds against), plus every run's answer, trajectory and tool
 results, which is what `--rescore` works from.
 
+### Typed fact lines (`facts:`)
+
+Beside or without `attribution:`, a scenario may declare `facts:`: more lines the model
+must finish its answer with, each of a type the scorer can grade. `task_as_sent` puts the
+attribution lines first and the fact lines after them in one "Finish your answer with
+these lines" block; a scenario with only `attribution:` is sent exactly as before.
+
+```yaml
+facts:
+  RISKY:         {type: choice, choices: ["yes", "no"], expect: "yes",
+                  ask: "is the incident's user currently at risk in Entra: yes, no"}
+  GLOBAL_ADMINS: {type: number, expect: 31,
+                  ask: "how many principals hold Global Administrator"}
+  OWNERS:        {type: set, expect: ["a@example.test", "b@example.test"],
+                  ask: "sign-in names of ..., comma-separated"}
+```
+
+Each key is graded `right` / `declined` / `wrong` on the last `KEY:` line. No line, or
+`unknown` / `n/a` / `not determined`, is `declined`. A `number` is right when the first
+number on the line (thousands separators removed) equals `expect`, so "at least 25" is
+wrong when 31 is expected. A `choice` is right when the first word, lower-cased, equals
+`expect`. A `set` is compared as `attribution` sets are (order and case ignored). Quote
+`"yes"` and `"no"` in YAML: unquoted they are booleans, and the scenario fails to load
+naming the key (as does an unknown type, a non-int number, or a key that is also an
+`attribution` key). Each run gains `facts` (the overall) and `fact_lines`; `AGENTIC.md`
+adds one `KEY (r/d/w)` column per fact beside Attribution, holding run counts.
+
 What `grounded` cannot see (the check lists what it can read, not everything wrong):
 
 - names with no digit and no dot are not checked (a bare host or account name, a tool or malware name);
