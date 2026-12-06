@@ -115,8 +115,8 @@ at-a-glance tiles are per-group finding counts rather than headline metrics.
 
 The `triage-defender-incident` skill runs: `list_incidents` (`severity_min:
 high`) → for each, `get_incident` to pull the alerts, hosts and accounts that
-belong to it → a per-incident summary (what happened, entity, evidence, MITRE techniques, status) → a
-recommended next step. Containment is read-only/not available — it says so.
+belong to it → a per-incident summary (what happened, entity, evidence, MITRE
+techniques, status) → a recommended next step. Containment is read-only/not available — it says so.
 
 ## Threat hunt (threat hunter)
 
