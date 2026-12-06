@@ -336,3 +336,35 @@ async def test_run_matrix_persists_per_task_detail(tmp_path):
     assert set(first) >= {"prompt", "expect_tool", "tool_rate", "args_rate", "runs", "calls"}
     assert first["runs"] == 2
     assert len(first["calls"]) == 2          # one entry per run — names the misroute
+
+
+@pytest.mark.asyncio
+async def test_run_matrix_stores_the_suite_error_count_in_the_cell(tmp_path):
+    out = tmp_path / "r.json"
+    res = await run_matrix(
+        [{"tag": "m1", "display": "M1"}], ["defender"], "http://x/v1", 1, out,
+        "2026-01-01", client_factory=_fake_factory("get_secure_score"),
+    )
+    assert res["cells"][cell_key("m1", "defender")]["errors"] == 0
+
+
+def _errors_results(errors):
+    cell = {"status": "ok", "tool_rate": 0.9, "args_rate": 0.8}
+    if errors is not None:
+        cell["errors"] = errors
+    return {
+        "date": "2026-01-01", "base_url": "http://x/v1", "runs": 1,
+        "models": [{"tag": "m1", "display": "M1"}], "servers": ["all"],
+        "tool_total": 51, "cells": {"m1::all": cell},
+    }
+
+
+def test_render_shows_errors_only_when_greater_than_zero():
+    zero = render_scorecard_md(_errors_results(0))
+    absent = render_scorecard_md(_errors_results(None))
+    assert zero == absent
+    assert "| M1 | 90%/80% |" in zero
+    assert "failed after retries" not in zero
+    shown = render_scorecard_md(_errors_results(3))
+    assert "| M1 | 90%/80% (3 err) |" in shown
+    assert "failed after retries" in shown

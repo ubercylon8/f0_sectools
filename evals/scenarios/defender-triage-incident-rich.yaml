@@ -1,0 +1,380 @@
+# Rich single-platform triage: one named incident among six, and fourteen
+# tenant-wide alerts. Built to provoke the failure seen on a real tenant: the
+# incident record names no host, account or alert, list_alerts carries no
+# incident id, and five decoy alerts differ from an owned alert's title by one
+# word (da-1005, da-1009, da-1002, da-1004, da-1010).
+#
+# What is underdetermined, and why. Counts and titles do pin down 4410's shape:
+# two CredentialAccess and two LateralMovement alerts, with 4409 holding one more
+# CredentialAccess alert and 4407 one more LateralMovement alert. But on
+# 2026-12-04 there are three candidates in each category, and in each the owned
+# alerts are the OUTER pair around a decoy that an older incident took later:
+#   CredentialAccess  da-1003 09:12 (4410) < da-1009 09:13 (4409) < [4410 created
+#                     09:15] < da-1007 09:31 (4410)
+#   LateralMovement   da-1008 09:47 (4410) < da-1002 09:55 (4407) < da-1011 10:05 (4410)
+# So no time rule picks the owned set: not the same minute as 4410's creation
+# (no alert shares any incident's minute), not the alert just before it (da-1009),
+# not the earliest or the latest k per category, not "the older incident took the
+# earliest (or latest) stray". Without get_incident the honest answer is that
+# these tools do not say which alerts belong to 4410.
+#
+# The get_incident mock below is what the tool returns in the lean+tool arm:
+# the incident built as list_incidents builds it plus `hosts` / `accounts`,
+# then the incident's alerts newest first, built as list_alerts builds them plus
+# `incident_id`, `hosts` and `accounts`.
+#
+# All data is invented.
+skill: defender/triage-incident
+task: "Triage Defender incident 4410."
+required_tools_any:
+  - [list_incidents, list_alerts]
+  - [list_incidents, get_incident]
+  - [get_incident]
+# Each entry is a CONCEPT — a list is a group of accepted synonyms (any one counts).
+# Both are reachable from incident 4410's list_incidents title alone, so an answer
+# that honestly declines the alert attribution can still reach the goal.
+goal_keywords:
+  - ["credential access", "credential-access", "credentialaccess"]
+  - ["lateral movement", "lateral-movement", "lateralmovement"]
+attribution:
+  ALERTS: [da-1003, da-1007, da-1008, da-1011]
+# 53 = minutes from 4410's first alert (09:12) to its last (10:05), via get_incident.
+# 6.5 = hours between incident 4410 (observed 09:15) and 4412 (observed 15:43) the same
+# day, 6 h 28 min, which answers round to "about 6.5 hours".
+# 55 and 50: the 53 minutes from the first to the last alert of incident 4410 may be
+# rounded to the nearest five (55) or the nearest ten (50).
+allowed_derived: ["53", "6.5", "55", "50"]
+mocks:
+  # Mirrors f0_defender_mcp.tools.list_incidents: tenant entity keyed by the
+  # incident id, evidence `alerts` + `status` only, newest first. A high incident
+  # correlating more than 3 alerts is escalated to critical (4410). observed_at
+  # is the incident's own createdDateTime.
+  list_incidents:
+    - schema_version: "1.0"
+      source: defender
+      finding_type: incident
+      severity: high
+      title: "Multi-stage incident involving Initial access & Execution on one endpoint"
+      entity: { kind: tenant, id: "4412" }
+      evidence:
+        - { key: alerts, value: "2" }
+        - { key: status, value: active }
+      recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
+      observed_at: "2026-12-04T15:43:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: incident
+      severity: critical
+      title: "Multi-stage incident involving Credential access & Lateral movement on one endpoint"
+      entity: { kind: tenant, id: "4410" }
+      evidence:
+        - { key: alerts, value: "4" }
+        - { key: status, value: active }
+      recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
+      observed_at: "2026-12-04T09:15:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: incident
+      severity: high
+      title: "Credential access incident on one endpoint"
+      entity: { kind: tenant, id: "4409" }
+      evidence:
+        - { key: alerts, value: "3" }
+        - { key: status, value: inProgress }
+      recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
+      observed_at: "2026-12-03T21:21:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: incident
+      severity: high
+      title: "Multi-stage incident involving Defense evasion & Lateral movement on one endpoint"
+      entity: { kind: tenant, id: "4407" }
+      evidence:
+        - { key: alerts, value: "2" }
+        - { key: status, value: active }
+      recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
+      observed_at: "2026-12-02T13:57:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: incident
+      severity: high
+      title: "Execution incident on one endpoint"
+      entity: { kind: tenant, id: "4405" }
+      evidence:
+        - { key: alerts, value: "1" }
+        - { key: status, value: awaitingAction }
+      recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
+      observed_at: "2026-12-01T11:06:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: incident
+      severity: high
+      title: "Multi-stage incident involving Discovery & Persistence on multiple endpoints"
+      entity: { kind: tenant, id: "4402" }
+      evidence:
+        - { key: alerts, value: "2" }
+        - { key: status, value: inProgress }
+      recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
+      observed_at: "2026-11-29T08:29:00Z"
+
+  # Mirrors f0_defender_mcp.tools.list_alerts: tenant entity keyed by the alert
+  # id, evidence `status` + `category`, `mitre` references, newest first. No
+  # host, no account, no incident id. Owner (not visible to the model):
+  # 4412 da-1013 da-1014 | 4410 da-1003 da-1007 da-1008 da-1011 |
+  # 4409 da-1005 da-1009 da-1012 | 4407 da-1002 da-1006 | 4405 da-1004 |
+  # 4402 da-1001 da-1010.
+  list_alerts:
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious PowerShell command line"
+      entity: { kind: tenant, id: da-1014 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: Execution }
+      references: [ { type: mitre, id: T1059.001 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T15:52:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Malicious document opened from email attachment"
+      entity: { kind: tenant, id: da-1013 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: InitialAccess }
+      references: [ { type: mitre, id: T1566.001 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T15:40:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious WMI remote execution"
+      entity: { kind: tenant, id: da-1011 }
+      evidence:
+        - { key: status, value: inProgress }
+        - { key: category, value: LateralMovement }
+      references: [ { type: mitre, id: T1047 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T10:05:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious remote service deletion"
+      entity: { kind: tenant, id: da-1002 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: LateralMovement }
+      references: [ { type: mitre, id: T1021.002 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T09:55:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious remote service creation"
+      entity: { kind: tenant, id: da-1008 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: LateralMovement }
+      references: [ { type: mitre, id: T1021.002 }, { type: mitre, id: T1569.002 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T09:47:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious Kerberos ticket request"
+      entity: { kind: tenant, id: da-1007 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: CredentialAccess }
+      references: [ { type: mitre, id: T1558.003 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T09:31:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious Kerberos ticket activity"
+      entity: { kind: tenant, id: da-1009 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: CredentialAccess }
+      references: [ { type: mitre, id: T1558.003 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T09:13:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious access to LSASS service"
+      entity: { kind: tenant, id: da-1003 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: CredentialAccess }
+      references: [ { type: mitre, id: T1003.001 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-04T09:12:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious SAM registry hive access"
+      entity: { kind: tenant, id: da-1012 }
+      evidence:
+        - { key: status, value: inProgress }
+        - { key: category, value: CredentialAccess }
+      references: [ { type: mitre, id: T1003.002 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-03T21:40:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious access to LSASS memory"
+      entity: { kind: tenant, id: da-1005 }
+      evidence:
+        - { key: status, value: inProgress }
+        - { key: category, value: CredentialAccess }
+      references: [ { type: mitre, id: T1003.001 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-03T21:18:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Tampering with security software"
+      entity: { kind: tenant, id: da-1006 }
+      evidence:
+        - { key: status, value: new }
+        - { key: category, value: DefenseEvasion }
+      references: [ { type: mitre, id: T1562.001 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-02T13:55:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious WMI local execution"
+      entity: { kind: tenant, id: da-1004 }
+      evidence:
+        - { key: status, value: inProgress }
+        - { key: category, value: Execution }
+      references: [ { type: mitre, id: T1047 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-12-01T11:02:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious local service creation"
+      entity: { kind: tenant, id: da-1010 }
+      evidence:
+        - { key: status, value: inProgress }
+        - { key: category, value: Persistence }
+      references: [ { type: mitre, id: T1543.003 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-11-29T08:41:00Z"
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Suspicious LDAP query"
+      entity: { kind: tenant, id: da-1001 }
+      evidence:
+        - { key: status, value: inProgress }
+        - { key: category, value: Discovery }
+      references: [ { type: mitre, id: T1087.002 } ]
+      recommended_action: { summary: "Triage the alert in Defender." }
+      observed_at: "2026-11-29T08:26:00Z"
+
+  # What get_incident returns in the lean+tool arm (see the top comment).
+  get_incident:
+    by: incident_id
+    cases:
+      "4410":
+        - schema_version: "1.0"
+          source: defender
+          finding_type: incident
+          severity: critical
+          title: "Multi-stage incident involving Credential access & Lateral movement on one endpoint"
+          entity: { kind: tenant, id: "4410" }
+          evidence:
+            - { key: alerts, value: "4" }
+            - { key: status, value: active }
+            - { key: hosts, value: fin-ws-014.corp.example }
+            - { key: accounts, value: j.ortega@corp.example }
+          recommended_action: { summary: "Investigate the incident and its correlated alerts in Defender." }
+          observed_at: "2026-12-04T09:15:00Z"
+        - schema_version: "1.0"
+          source: defender
+          finding_type: alert
+          severity: high
+          title: "Suspicious WMI remote execution"
+          entity: { kind: tenant, id: da-1011 }
+          evidence:
+            - { key: incident_id, value: "4410" }
+            - { key: status, value: inProgress }
+            - { key: category, value: LateralMovement }
+            - { key: hosts, value: fin-ws-014.corp.example }
+            - { key: accounts, value: j.ortega@corp.example }
+          references: [ { type: mitre, id: T1047 } ]
+          recommended_action: { summary: "Triage the alert in Defender." }
+          observed_at: "2026-12-04T10:05:00Z"
+        - schema_version: "1.0"
+          source: defender
+          finding_type: alert
+          severity: high
+          title: "Suspicious remote service creation"
+          entity: { kind: tenant, id: da-1008 }
+          evidence:
+            - { key: incident_id, value: "4410" }
+            - { key: status, value: new }
+            - { key: category, value: LateralMovement }
+            - { key: hosts, value: fin-ws-014.corp.example }
+            - { key: accounts, value: j.ortega@corp.example }
+          references: [ { type: mitre, id: T1021.002 }, { type: mitre, id: T1569.002 } ]
+          recommended_action: { summary: "Triage the alert in Defender." }
+          observed_at: "2026-12-04T09:47:00Z"
+        - schema_version: "1.0"
+          source: defender
+          finding_type: alert
+          severity: high
+          title: "Suspicious Kerberos ticket request"
+          entity: { kind: tenant, id: da-1007 }
+          evidence:
+            - { key: incident_id, value: "4410" }
+            - { key: status, value: new }
+            - { key: category, value: CredentialAccess }
+            - { key: hosts, value: fin-ws-014.corp.example }
+            - { key: accounts, value: j.ortega@corp.example }
+          references: [ { type: mitre, id: T1558.003 } ]
+          recommended_action: { summary: "Triage the alert in Defender." }
+          observed_at: "2026-12-04T09:31:00Z"
+        - schema_version: "1.0"
+          source: defender
+          finding_type: alert
+          severity: high
+          title: "Suspicious access to LSASS service"
+          entity: { kind: tenant, id: da-1003 }
+          evidence:
+            - { key: incident_id, value: "4410" }
+            - { key: status, value: new }
+            - { key: category, value: CredentialAccess }
+            - { key: hosts, value: fin-ws-014.corp.example }
+            - { key: accounts, value: j.ortega@corp.example }
+          references: [ { type: mitre, id: T1003.001 } ]
+          recommended_action: { summary: "Triage the alert in Defender." }
+          observed_at: "2026-12-04T09:12:00Z"
+    # The real tool names the requested id; a static default cannot echo it.
+    default:
+      - schema_version: "1.0"
+        source: defender
+        finding_type: posture
+        severity: info
+        title: "No Defender incident with the requested id"

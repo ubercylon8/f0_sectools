@@ -108,6 +108,15 @@ _INDICATOR_RE = re.compile(r"^[A-Za-z0-9._:@/-]{1,120}$")
 _MAX_HUNT_WINDOW_H = 720
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
+# get_incident: the id lands in the URL path, so it is validated, never escaped.
+_INCIDENT_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+_MAX_INCIDENT_ALERTS = 25
+_MAX_ENTITIES = 5
+# Unlike list_incidents' expand, this one carries each alert's `evidence` array:
+# it is the only place Graph says which host and account an alert is about.
+_INCIDENT_DETAIL_EXPAND = (
+    "alerts($select=id,title,severity,status,category,mitreTechniques,createdDateTime,evidence)")
+
 
 def _sev(value: str) -> Severity:
     return _SEV.get(str(value).lower(), Severity.info)
@@ -271,6 +280,53 @@ async def get_secure_score(gc: GraphClient) -> list[Finding]:
     ]
 
 
+def _incident_finding(
+    inc: dict[str, Any], sev: Severity, alert_count: int, extra: list[Evidence] | None = None
+) -> Finding:
+    return Finding(
+        source="defender",
+        finding_type=FindingType.incident,
+        severity=sev,
+        title=inc.get("displayName", "Defender incident"),
+        entity=Entity(kind=EntityKind.tenant, id=str(inc.get("id", "unknown"))),
+        evidence=[
+            Evidence(key="alerts", value=str(alert_count)),
+            Evidence(key="status", value=str(inc.get("status", ""))),
+            *(extra or []),
+        ],
+        recommended_action=RecommendedAction(
+            summary="Investigate the incident and its correlated alerts in Defender."
+        ),
+        observed_at=inc.get("createdDateTime"),
+    )
+
+
+def _alert_finding(
+    alert: dict[str, Any],
+    sev: Severity,
+    incident_id: str = "",
+    entities: list[Evidence] | None = None,
+) -> Finding:
+    refs = [Reference(type="mitre", id=t) for t in (alert.get("mitreTechniques") or [])]
+    evidence = [
+        Evidence(key="status", value=str(alert.get("status", ""))),
+        Evidence(key="category", value=str(alert.get("category", ""))),
+    ]
+    if incident_id:
+        evidence.insert(0, Evidence(key="incident_id", value=incident_id))
+    return Finding(
+        source="defender",
+        finding_type=FindingType.alert,
+        severity=sev,
+        title=alert.get("title", "Defender alert"),
+        entity=Entity(kind=EntityKind.tenant, id=str(alert.get("id", "unknown"))),
+        evidence=[*evidence, *(entities or [])],
+        references=refs,
+        recommended_action=RecommendedAction(summary="Triage the alert in Defender."),
+        observed_at=alert.get("createdDateTime"),
+    )
+
+
 async def list_incidents(
     gc: GraphClient, severity_min: str = "medium", limit: int = 25, state: str = "open"
 ) -> list[Finding]:
@@ -302,27 +358,109 @@ async def list_incidents(
             sev = Severity.critical
         if not _meets(sev, severity_min):
             continue
-        findings.append(
-            Finding(
-                source="defender",
-                finding_type=FindingType.incident,
-                severity=sev,
-                title=inc.get("displayName", "Defender incident"),
-                entity=Entity(kind=EntityKind.tenant, id=str(inc.get("id", "unknown"))),
-                evidence=[
-                    Evidence(key="alerts", value=str(len(alerts))),
-                    Evidence(key="status", value=str(inc.get("status", ""))),
-                ],
-                recommended_action=RecommendedAction(
-                    summary="Investigate the incident and its correlated alerts in Defender."
-                ),
-                observed_at=inc.get("createdDateTime"),
-            )
-        )
+        findings.append(_incident_finding(inc, sev, len(alerts)))
     findings = findings[:limit]
     note = _truncation(page, len(findings), len(raw))
     if note:
         findings.append(note)
+    return findings
+
+
+def _alert_entities(alert: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """(hosts, accounts) named by one alert's evidence, in order, unfiltered."""
+    hosts: list[str] = []
+    accounts: list[str] = []
+    for item in alert.get("evidence") or []:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("@odata.type", ""))
+        if kind.endswith("deviceEvidence"):
+            hosts.append(str(item.get("deviceDnsName") or "").strip())
+        elif kind.endswith("userEvidence"):
+            acct = item.get("userAccount") or {}
+            if isinstance(acct, dict):
+                accounts.append(
+                    str(acct.get("userPrincipalName") or acct.get("accountName") or "").strip()
+                )
+    return hosts, accounts
+
+
+def _unique(values: list[str]) -> list[str]:
+    """De-duplicate ignoring case, drop blanks, keep the first spelling and order."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for v in values:
+        if v and v.lower() not in seen:
+            seen.add(v.lower())
+            out.append(v)
+    return out
+
+
+def _entity_evidence(key: str, values: list[str]) -> list[Evidence]:
+    uniq = _unique(values)
+    if not uniq:
+        return []
+    text = ", ".join(uniq[:_MAX_ENTITIES])
+    if len(uniq) > _MAX_ENTITIES:
+        text += f", +{len(uniq) - _MAX_ENTITIES} more"
+    return [Evidence(key=key, value=text)]
+
+
+async def get_incident(gc: GraphClient, incident_id: str) -> list[Finding]:
+    iid = str(incident_id).strip()
+    if not _INCIDENT_ID_RE.match(iid):
+        return _hunt_guidance(
+            "incident_id is not a valid Defender incident id.",
+            "Use the id exactly as returned by list_incidents (letters, digits, hyphens).",
+        )
+    try:
+        inc = await gc.get(
+            f"/security/incidents/{iid}",
+            params={"$select": _INCIDENT_SELECT, "$expand": _INCIDENT_DETAIL_EXPAND},
+        )
+    except GraphError as e:
+        finding = map_graph_error(e, "defender", "SecurityIncident.Read.All", "Defender incidents")
+        if finding:
+            return [finding]
+        if e.status == 404:
+            return [
+                Finding(
+                    source="defender",
+                    finding_type=FindingType.posture,
+                    severity=Severity.info,
+                    title=f"No Defender incident with id {iid}",
+                    recommended_action=RecommendedAction(
+                        summary="Use an incident id returned by list_incidents."
+                    ),
+                )
+            ]
+        raise
+    alerts = [a for a in (inc.get("alerts") or []) if isinstance(a, dict)]
+    # The incident-level union keeps Graph's own alert order ("first seen"); only
+    # the alert findings are re-ordered newest first.
+    per_alert = [_alert_entities(a) for a in alerts]
+    extra = _entity_evidence("hosts", [h for hs, _ in per_alert for h in hs])
+    extra += _entity_evidence("accounts", [a for _, ac in per_alert for a in ac])
+    ordered = sorted(
+        zip(alerts, per_alert, strict=True),
+        key=lambda pair: str(pair[0].get("createdDateTime") or ""),
+        reverse=True,
+    )[:_MAX_INCIDENT_ALERTS]
+    sev = _sev(inc.get("severity", "medium"))
+    if sev == Severity.high and len(alerts) > 3:
+        sev = Severity.critical
+    findings = [_incident_finding(inc, sev, len(alerts), extra)]
+    for alert, (hosts, accounts) in ordered:
+        entities = _entity_evidence("hosts", hosts) + _entity_evidence("accounts", accounts)
+        findings.append(
+            _alert_finding(
+                alert, _sev(alert.get("severity", "medium")), str(inc.get("id", iid)), entities
+            )
+        )
+    if len(alerts) > _MAX_INCIDENT_ALERTS:
+        findings.append(
+            more_available_finding("defender", shown=_MAX_INCIDENT_ALERTS, total=len(alerts))
+        )
     return findings
 
 
@@ -351,23 +489,7 @@ async def list_alerts(
         sev = _sev(alert.get("severity", "medium"))
         if not _meets(sev, severity_min):
             continue
-        refs = [Reference(type="mitre", id=t) for t in (alert.get("mitreTechniques") or [])]
-        findings.append(
-            Finding(
-                source="defender",
-                finding_type=FindingType.alert,
-                severity=sev,
-                title=alert.get("title", "Defender alert"),
-                entity=Entity(kind=EntityKind.tenant, id=str(alert.get("id", "unknown"))),
-                evidence=[
-                    Evidence(key="status", value=str(alert.get("status", ""))),
-                    Evidence(key="category", value=str(alert.get("category", ""))),
-                ],
-                references=refs,
-                recommended_action=RecommendedAction(summary="Triage the alert in Defender."),
-                observed_at=alert.get("createdDateTime"),
-            )
-        )
+        findings.append(_alert_finding(alert, sev))
     findings = findings[:limit]
     note = _truncation(page, len(findings), len(raw))
     if note:

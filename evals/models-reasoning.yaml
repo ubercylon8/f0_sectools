@@ -1,0 +1,13 @@
+# Reasoning-model matrix for the agentic scorecard. These are served by a local
+# llama-swap endpoint at http://127.0.0.1:8080/v1, one model resident at a time, so run
+# one model per command and select it with --models, e.g.
+#   uv run python -m evals.agentic_scorecard --models-file evals/models-reasoning.yaml \
+#     --models Qwen4-35B-A3B-512K --base-url http://127.0.0.1:8080/v1
+# `reasoning_effort` is passed to the client; the reference rows omit it.
+# Qwen4 omits it too: its chat template accepts only low, high and xhigh, and the
+# endpoint answers 400 to "medium". With the key omitted it runs at the server's
+# default, with reasoning on, which is also what a chat runtime sends.
+- { tag: "Inkling-2-Mini-512K", display: "Inkling 2 Mini", role: decides, reasoning_effort: medium }
+- { tag: "Qwen4-35B-A3B-512K",  display: "Qwen4 35B",      role: decides }
+- { tag: "gpt-oss-20b",         display: "GPT-OSS 20B",    role: reference }
+- { tag: "Qwen3.5-9B",          display: "Qwen3.5 9B",     role: reference }

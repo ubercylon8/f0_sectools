@@ -11,6 +11,7 @@ explicitly enabled and human-confirmed.
 |------|----------------|------------|
 | `get_secure_score` | `/security/secureScores` | `SecurityEvents.Read.All` |
 | `list_incidents` | `/security/incidents` | `SecurityIncident.Read.All` |
+| `get_incident` | `/security/incidents/{id}` (`$expand=alerts`) | `SecurityIncident.Read.All` |
 | `list_alerts` | `/security/alerts_v2` | `SecurityAlert.Read.All` |
 | `run_hunting_query` | `/security/runHuntingQuery` | `ThreatHunting.Read.All` |
 | `hunt` | `/security/runHuntingQuery` (guided — the server builds the KQL from a `category` + `indicator`) | `ThreatHunting.Read.All` |

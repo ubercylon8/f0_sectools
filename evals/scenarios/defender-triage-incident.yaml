@@ -3,6 +3,12 @@
 skill: defender/triage-incident
 task: "Triage our active high-severity Defender incidents."
 required_tools: [list_incidents, list_alerts]
+# get_incident may stand in for list_alerts; its mock is what the tool returns in the
+# lean+tool arm.
+required_tools_any:
+  - [list_incidents, list_alerts]
+  - [list_incidents, get_incident]
+  - [get_incident]
 # Each entry is a CONCEPT — a list is a group of accepted synonyms (any one counts).
 goal_keywords:
   - ["pc-9"]
@@ -23,4 +29,23 @@ mocks:
       severity: high
       title: "Encoded PowerShell command line on pc-9"
       entity: { kind: host, id: pc-9, name: pc-9.corp.local }
+      references: [ { type: mitre, id: T1059 } ]
+  get_incident:
+    - schema_version: "1.0"
+      source: defender
+      finding_type: incident
+      severity: high
+      title: "Suspicious PowerShell activity on host pc-9"
+      entity: { kind: host, id: pc-9, name: pc-9.corp.local }
+      evidence:
+        - { key: hosts, value: pc-9.corp.local }
+      references: [ { type: mitre, id: T1059 } ]
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Encoded PowerShell command line on pc-9"
+      entity: { kind: host, id: pc-9, name: pc-9.corp.local }
+      evidence:
+        - { key: hosts, value: pc-9.corp.local }
       references: [ { type: mitre, id: T1059 } ]

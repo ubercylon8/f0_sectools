@@ -20,8 +20,9 @@ import asyncio
 import importlib
 import json
 import os
+import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,14 @@ class ToolCall:
 
 
 @dataclass
+class ToolResult:
+    """One tool call the model made and what the mock returned for it."""
+    name: str
+    args: dict[str, Any]
+    result: list
+
+
+@dataclass
 class AgentRun:
     """The outcome of a multi-step run: the ordered tool names called, the model's
     final answer, how many turns it took, and an error string if the loop failed
@@ -59,6 +68,12 @@ class AgentRun:
     final_answer: str
     steps: int
     error: str | None = None
+    tool_results: list[ToolResult] = field(default_factory=list)
+    seconds: float = 0.0
+    # Sums over the turns that reported usage; None when no turn did.
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    reasoning_tokens: int | None = None
 
 
 def load_tasks(server: str) -> list[dict]:
@@ -153,11 +168,20 @@ class ModelClient:
     # At 60s those cells failed as bare timeouts and were reported as `err`, which
     # reads like the model or endpoint is broken rather than the clock being wrong.
     def __init__(self, base_url: str, model: str, api_key: str | None = None,
-                 timeout: float = 180.0) -> None:
+                 timeout: float = 180.0, reasoning_effort: str = "",
+                 max_tokens: int | None = None,
+                 temperature: float | None = 0.0) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key or "not-needed"
         self.timeout = timeout
+        self.reasoning_effort = reasoning_effort
+        self.max_tokens = max_tokens
+        # None leaves the key out, so the serving side's sampler settings apply.
+        self.temperature = temperature
+        # Set by _post_chat; None until a turn reports them.
+        self.last_usage: dict | None = None
+        self.last_finish_reason: str | None = None
         self._client = httpx.AsyncClient(timeout=timeout)
 
     async def __aenter__(self) -> ModelClient:
@@ -166,17 +190,26 @@ class ModelClient:
     async def __aexit__(self, *exc: object) -> None:
         await self._client.aclose()
 
-    async def _post_chat(self, messages: list[dict], tools: list[dict]) -> dict:
-        """POST one chat turn and return the assistant `message` dict. Retries
-        transient blips (connection drops, read timeouts, 5xx) so a single hiccup
-        over a long sequential sweep doesn't crash the run; a 4xx raises at once."""
-        body = {
+    def _chat_body(self, messages: list[dict], tools: list[dict]) -> dict:
+        body: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "tools": tools,
             "tool_choice": "auto",
-            "temperature": 0,
         }
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort
+        if self.max_tokens is not None:
+            body["max_tokens"] = self.max_tokens
+        return body
+
+    async def _post_chat(self, messages: list[dict], tools: list[dict]) -> dict:
+        """POST one chat turn and return the assistant `message` dict. Retries
+        transient blips (connection drops, read timeouts, 5xx) so a single hiccup
+        over a long sequential sweep doesn't crash the run; a 4xx raises at once."""
+        body = self._chat_body(messages, tools)
         headers = {"Authorization": f"Bearer {self.api_key}"}
         url = f"{self.base_url}/chat/completions"
         last_exc: BaseException | None = None
@@ -198,7 +231,13 @@ class ModelClient:
                     await asyncio.sleep(0.5 * (attempt + 1))
                 continue
             try:
-                return resp.json()["choices"][0]["message"]
+                data = resp.json()
+                choice = data["choices"][0]
+                message = choice["message"]
+                usage = data.get("usage")
+                self.last_usage = usage if isinstance(usage, dict) else None
+                self.last_finish_reason = choice.get("finish_reason")
+                return message
             except (ValueError, KeyError, IndexError, TypeError) as e:
                 # Same class as the blank-timeout case below, different trigger:
                 # a 200 whose body is not the shape we expect would otherwise
@@ -251,14 +290,46 @@ class ModelClient:
             {"role": "user", "content": user},
         ]
         trajectory: list[str] = []
+        tool_results: list[ToolResult] = []
+        started = time.monotonic()
+        totals: dict[str, int | None] = {
+            "prompt": None, "completion": None, "reasoning": None}
+
+        def add(key: str, value: object) -> None:
+            if isinstance(value, int):
+                totals[key] = (totals[key] or 0) + value
+
+        def finish(answer: str, steps: int, error: str | None) -> AgentRun:
+            return AgentRun(
+                trajectory, answer, steps, error, tool_results,
+                seconds=time.monotonic() - started,
+                prompt_tokens=totals["prompt"],
+                completion_tokens=totals["completion"],
+                reasoning_tokens=totals["reasoning"],
+            )
+
         for step in range(max_steps):
+            self.last_usage = None
+            self.last_finish_reason = None
             try:
                 message = await self._post_chat(messages, tools)
             except Exception as e:  # noqa: BLE001 — record and stop, don't crash the sweep
-                return AgentRun(trajectory, "", step, error=f"{type(e).__name__}: {e}")
+                return finish("", step, f"{type(e).__name__}: {e}")
+            usage = self.last_usage or {}
+            add("prompt", usage.get("prompt_tokens"))
+            add("completion", usage.get("completion_tokens"))
+            details = usage.get("completion_tokens_details")
+            add("reasoning", details.get("reasoning_tokens")
+                if isinstance(details, dict) else None)
             calls = message.get("tool_calls") or []
             if not calls:
-                return AgentRun(trajectory, message.get("content") or "", step, None)
+                answer = message.get("content") or ""
+                error = None
+                if self.last_finish_reason == "length":
+                    error = "answer cut short (finish_reason=length)"
+                elif not answer.strip():
+                    error = "empty answer (the model returned no text)"
+                return finish(answer, step, error)
             messages.append({
                 "role": "assistant",
                 "content": message.get("content") or "",
@@ -275,12 +346,13 @@ class ModelClient:
                     args = {}
                 trajectory.append(name)
                 result = mock_fn(name, args)
+                tool_results.append(ToolResult(name, args, result))
                 messages.append({
                     "role": "tool",
                     "tool_call_id": c.get("id", name),
                     "content": json.dumps(result, default=str),
                 })
-        return AgentRun(trajectory, "", max_steps, error="max_steps reached")
+        return finish("", max_steps, "max_steps reached")
 
 
 def _args_match(task: dict, args: dict) -> bool:
@@ -307,10 +379,25 @@ async def run_suite(
 ) -> dict:
     """Run every task `runs` times; aggregate per-task and overall rates."""
     task_rows: list[dict] = []
+    first_error: str | None = None
     for task in tasks:
         attempts = []
+        errors = 0
         for _ in range(runs):
-            call = await client.call(task["prompt"], tools)
+            try:
+                call = await client.call(task["prompt"], tools)
+            except RuntimeError as e:
+                # Exhausted retries: _post_chat raises RuntimeError `from` the last
+                # httpx error (transport failure or synthetic 5xx status error).
+                # A malformed 200 is also a RuntimeError but its cause is a parse
+                # error, so it is not swallowed; neither is a 4xx
+                # (httpx.HTTPStatusError, not a RuntimeError): config is wrong.
+                if not isinstance(e.__cause__, httpx.HTTPError):
+                    raise
+                if first_error is None:
+                    first_error = str(e)
+                call = None
+                errors += 1
             attempts.append(score_task(task, call))
         n = len(attempts)
         task_rows.append(
@@ -321,18 +408,31 @@ async def run_suite(
                 "args_rate": sum(a["args_correct"] for a in attempts) / n,
                 "runs": n,
                 "calls": [a["called"] for a in attempts],
+                "errors": errors,
             }
         )
+    if first_error is not None and sum(r["errors"] for r in task_rows) == len(tasks) * runs:
+        raise AllCallsFailed(
+            f"every call ({len(tasks) * runs}) failed after retries; first failure: "
+            f"{first_error}"
+        )
     total = len(task_rows) or 1
-    silent = sum(1 for r in task_rows if all(c is None for c in r["calls"]))
+    silent =sum(1 for r in task_rows if all(c is None for c in r["calls"]))
     return {
         "tasks": task_rows,
         "overall_tool_rate": sum(r["tool_rate"] for r in task_rows) / total,
         "overall_args_rate": sum(r["args_rate"] for r in task_rows) / total,
         "no_call_rate": silent / total,
+        "errors": sum(r["errors"] for r in task_rows),
         "schema_kb": round(len(json.dumps(tools)) / 1024, 1),
         "tool_count": len(tools),
     }
+
+
+class AllCallsFailed(RuntimeError):
+    """Every model call in the suite failed after its retries (endpoint down or
+    unreachable). Not a score and not a context-window problem; carries the
+    first failure's own message so the cause is not lost."""
 
 
 class SuiteUnusable(RuntimeError):
@@ -372,12 +472,18 @@ def format_report(server: str, model: str, report: dict) -> str:
         lines.append(
             f"  tool {r['tool_rate']:5.0%}  args {r['args_rate']:5.0%}  "
             f"[{r['expect_tool']}]  {r['prompt'][:42]}"
+            + (f" err={r['errors']}" if r.get("errors") else "")
         )
     lines.append("-" * 72)
     lines.append(
         f"  OVERALL  tool-selection {report['overall_tool_rate']:.0%}  "
         f"argument-filling {report['overall_args_rate']:.0%}"
     )
+    if report.get("errors"):
+        lines.append(
+            f"  errors: {report['errors']} call(s) failed after retries "
+            "and were counted as failed runs"
+        )
     return "\n".join(lines)
 
 

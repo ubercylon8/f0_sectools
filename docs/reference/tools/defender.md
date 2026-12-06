@@ -2,7 +2,7 @@
 
 # `f0-defender` tool reference
 
-Module `f0_defender_mcp.server` · **7 tools** (5 read + 2 gated write) · [server README](../../../servers/defender-mcp/README.md)
+Module `f0_defender_mcp.server` · **8 tools** (6 read + 2 gated write) · [server README](../../../servers/defender-mcp/README.md)
 
 > 🔒 Gated write tools require the platform write flag **and** a per-action human confirmation — see the [security model](../../explanation/security-model.md#gated-write-actions).
 
@@ -37,6 +37,18 @@ f0-sentinel's list_sentinel_incidents.
 | `state` | `"open"` \| `"all"` | `"open"` |
 
 Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md), [`defender-posture-summary`](../../../skills/defender/posture-summary/SKILL.md), [`triage-defender-incident`](../../../skills/defender/triage-incident/SKILL.md), [`intune-device-triage`](../../../skills/intune/device-triage/SKILL.md), [`detection-coverage`](../../../skills/sentinel/detection-coverage/SKILL.md)
+
+## `get_incident`
+
+Get ONE Defender incident with the alerts that belong to it, plus the hosts and accounts those alerts name.
+
+Use after list_incidents, with an incident id it returned, to triage or explain that incident. This is the only tool that says which alerts, hosts and accounts belong to an incident; list_alerts does not. incident_id: the id from a list_incidents finding. Read-only.
+
+| Parameter | Type | Default |
+|---|---|---|
+| `incident_id` | `string` | *(required)* |
+
+Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md), [`triage-defender-incident`](../../../skills/defender/triage-incident/SKILL.md)
 
 ## `list_alerts`
 

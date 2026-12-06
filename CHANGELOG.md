@@ -6,7 +6,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-_Nothing yet._
+### Added
+- **Defender `get_incident`** — one incident with the alerts that belong to it,
+  plus the hosts and accounts those alerts name (read-only, at most 25 alerts,
+  with a note when the incident has more). Until now no tool said which alerts
+  belong to which incident: `list_alerts` is tenant-wide and carries no incident
+  id, so a model asked to triage an incident had to guess. Defender now has
+  eight tools; the library has 59.
+- **Answer eval** (`evals/agentic_scorecard.py`, `evals/grounding.py`) — the
+  multi-step skill eval now also reads the model's written answer. It reports
+  whether the answer names the right alerts and hosts for an incident
+  (right / declined / wrong) and whether it contains a name, id, date, time or
+  number that no tool returned. Runs can be labelled as arms, read skill text
+  from a git ref, and be re-scored from the stored answers. What the check can
+  and cannot see is listed in `evals/README.md`.
+- **Routing controls** (`evals/routing_controls.py`) — per-task routing passes
+  with a tool removed or a neutral placebo tool added, to tell what a new tool
+  costs the others from what any change to a 59-tool list costs.
+
+### Changed
+- **The two incident-triage skills take an incident's alerts from
+  `get_incident`** instead of the tenant-wide `list_alerts`
+  (`triage-defender-incident`, `triage-incident-cross-platform`). Measured on
+  two local reasoning models: alerts and hosts right in 40 of 40 runs, against
+  0 of 40 before (`evals/AGENTIC.md`).
+- **The answer eval samples.** It no longer sends `temperature: 0` by default
+  (`--temperature server`); at 0 every repeat of a cell was the same answer.
+  The routing eval is unchanged.
+- The July scorecard for the multi-step eval moved to `evals/AGENTIC-2026-07.md`.
 
 ## [0.3.0] — 2026-08-12
 

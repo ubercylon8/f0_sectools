@@ -53,6 +53,21 @@ async def main(persona: str | None = None) -> None:
             except Exception as e:  # noqa: BLE001 — smoke test: report and continue
                 print(f"\n=== {label}: ERROR ===\n{type(e).__name__}: {e}")
 
+    # get_incident on the first incident list_incidents returns (read-only).
+    async with GraphClient(cfg) as gc:
+        try:
+            first = next(
+                (f for f in await tools.list_incidents(gc, severity_min="low", limit=1)
+                 if f.entity and f.finding_type.value == "incident"),
+                None,
+            )
+            if first and first.entity:
+                _show("get_incident", await tools.get_incident(gc, first.entity.id), persona)
+            else:
+                print("\n=== get_incident: skipped (list_incidents returned no incident) ===")
+        except Exception as e:  # noqa: BLE001 — smoke test: report and continue
+            print(f"\n=== get_incident: ERROR ===\n{type(e).__name__}: {e}")
+
     # ── Gated-write DRY RUN (no device is ever isolated) ──────────────
     from f0_sectools_core.gating.actions import AuditLog, GatedAction, TokenStore
 

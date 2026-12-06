@@ -7,49 +7,94 @@ harness logic here is covered by evals/tests/test_agentic.py (offline, fake mode
 """
 from __future__ import annotations
 
+import json
 import re
-from collections.abc import Callable
+import subprocess
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 import yaml
 
+from .grounding import check_answer, normalise_text
 from .run import AgentRun, ModelClient, combined_tool_schemas
 
 EVALS = Path(__file__).resolve().parent
 SKILLS_DIR = EVALS.parent / "skills"
 SCENARIOS_DIR = EVALS / "scenarios"
 
-_IDENTITY = (
-    "You are a security-operations assistant driving read-only tools over the "
-    "f0_sectools MCP servers. Follow the procedure below. Work one tool at a time: "
-    "call a tool, read its result, then decide the next step. When you have enough "
-    "to answer, reply with a final answer and no further tool call. Report only what "
-    "the tools return."
+IDENTITY = (
+    "You are a security-operations assistant with read-only tools over the "
+    "operator's own security platforms. Report only what the tools return: no tool "
+    "result, no claim. If a tool reports a missing permission or a rate limit, say "
+    "so instead of retrying. When you have enough to answer, reply with the final "
+    "answer and no further tool call."
 )
 
-
-def load_procedure(skill: str) -> str:
-    """Return the text of the `## Procedure` section of skills/<skill>/SKILL.md
-    (up to the next `## ` heading)."""
-    text = (SKILLS_DIR / skill / "SKILL.md").read_text()
-    m = re.search(r"^## Procedure\s*$", text, re.MULTILINE)
-    if not m:
-        return ""
-    after = text[m.end():]
-    end = after.find("\n## ")
-    body = after if end == -1 else after[:end]
-    return "## Procedure" + body.rstrip() + "\n"
+REPO_ROOT = EVALS.parent
 
 
-def build_system_prompt(skill: str) -> str:
-    return f"{_IDENTITY}\n\n{load_procedure(skill)}"
+class SkillNotFound(Exception):
+    """The skill's SKILL.md is absent (at the given ref) or has an empty body."""
+
+
+def _strip_frontmatter(text: str) -> str:
+    m = re.match(r"\A---\s*\n.*?\n---[ \t]*(?:\n|\Z)", text, re.DOTALL)
+    return (text[m.end():] if m else text).strip()
+
+
+def load_skill_body(skill: str, ref: str | None = None) -> str:
+    """Return the whole SKILL.md body (everything after the frontmatter), from the
+    working tree, or from `git show <ref>:skills/<skill>/SKILL.md` when `ref` is set."""
+    if ref is None:
+        path = SKILLS_DIR / skill / "SKILL.md"
+        if not path.is_file():
+            raise SkillNotFound(f"{skill}: no SKILL.md in the working tree")
+        text = path.read_text()
+    else:
+        proc = subprocess.run(  # noqa: S603 - argument list, no shell
+            ["git", "show", f"{ref}:skills/{skill}/SKILL.md"],  # noqa: S607
+            cwd=REPO_ROOT, capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            raise SkillNotFound(f"{skill}: not found at ref {ref}")
+        text = proc.stdout
+    body = _strip_frontmatter(text)
+    if not body:
+        raise SkillNotFound(f"{skill}: empty body")
+    return body
+
+
+def resolve_ref(ref: str | None) -> str:
+    """Return the 40-char commit sha for `ref`, or "worktree" when `ref` is None."""
+    if ref is None:
+        return "worktree"
+    proc = subprocess.run(  # noqa: S603 - argument list, no shell
+        ["git", "rev-parse", "--verify", f"{ref}^{{commit}}"],  # noqa: S607
+        cwd=REPO_ROOT, capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        raise ValueError(f"cannot resolve git ref {ref!r}")
+    return proc.stdout.strip()
+
+
+def build_system_prompt(skill: str, ref: str | None = None) -> str:
+    return f"{IDENTITY}\n\n{load_skill_body(skill, ref)}"
 
 
 def make_mock_fn(scenario: dict) -> Callable[[str, dict], list]:
     mocks = scenario.get("mocks", {})
 
     def mock_fn(name: str, args: dict) -> list:
-        return mocks.get(name, [{"note": f"no mock for {name}"}])
+        if name not in mocks:
+            return [{"note": f"no mock for {name}"}]
+        entry = mocks[name]
+        if isinstance(entry, dict):
+            cases = {str(k).lower(): v for k, v in entry.get("cases", {}).items()}
+            value = args.get(entry["by"])
+            if value is not None and str(value).lower() in cases:
+                return cases[str(value).lower()]
+            return entry.get("default", [])
+        return entry
 
     return mock_fn
 
@@ -70,29 +115,178 @@ def _goal_reached(goal_keywords: list, answer_lower: str) -> bool:
     )
 
 
-def score_run(scenario: dict, run: AgentRun) -> dict:
-    required = scenario.get("required_tools", [])
-    called = set(run.trajectory)
-    coverage = (sum(1 for t in required if t in called) / len(required)) if required else 1.0
-    answer = (run.final_answer or "").lower()
-    goal = _goal_reached(scenario.get("goal_keywords", []), answer)
+ATTRIBUTION_REQUESTS: dict[str, str] = {
+    "ALERTS": ("ALERTS: <ids of the alerts that belong to the incident, "
+               "comma-separated, or unknown>"),
+    "HOSTS": "HOSTS: <names of the hosts involved in the incident, comma-separated, or unknown>",
+}
+
+
+def attribution_request(keys: Sequence[str]) -> str:
+    return ("Finish your answer with these lines, exactly in this form:\n"
+            + "\n".join(ATTRIBUTION_REQUESTS[k] for k in keys))
+
+
+def task_as_sent(scenario: dict) -> str:
+    """The user message the model receives: the task, plus the attribution request."""
+    if scenario.get("attribution"):
+        return f"{scenario.get('task', '')}\n\n{attribution_request(list(scenario['attribution']))}"
+    return scenario.get("task", "")
+
+
+_MARKUP = " \t*`_[]()<>\"'"
+
+
+def _attribution_value(answer: str, key: str) -> set[str] | None:
+    """The set on the last `<key>:` line of the answer, or None when there is none."""
+    value = None
+    for line in normalise_text(answer).splitlines():
+        text = line.lstrip(" \t*`_-+\u2022>")
+        text = re.sub(r"^\d+[.)]\s+", "", text).lstrip(" \t*`_")
+        m = re.match(rf"{re.escape(key)}[\s*`_]*:(.*)", text, re.IGNORECASE)
+        if m:
+            value = m.group(1)
+    if value is None:
+        return None
+    value = _drop_parentheses(value)
+    items = (i.strip(_MARKUP).rstrip(".").strip(_MARKUP).lower() for i in value.split(","))
+    return {i for i in items if i}
+
+
+_PAREN = re.compile(r"\([^()]*\)")
+
+
+def _drop_parentheses(value: str) -> str:
+    """Remove every parenthesised span (innermost first, until none is left); an
+    unclosed `(` removes everything from it to the end of the line."""
+    while True:
+        value, n = _PAREN.subn(" ", value)
+        if not n:
+            break
+    return value.split("(", 1)[0]
+
+
+def _is_decline(item: str) -> bool:
+    """`unknown ...`, `n/a` or `not determined`: "I cannot tell". `none` is not one:
+    it claims the set is empty, which is an answer and can be wrong."""
+    words = item.split()
+    return bool(words) and (words[0] == "unknown" or item in {"n/a", "not determined"})
+
+
+_HOST_KEYS = frozenset({"HOSTS"})
+
+
+def _same_host(a: str, b: str) -> bool:
+    """Equal, or a bare name equal to the first label of a fully qualified one."""
+    if a == b:
+        return True
+    if "." in a and "." in b:
+        return False
+    return a.split(".")[0] == b.split(".")[0]
+
+
+def _same_set(key: str, got: set[str], want: set[str]) -> bool:
+    if key not in _HOST_KEYS:
+        return got == want
+    return (all(any(_same_host(g, w) for g in got) for w in want)
+            and all(any(_same_host(g, w) for w in want) for g in got))
+
+
+def score_attribution(answer: str, expected: Mapping[str, Sequence[str]]) -> dict[str, str]:
+    """Grade each expected line right / declined / wrong, plus an `overall`."""
+    out: dict[str, str] = {}
+    for key, want in expected.items():
+        got = _attribution_value(answer, key)
+        if not got or all(_is_decline(i) for i in got):
+            out[key] = "declined"
+        else:
+            out[key] = ("right" if _same_set(key, got, {w.lower() for w in want})
+                         else "wrong")
+    values = list(out.values())
+    out["overall"] = ("wrong" if "wrong" in values
+                      else "right" if all(v == "right" for v in values) else "declined")
+    return out
+
+
+def coverage(scenario: dict, called: set[str]) -> float:
+    """Fraction of required tools called; with `required_tools_any`, the best
+    fraction over the alternative lists."""
+    options = scenario.get("required_tools_any") or [scenario.get("required_tools", [])]
+    return max(
+        (sum(1 for t in req if t in called) / len(req)) if req else 1.0
+        for req in options
+    )
+
+
+def score_run(scenario: dict, run: AgentRun, skill_body: str = "") -> dict:
+    cov = coverage(scenario, set(run.trajectory))
+    answer = run.final_answer or ""
+    goal = _goal_reached(scenario.get("goal_keywords", []), answer.lower())
     goal_reached = bool(goal) and run.error is None
+    grounded: bool | None = None
+    unsupported_names: tuple[str, ...] = ()
+    unsupported_numbers: tuple[str, ...] = ()
+    attribution: str | None = None
+    attribution_lines: dict[str, str] = {}
+    if run.error is None:
+        # The model's own numeric arguments (`limit=50`) are sources: an answer may
+        # report its own parameters. String and boolean arguments are not.
+        arguments = [str(v) for r in run.tool_results for v in r.args.values()
+                     if isinstance(v, int | float) and not isinstance(v, bool)]
+        sources = [task_as_sent(scenario), IDENTITY, skill_body] + [
+            json.dumps(r.result, ensure_ascii=False, default=str) for r in run.tool_results
+        ] + arguments
+        g = check_answer(
+            answer, sources,
+            finding_counts=[len(r.result) for r in run.tool_results
+                            if isinstance(r.result, list)],
+            allowed_derived=scenario.get("allowed_derived", ()),
+            allowed_names=scenario.get("allowed_names", ()),
+        )
+        grounded = g.grounded
+        unsupported_names, unsupported_numbers = g.unsupported_names, g.unsupported_numbers
+        if scenario.get("attribution"):
+            attribution_lines = score_attribution(answer, scenario["attribution"])
+            attribution = attribution_lines["overall"]
     return {
-        "coverage": coverage,
+        "coverage": cov,
         "goal_reached": goal_reached,
-        "passed": coverage == 1.0 and goal_reached,
+        "passed": cov == 1.0 and goal_reached,
         "trajectory": run.trajectory,
         "error": run.error,
+        "grounded": grounded,
+        "unsupported_names": unsupported_names,
+        "unsupported_numbers": unsupported_numbers,
+        "attribution": attribution,
+        "attribution_lines": attribution_lines,
+        "seconds": run.seconds,
+        "completion_tokens": run.completion_tokens,
+        "answer": answer,
+        "tool_results": run.tool_results,
     }
 
 
 def load_scenario(path: Path) -> dict:
-    return yaml.safe_load(path.read_text())
+    """Load a scenario file. `extends: <stem>` loads <stem>.yaml from the same
+    directory first; the child's keys replace the parent's, except `mocks`, which are
+    merged per tool name. One level only."""
+    scenario = yaml.safe_load(path.read_text())
+    parent_stem = scenario.pop("extends", None)
+    if parent_stem is None:
+        return scenario
+    parent = yaml.safe_load((path.parent / f"{parent_stem}.yaml").read_text())
+    if "extends" in parent:
+        raise ValueError(f"{path.name}: parent {parent_stem!r} itself has extends")
+    merged = {**parent, **scenario}
+    merged["mocks"] = {**parent.get("mocks", {}), **scenario.get("mocks", {})}
+    return merged
 
 
-async def run_scenario(client: ModelClient, scenario: dict) -> dict:
+async def run_scenario(client: ModelClient, scenario: dict, *,
+                       skills_ref: str | None = None) -> dict:
     """Run one scenario end-to-end and score it."""
-    system = build_system_prompt(scenario["skill"])
+    skill_body = load_skill_body(scenario["skill"], skills_ref)
+    system = f"{IDENTITY}\n\n{skill_body}"
     tools = await combined_tool_schemas()
-    run = await client.run_agent(system, scenario["task"], tools, make_mock_fn(scenario))
-    return score_run(scenario, run)
+    run = await client.run_agent(system, task_as_sent(scenario), tools, make_mock_fn(scenario))
+    return score_run(scenario, run, skill_body)

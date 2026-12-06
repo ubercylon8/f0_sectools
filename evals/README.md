@@ -67,6 +67,15 @@ Then resume the sweep — the recorded `ok` cells are skipped and only the faile
 ones re-run (delete the error cells from the results JSON first, since any
 present cell is skipped without `--force`).
 
+### Routing controls (does one more tool move the other tasks?)
+
+`evals/routing_controls.py` redoes the task-by-task routing counts and the "neutral extra tool" controls the lean-skills pilot reports: one pass of the combined suite per condition, one record per task. `--without TOOL` removes a tool; `--placebo NAME --at TOOL` puts a neutral tool (`get_license_usage`, `get_backup_job` or `get_print_queue`) in its position; both drop the tasks that expect TOOL.
+
+    uv run python -m evals.routing_controls run --model M --out base.json [--without TOOL | --placebo NAME --at TOOL]
+    uv run python -m evals.routing_controls compare base.json other.json [more.json ...]
+
+`compare` shows, for each later file on the tasks the first holds, the correct runs, the tasks that changed and the tools that lose more than one run. It needs a served model for `run` only.
+
 ## Multi-step (agentic) skill eval
 
 `evals/agentic.py` + `evals/agentic_scorecard.py` measure whether a model can drive a
@@ -84,8 +93,53 @@ Run the matrix (evict between models on a memory-constrained box, as with the sc
       curl -s http://localhost:11434/api/chat -d "{\"model\":\"$tag\",\"messages\":[],\"keep_alive\":0}" >/dev/null
     done
 
-Results render to `evals/AGENTIC.md` (a skill × model matrix). Ministral 3 was removed
-from `models.yaml` — it emits no OpenAI `tool_calls`, so it scores 0 on both evals.
+Results render to `evals/AGENTIC.md`: one table per scenario, one row per model and
+**arm** (an arm is a label for which skill text the run used), with six values per row:
+coverage, goal, grounded (the answer has no host-like name, id, date, time or number that is absent from its inputs),
+attribution (`right/declined/wrong`, `–` when the scenario has none), median seconds,
+median completion tokens, and errors as `errored/runs` (for example `1/10`). `err` in the
+six measure columns means every run errored; `–` means not run or not
+available. The July 2026 table (older models, older scoring) is kept in
+[`AGENTIC-2026-07.md`](AGENTIC-2026-07.md). Ministral 3 was removed from `models.yaml` —
+it emits no OpenAI `tool_calls`, so it scores 0 on both evals.
+
+Flags added for arms and reasoning models:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--models-file` | `evals/models.yaml` | which matrix to load (`evals/models-reasoning.yaml` for the llama-swap reasoning models; a row's `reasoning_effort` is passed to the client) |
+| `--scenarios` | `*` | glob on the scenario stem |
+| `--arm` | `current` | label stored with the cell; a cell is keyed `tag::scenario::arm` |
+| `--skills-ref` | none | git ref to read skill text from (resolved once to a sha and stored); none means the working tree, stored as `worktree` |
+| `--timeout` | `180` | seconds per model call |
+| `--max-tokens` | none | answer limit per call |
+| `--temperature` | `server` | `server` leaves `temperature` out of the request so the serving side's per-model sampler settings apply; a number >= 0 sends that value. Anything else exits before any model call |
+| `--rescore` | off | recompute scores from the stored run details with no model call, for the file picked by `--date` |
+
+Run one model per command (`--models <tag>`); each cell is saved to
+`evals/results/agentic-<date>.json` as it completes (write-then-rename), and a later
+command adds to the file and keeps the earlier models' columns. Existing cells are
+skipped unless `--force` (a warning on stderr names the cell when its stored skill ref
+differs from this command's). An unknown `--models` tag or a `--scenarios` glob that
+matches nothing exits with an error listing the valid choices, before any model call. Each cell stores the skill ref and the tools commit
+(`+dirty` when the tree had changes, ignoring the generated `AGENTIC.md`), the skill text
+the model was sent (`skill_body`, which `--rescore` grounds against), plus every run's answer, trajectory and tool
+results, which is what `--rescore` works from.
+
+What `grounded` cannot see (the check lists what it can read, not everything wrong):
+
+- names with no digit and no dot are not checked (a bare host or account name, a tool or malware name);
+- a number passes when it equals any number anywhere in the inputs, whatever it counted there;
+- a magnitude suffix is not read (`25k` passes when 25 is supported);
+- a supported name followed by `-word` passes;
+- a name glued to a leading hyphen is not read as a name.
+
+Repeated runs are meant to be samples: every score here is a rate over `--runs`, so the
+default no longer pins temperature to 0 (three of four models gave a byte-identical answer
+each run when pinned). The temperature is stored per cell and shown in the `AGENTIC.md`
+header; a cell stored without it ran at 0. A cell that already exists with a different
+temperature is skipped with a warning unless `--force`. The routing eval (`evals/run.py`,
+`evals/scorecard.py`) is unchanged and stays at temperature 0.
 
 ## Watching a sweep (dashboard)
 

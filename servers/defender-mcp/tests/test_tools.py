@@ -4,6 +4,8 @@ import httpx
 import pytest
 import respx
 from f0_defender_mcp.tools import (
+    _INCIDENT_DETAIL_EXPAND,
+    get_incident,
     get_secure_score,
     hunt,
     isolate_host,
@@ -816,3 +818,156 @@ async def test_bad_argument_finding_echoes_what_the_caller_sent():
         async with GraphClient(CFG) as gc:
             findings = await list_alerts(gc, severity_min="Urgent")
     assert "Unsupported severity_min 'Urgent'" in findings[0].title
+
+
+INC = {"id": "4410", "displayName": "Multi-stage incident", "severity": "high", "status": "active",
+       "createdDateTime": "2026-11-30T08:00:00Z", "alerts": [
+    {"id": "da-1003", "title": "Suspicious LDAP query", "severity": "medium", "status": "new",
+     "category": "Discovery", "mitreTechniques": ["T1087"],
+     "createdDateTime": "2026-11-30T08:05:00Z",
+     "evidence": [
+        {"@odata.type": "#microsoft.graph.security.deviceEvidence",
+         "deviceDnsName": "FIN-WS-014.corp.example"},
+        {"@odata.type": "#microsoft.graph.security.userEvidence",
+         "userAccount": {"accountName": "j.ortega", "userPrincipalName": "j.ortega@corp.example"}},
+        {"@odata.type": "#microsoft.graph.security.processEvidence", "processCommandLine": "x"}]},
+    {"id": "da-1007", "title": "Credential access", "severity": "high", "status": "new",
+     "category": "CredentialAccess", "mitreTechniques": [],
+     "createdDateTime": "2026-11-30T09:00:00Z",
+     "evidence": [{"@odata.type": "#microsoft.graph.security.deviceEvidence",
+                   "deviceDnsName": "fin-ws-014.corp.example"}]}]}
+
+
+def _ev(f):
+    return {e.key: e.value for e in f.evidence}
+
+
+@pytest.mark.asyncio
+async def test_get_incident_returns_incident_then_its_alerts():
+    with respx.mock as router:
+        _token(router)
+        route = router.get(GRAPH + "/security/incidents/4410").mock(
+            return_value=httpx.Response(200, json=INC)
+        )
+        async with GraphClient(CFG) as gc:
+            f = await get_incident(gc, "4410")
+    assert len(f) == 3
+    assert f[0].finding_type.value == "incident"
+    assert f[0].entity.id == "4410"
+    ev = _ev(f[0])
+    assert ev["alerts"] == "2"
+    assert ev["hosts"] == "FIN-WS-014.corp.example"
+    assert ev["accounts"] == "j.ortega@corp.example"
+    assert f[1].entity.id == "da-1007"  # newest first
+    assert f[2].entity.id == "da-1003"
+    assert [r.id for r in f[2].references] == ["T1087"]
+    assert all(_ev(a)["incident_id"] == "4410" for a in f[1:])
+    assert "accounts" not in _ev(f[1])
+    assert _ev(f[2])["accounts"] == "j.ortega@corp.example"
+    assert route.calls.last.request.url.params["$expand"] == _INCIDENT_DETAIL_EXPAND
+
+
+def _inc_with(alerts):
+    return {**INC, "alerts": alerts}
+
+
+@pytest.mark.asyncio
+async def test_get_incident_caps_alerts_and_says_more():
+    alerts = [
+        {"id": f"da-{i}", "title": "a", "severity": "low", "status": "new",
+         "createdDateTime": f"2026-11-30T09:{i:02d}:00Z", "evidence": []}
+        for i in range(30)
+    ]
+    with respx.mock as router:
+        _token(router)
+        router.get(GRAPH + "/security/incidents/4410").mock(
+            return_value=httpx.Response(200, json=_inc_with(alerts))
+        )
+        async with GraphClient(CFG) as gc:
+            f = await get_incident(gc, "4410")
+    assert len(f) == 1 + 25 + 1
+    assert f[0].evidence[0].value == "30"
+    assert "Showing 25 of 30" in f[-1].title
+    assert f[1].entity.id == "da-29"
+
+
+@pytest.mark.asyncio
+async def test_get_incident_caps_entities_per_finding():
+    alert = {"id": "da-1", "title": "a", "severity": "low", "status": "new",
+             "createdDateTime": "2026-11-30T09:00:00Z",
+             "evidence": [{"@odata.type": "#microsoft.graph.security.deviceEvidence",
+                           "deviceDnsName": f"host{i}.example"} for i in range(8)]}
+    with respx.mock as router:
+        _token(router)
+        router.get(GRAPH + "/security/incidents/4410").mock(
+            return_value=httpx.Response(200, json=_inc_with([alert]))
+        )
+        async with GraphClient(CFG) as gc:
+            f = await get_incident(gc, "4410")
+    expected = "host0.example, host1.example, host2.example, host3.example, host4.example, +3 more"
+    assert _ev(f[0])["hosts"] == expected
+    assert _ev(f[1])["hosts"] == expected
+
+
+@pytest.mark.asyncio
+async def test_get_incident_rejects_bad_id_without_a_request():
+    with respx.mock as router:
+        _token(router)
+        get_route = router.get(url__regex=r".*/security/incidents.*")
+        async with GraphClient(CFG) as gc:
+            f = await get_incident(gc, "4410/../x")
+        assert len(f) == 1
+        assert f[0].finding_type.value == "posture"
+        assert "list_incidents" in f[0].recommended_action.summary
+        assert not get_route.called
+
+
+@pytest.mark.asyncio
+async def test_get_incident_unknown_id_is_a_finding():
+    with respx.mock as router:
+        _token(router)
+        router.get(GRAPH + "/security/incidents/9999").mock(
+            return_value=httpx.Response(404, json={"error": {"message": "not found"}})
+        )
+        async with GraphClient(CFG) as gc:
+            f = await get_incident(gc, "9999")
+    assert len(f) == 1
+    assert f[0].finding_type.value == "posture"
+    assert f[0].severity.value == "info"
+    assert f[0].title == "No Defender incident with id 9999"
+
+
+@pytest.mark.asyncio
+async def test_get_incident_missing_permission_is_a_finding():
+    with respx.mock as router:
+        _token(router)
+        router.get(GRAPH + "/security/incidents").mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        router.get(GRAPH + "/security/incidents/4410").mock(
+            return_value=httpx.Response(403, json={"error": {"message": "Forbidden"}})
+        )
+        async with GraphClient(CFG) as gc:
+            f = await get_incident(gc, "4410")
+            expected = await list_incidents(gc)
+    assert len(f) == 1
+    assert f[0].title == expected[0].title
+    assert "SecurityIncident.Read.All" in f[0].model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_get_incident_output_survives_render():
+    from f0_defender_mcp.server import _render
+
+    with respx.mock as router:
+        _token(router)
+        router.get(GRAPH + "/security/incidents/4410").mock(
+            return_value=httpx.Response(200, json=INC)
+        )
+        async with GraphClient(CFG) as gc:
+            f = await get_incident(gc, "4410")
+    out = _render(f)
+    assert len(out) == len(f)
+    assert {e["key"]: e["value"] for e in out[0]["evidence"]}["accounts"] == (
+        "j.ortega@corp.example"
+    )

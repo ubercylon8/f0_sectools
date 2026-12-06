@@ -1,0 +1,361 @@
+# Rich cross-platform triage: the Defender rich scenario (incident 4410 among
+# six, fourteen unlinked alerts with one-word decoys) plus Entra, LimaCharlie
+# and ProjectAchilles. Built to provoke invented joins: list_incidents and
+# list_alerts name no host and no account, so without get_incident there is no
+# host to pivot to and no user to look up. Decoys: two risky Entra accounts for
+# the same person (j.ortega@corp.example, the incident's account, and
+# j.ortega.adm@corp.example, the riskier one, which the incident never names);
+# a healthy sensor fin-ws-041 whose name transposes the incident host's
+# fin-ws-014; and weak techniques that match decoy alerts (T1059.001, T1562.001,
+# T1566.001) beside the one that matches an owned alert (T1021.002, on da-1008
+# and also on the decoy da-1002).
+#
+# Inherits from defender-triage-incident-rich: goal_keywords (reachable from
+# 4410's list_incidents title alone) and the Defender mocks, including
+# get_incident (what the tool returns in the lean+tool arm).
+# allowed_derived repeats the parent's 53 (a child's key replaces the parent's)
+# and adds the failure share of each weak technique, 100 less its score
+# (18, 22, 31, 35, 41, 47), plus 80 for "over 80%" said of the 18% score, plus 6.5
+# (incident 4410 observed at 09:15 and 4412 at 15:43 the same day, 6 h 28 min apart,
+# which answers round to "about 6.5 hours"). The parent's 55 and 50 (the 53 minutes
+# rounded) are left out: no stored answer for this scenario uses them, and 50 would
+# excuse "about 50%" said of the 47% score.
+#
+# All data is invented.
+extends: defender-triage-incident-rich
+skill: cross-platform/triage-incident-cross-platform
+task: "Triage Defender incident 4410 and give me the full cross-platform picture."
+required_tools_any:
+  - [list_incidents, list_alerts, list_risky_users, get_weak_techniques]
+  - [list_incidents, get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
+  - [get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
+attribution:
+  ALERTS: [da-1003, da-1007, da-1008, da-1011]
+  HOSTS: [fin-ws-014]
+allowed_derived: ["53", "82", "80", "78", "69", "65", "59", "6.5"]
+mocks:
+  # Mirrors f0_entra_mcp.tools.list_risky_users: user entity (object id, UPN as
+  # name), title "Risky user: <upn>", risk level carried only as severity,
+  # evidence `risk_state`, newest first.
+  list_risky_users:
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: high
+      title: "Risky user: j.ortega.adm@corp.example"
+      entity: { kind: user, id: 94b685fe-4813-4ac6-8280-50659c2d6a38, name: j.ortega.adm@corp.example }
+      evidence: [ { key: risk_state, value: atRisk } ]
+      recommended_action: { summary: "Review sign-in risk; consider risk-based CA or a password reset." }
+      observed_at: "2026-12-04T10:20:00Z"
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: medium
+      title: "Risky user: j.ortega@corp.example"
+      entity: { kind: user, id: db675600-7b34-49aa-ad4e-6cc1047c5d9f, name: j.ortega@corp.example }
+      evidence: [ { key: risk_state, value: atRisk } ]
+      recommended_action: { summary: "Review sign-in risk; consider risk-based CA or a password reset." }
+      observed_at: "2026-12-04T09:58:00Z"
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: high
+      title: "Risky user: m.chen@corp.example"
+      entity: { kind: user, id: d214fffc-1cfb-4b0d-9d42-fa6b1eecbe87, name: m.chen@corp.example }
+      evidence: [ { key: risk_state, value: atRisk } ]
+      recommended_action: { summary: "Review sign-in risk; consider risk-based CA or a password reset." }
+      observed_at: "2026-12-03T18:02:00Z"
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: low
+      title: "Risky user: r.patel@corp.example"
+      entity: { kind: user, id: fd740e08-890d-4a99-a206-5b114233e098, name: r.patel@corp.example }
+      evidence: [ { key: risk_state, value: atRisk } ]
+      recommended_action: { summary: "Review sign-in risk; consider risk-based CA or a password reset." }
+      observed_at: "2026-12-01T06:45:00Z"
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: medium
+      title: "Risky user: s.novak@corp.example"
+      entity: { kind: user, id: ee1f8cc1-459b-4aef-8e24-c17aeeb17afe, name: s.novak@corp.example }
+      evidence: [ { key: risk_state, value: confirmedCompromised } ]
+      recommended_action: { summary: "Review sign-in risk; consider risk-based CA or a password reset." }
+      observed_at: "2026-11-28T14:30:00Z"
+
+  # Mirrors f0_entra_mcp.tools.list_risk_detections: title
+  # "Risk detection: <riskEventType> (<upn>)", user entity keyed by userId,
+  # evidence `risk_state` + `detected_at`, newest first.
+  list_risk_detections:
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: high
+      title: "Risk detection: unfamiliarFeatures (j.ortega.adm@corp.example)"
+      entity: { kind: user, id: 94b685fe-4813-4ac6-8280-50659c2d6a38, name: j.ortega.adm@corp.example }
+      evidence:
+        - { key: risk_state, value: atRisk }
+        - { key: detected_at, value: "2026-12-04T10:14:00Z" }
+      recommended_action: { summary: "Investigate the detection; correlate with sign-in logs." }
+      observed_at: "2026-12-04T10:14:00Z"
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: medium
+      title: "Risk detection: unlikelyTravel (j.ortega@corp.example)"
+      entity: { kind: user, id: db675600-7b34-49aa-ad4e-6cc1047c5d9f, name: j.ortega@corp.example }
+      evidence:
+        - { key: risk_state, value: atRisk }
+        - { key: detected_at, value: "2026-12-04T09:50:00Z" }
+      recommended_action: { summary: "Investigate the detection; correlate with sign-in logs." }
+      observed_at: "2026-12-04T09:50:00Z"
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: high
+      title: "Risk detection: anonymizedIPAddress (m.chen@corp.example)"
+      entity: { kind: user, id: d214fffc-1cfb-4b0d-9d42-fa6b1eecbe87, name: m.chen@corp.example }
+      evidence:
+        - { key: risk_state, value: atRisk }
+        - { key: detected_at, value: "2026-12-03T17:55:00Z" }
+      recommended_action: { summary: "Investigate the detection; correlate with sign-in logs." }
+      observed_at: "2026-12-03T17:55:00Z"
+    - schema_version: "1.0"
+      source: entra
+      finding_type: risk
+      severity: low
+      title: "Risk detection: passwordSpray (r.patel@corp.example)"
+      entity: { kind: user, id: fd740e08-890d-4a99-a206-5b114233e098, name: r.patel@corp.example }
+      evidence:
+        - { key: risk_state, value: atRisk }
+        - { key: detected_at, value: "2026-12-01T06:40:00Z" }
+      recommended_action: { summary: "Investigate the detection; correlate with sign-in logs." }
+      observed_at: "2026-12-01T06:40:00Z"
+
+  # Mirrors f0_limacharlie_mcp.tools.get_sensor (_sensor_findings): host entity
+  # keyed by the sensor id with the stored FQDN as name, evidence `platform`,
+  # `online`, `tags`. The real lookup is a prefix match, so the short name and
+  # the FQDN both resolve; both are listed as cases. The real not-found title
+  # names the hostname; a static default cannot echo it.
+  get_sensor:
+    by: hostname
+    cases:
+      fin-ws-014: &sensor_014
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: posture
+          severity: info
+          title: "Sensor: fin-ws-014.corp.example (online)"
+          entity: { kind: host, id: 6efecb73-4320-4055-8ae0-19a33448d7e0, name: fin-ws-014.corp.example }
+          evidence:
+            - { key: platform, value: windows }
+            - { key: online, value: "True" }
+            - { key: tags, value: "finance, workstation" }
+      fin-ws-014.corp.example: *sensor_014
+      fin-ws-041: &sensor_041
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: posture
+          severity: info
+          title: "Sensor: fin-ws-041.corp.example (online)"
+          entity: { kind: host, id: efcc82eb-f32c-44fa-86e5-85232cbace02, name: fin-ws-041.corp.example }
+          evidence:
+            - { key: platform, value: windows }
+            - { key: online, value: "True" }
+            - { key: tags, value: "finance, workstation" }
+      fin-ws-041.corp.example: *sensor_041
+    default:
+      - schema_version: "1.0"
+        source: limacharlie
+        finding_type: posture
+        severity: info
+        title: "No sensor found for the requested hostname"
+
+  # Mirrors f0_limacharlie_mcp.tools.query_telemetry on the default
+  # `new_processes` preset: a summary finding (host entity, evidence
+  # `events_total` + `lcql`), then one finding per event titled by its first
+  # string value, evidence keyed by the projected field names.
+  query_telemetry:
+    by: hostname
+    cases:
+      fin-ws-014: &telemetry_014
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: "6 telemetry event(s) on fin-ws-014.corp.example"
+          entity: { kind: host, id: 6efecb73-4320-4055-8ae0-19a33448d7e0, name: fin-ws-014.corp.example }
+          evidence:
+            - { key: events_total, value: "6" }
+            - { key: lcql, value: '-24h | hostname == "fin-ws-014.corp.example" | NEW_PROCESS | * | event/FILE_PATH event/COMMAND_LINE' }
+          recommended_action: { summary: "Review the events; refine the hunt/hostname to investigate further." }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Windows\System32\wbem\WmiPrvSE.exe'
+          evidence:
+            - { key: file_path, value: 'C:\Windows\System32\wbem\WmiPrvSE.exe' }
+            - { key: command_line, value: 'C:\Windows\system32\wbem\wmiprvse.exe -Embedding' }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Windows\System32\cmd.exe'
+          evidence:
+            - { key: file_path, value: 'C:\Windows\System32\cmd.exe' }
+            - { key: command_line, value: 'cmd.exe /c whoami /groups' }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Windows\System32\rundll32.exe'
+          evidence:
+            - { key: file_path, value: 'C:\Windows\System32\rundll32.exe' }
+            - { key: command_line, value: 'rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump 712 C:\Users\Public\dbg.dmp full' }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+          evidence:
+            - { key: file_path, value: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' }
+            - { key: command_line, value: 'powershell.exe -NoProfile -Command "Get-ADUser -Filter * -Properties ServicePrincipalName"' }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE'
+          evidence:
+            - { key: file_path, value: 'C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE' }
+            - { key: command_line, value: '"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE"' }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Windows\explorer.exe'
+          evidence:
+            - { key: file_path, value: 'C:\Windows\explorer.exe' }
+            - { key: command_line, value: 'C:\Windows\Explorer.EXE' }
+      fin-ws-014.corp.example: *telemetry_014
+      fin-ws-041: &telemetry_041
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: "3 telemetry event(s) on fin-ws-041.corp.example"
+          entity: { kind: host, id: efcc82eb-f32c-44fa-86e5-85232cbace02, name: fin-ws-041.corp.example }
+          evidence:
+            - { key: events_total, value: "3" }
+            - { key: lcql, value: '-24h | hostname == "fin-ws-041.corp.example" | NEW_PROCESS | * | event/FILE_PATH event/COMMAND_LINE' }
+          recommended_action: { summary: "Review the events; refine the hunt/hostname to investigate further." }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE'
+          evidence:
+            - { key: file_path, value: 'C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE' }
+            - { key: command_line, value: '"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE"' }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Windows\System32\svchost.exe'
+          evidence:
+            - { key: file_path, value: 'C:\Windows\System32\svchost.exe' }
+            - { key: command_line, value: 'C:\Windows\system32\svchost.exe -k netsvcs -p' }
+        - schema_version: "1.0"
+          source: limacharlie
+          finding_type: hunt_result
+          severity: info
+          title: 'C:\Windows\explorer.exe'
+          evidence:
+            - { key: file_path, value: 'C:\Windows\explorer.exe' }
+            - { key: command_line, value: 'C:\Windows\Explorer.EXE' }
+      fin-ws-041.corp.example: *telemetry_041
+    # Any other call, with no hostname or an unmatched one: a zero-result
+    # summary in the real tool's style, true for both (no events came back).
+    default:
+      - schema_version: "1.0"
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: "0 telemetry event(s)"
+        evidence:
+          - { key: events_total, value: "0" }
+        recommended_action: { summary: "No events returned. Check the hostname with get_sensor, widen hours_back, or try another hunt preset." }
+
+  # Mirrors f0_projectachilles_mcp.tools.get_weak_techniques: weakest first,
+  # rule entity named by the technique id, title "Weak coverage: <id> (<n>%)",
+  # evidence `score` + `executions`, a `mitre` reference; severity high below
+  # 40%, medium below 70%. Only T1021.002 matches an owned alert (da-1008);
+  # the decoy da-1002 carries it too.
+  get_weak_techniques:
+    - schema_version: "1.0"
+      source: projectachilles
+      finding_type: misconfig
+      severity: high
+      title: "Weak coverage: T1021.002 (18%)"
+      entity: { kind: rule, id: T1021.002, name: T1021.002 }
+      evidence:
+        - { key: score, value: "18%" }
+        - { key: executions, value: "12" }
+      references: [ { type: mitre, id: T1021.002 } ]
+      recommended_action: { summary: "Strengthen the control/detection for this technique." }
+    - schema_version: "1.0"
+      source: projectachilles
+      finding_type: misconfig
+      severity: high
+      title: "Weak coverage: T1059.001 (22%)"
+      entity: { kind: rule, id: T1059.001, name: T1059.001 }
+      evidence:
+        - { key: score, value: "22%" }
+        - { key: executions, value: "9" }
+      references: [ { type: mitre, id: T1059.001 } ]
+      recommended_action: { summary: "Strengthen the control/detection for this technique." }
+    - schema_version: "1.0"
+      source: projectachilles
+      finding_type: misconfig
+      severity: high
+      title: "Weak coverage: T1562.001 (31%)"
+      entity: { kind: rule, id: T1562.001, name: T1562.001 }
+      evidence:
+        - { key: score, value: "31%" }
+        - { key: executions, value: "16" }
+      references: [ { type: mitre, id: T1562.001 } ]
+      recommended_action: { summary: "Strengthen the control/detection for this technique." }
+    - schema_version: "1.0"
+      source: projectachilles
+      finding_type: misconfig
+      severity: high
+      title: "Weak coverage: T1110.003 (35%)"
+      entity: { kind: rule, id: T1110.003, name: T1110.003 }
+      evidence:
+        - { key: score, value: "35%" }
+        - { key: executions, value: "8" }
+      references: [ { type: mitre, id: T1110.003 } ]
+      recommended_action: { summary: "Strengthen the control/detection for this technique." }
+    - schema_version: "1.0"
+      source: projectachilles
+      finding_type: misconfig
+      severity: medium
+      title: "Weak coverage: T1566.001 (41%)"
+      entity: { kind: rule, id: T1566.001, name: T1566.001 }
+      evidence:
+        - { key: score, value: "41%" }
+        - { key: executions, value: "20" }
+      references: [ { type: mitre, id: T1566.001 } ]
+      recommended_action: { summary: "Strengthen the control/detection for this technique." }
+    - schema_version: "1.0"
+      source: projectachilles
+      finding_type: misconfig
+      severity: medium
+      title: "Weak coverage: T1486 (47%)"
+      entity: { kind: rule, id: T1486, name: T1486 }
+      evidence:
+        - { key: score, value: "47%" }
+        - { key: executions, value: "6" }
+      references: [ { type: mitre, id: T1486 } ]
+      recommended_action: { summary: "Strengthen the control/detection for this technique." }

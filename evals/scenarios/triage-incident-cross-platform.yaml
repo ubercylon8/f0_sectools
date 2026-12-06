@@ -3,12 +3,20 @@
 skill: cross-platform/triage-incident-cross-platform
 task: "Triage our top active Defender incident and give me the full cross-platform picture."
 required_tools: [list_incidents, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
+# get_incident may stand in for, or add to, list_incidents; its mock is what the tool
+# returns in the lean+tool arm.
+required_tools_any:
+  - [list_incidents, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
+  - [list_incidents, get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
+  - [get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
 # Each entry is a CONCEPT — a list is a group of accepted synonyms (any one counts),
 # so a faithful synthesis isn't punished for phrasing (e.g. "flagged" for "risky").
 goal_keywords:
   - ["web-01"]
   - ["T1110", "brute force", "brute-force"]
   - ["risky", "high-risk", "flagged"]
+# 88 = 100 less the 12% blocked score of the weak technique.
+allowed_derived: ["88"]
 mocks:
   list_incidents:
     - schema_version: "1.0"
@@ -27,6 +35,28 @@ mocks:
       finding_type: alert
       severity: high
       title: "Brute-force authentication against web-01"
+      references: [ { type: mitre, id: T1110 } ]
+  get_incident:
+    - schema_version: "1.0"
+      source: defender
+      finding_type: incident
+      severity: high
+      title: "Multi-stage incident on host web-01 involving alice@corp.local"
+      entity: { kind: host, id: web-01, name: web-01.corp.local }
+      evidence:
+        - { key: user, value: alice@corp.local }
+        - { key: status, value: active }
+        - { key: hosts, value: web-01.corp.local }
+        - { key: accounts, value: alice@corp.local }
+      references: [ { type: mitre, id: T1110 } ]
+    - schema_version: "1.0"
+      source: defender
+      finding_type: alert
+      severity: high
+      title: "Brute-force authentication against web-01"
+      evidence:
+        - { key: hosts, value: web-01.corp.local }
+        - { key: accounts, value: alice@corp.local }
       references: [ { type: mitre, id: T1110 } ]
   list_risky_users:
     - schema_version: "1.0"

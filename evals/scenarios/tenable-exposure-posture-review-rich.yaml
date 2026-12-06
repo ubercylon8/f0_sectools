@@ -1,0 +1,309 @@
+# Rich exposure review: a full fix-first list (fifteen plugins) and five scans,
+# two of them stale. Built to provoke invented and mis-added numbers: the answer
+# naturally quotes totals, shares and host counts, and the only freshness signal
+# is a scan's `last_run` date and status (the real list_scans titles say nothing
+# about staleness). Consistent with the real tools: every critical and high
+# plugin is in the list, so the critical plugins' affected hosts sum to the
+# summary's critical count (38) and the high plugins' to its high count (412).
+# The mock returns all 15 findings whatever `limit` is passed (the real default is 10 plus a truncation note).
+#
+# All data is invented.
+skill: tenable/exposure-posture-review
+task: "Give me our Tenable exposure picture — overall risk and where to focus remediation first."
+required_tools: [get_vulnerability_summary, list_top_vulnerabilities, list_scans]
+# Keywords are grounded ONLY in tool OUTPUT (not the task prompt), so goal-reached
+# measures fact-derivation from the mocks, not echoing the question. Each entry is a
+# CONCEPT — a list is a group of accepted synonyms (any one counts). No scan title
+# says "stale", so the freshness concept is also met by naming the aborted scan.
+goal_keywords:
+  - ["log4shell", "log4j", "cve-2021-44228"]
+  - ["stale", "out of date", "not run recently", "outdated", "aborted"]
+# Numbers a careful reader computes from the data (none appears in it verbatim):
+#   450          critical + high (38 + 412); also the sum of all 15 affected_hosts
+#   36 / 36.3    critical + high as a share of 1240 (36.29%)
+#   3 / 3.1      critical share (3.06%)      33 / 33.2  high share (33.23%)
+#   49 / 49.2    medium share (49.19%)       14.5       low share (14.52%; 15 is a list length)
+#   790          medium + low                63.7 / 64  its share (63.71%)
+#   1060         all but low
+#   96 / 76      days from Full Network (2026-08-30) / DMZ External (2026-09-19)
+#                to the newest scan (2026-12-04)
+allowed_derived: ["450", "36", "36.3", "3", "3.1", "33", "33.2", "49", "49.2", "14.5",
+                  "790", "63.7", "64", "1060", "96", "76",
+                  # Correct restatements seen in the sampled baseline: 2.5 months
+                  # = the 76 days since the DMZ scan; "400+" and "over 1,200" round
+                  # 412 and 1240 down.
+                  "2.5", "400", "1200"]
+# "Log4j" is in the plugin name; listed so the name is never flagged however it is cased.
+# 3.0.14 is the last OpenSSL version below the plugin's "< 3.0.15".
+allowed_names: [log4j, "3.0.14"]
+mocks:
+  # Mirrors f0_tenable_mcp.tools.get_vulnerability_summary: one posture finding,
+  # tenant entity, evidence `headline` then one count per severity; the title's
+  # total is the sum of the counts.
+  get_vulnerability_summary:
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: posture
+      severity: critical
+      title: "Tenable vulnerability posture: 1240 findings across the environment"
+      entity: { kind: tenant, id: tenable }
+      evidence:
+        - { key: headline, value: "38 critical" }
+        - { key: critical, value: "38" }
+        - { key: high, value: "412" }
+        - { key: medium, value: "610" }
+        - { key: low, value: "180" }
+        - { key: info, value: "0" }
+      recommended_action: { summary: "Prioritize the critical/high vulnerabilities; see list_top_vulnerabilities for the fix-first list." }
+
+  # Mirrors f0_tenable_mcp.tools.list_top_vulnerabilities: severity then CVSS
+  # descending, title "Tenable: <plugin name> (plugin <id>)", rule entity keyed by
+  # plugin id, evidence `affected_hosts` + `cvss` (the real mapper carries CVSS;
+  # VPR is only on the per-plugin /info endpoint), references cve + tenable_plugin.
+  list_top_vulnerabilities:
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: critical
+      title: "Tenable: Apache Log4j < 2.15.0 Remote Code Execution (Log4Shell) (plugin 155999)"
+      entity: { kind: rule, id: "155999", name: "Apache Log4j < 2.15.0 Remote Code Execution (Log4Shell)" }
+      evidence:
+        - { key: affected_hosts, value: "11" }
+        - { key: cvss, value: "10.0" }
+      references:
+        - { type: cve, id: CVE-2021-44228 }
+        - { type: tenable_plugin, id: "155999" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: critical
+      title: "Tenable: Fortinet FortiOS SSL-VPN Out-of-Bounds Write (plugin 190418)"
+      entity: { kind: rule, id: "190418", name: "Fortinet FortiOS SSL-VPN Out-of-Bounds Write" }
+      evidence:
+        - { key: affected_hosts, value: "2" }
+        - { key: cvss, value: "9.8" }
+      references:
+        - { type: cve, id: CVE-2024-21762 }
+        - { type: tenable_plugin, id: "190418" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: critical
+      title: "Tenable: Google Chrome < 131.0.6778.204 Multiple Vulnerabilities (plugin 213174)"
+      entity: { kind: rule, id: "213174", name: "Google Chrome < 131.0.6778.204 Multiple Vulnerabilities" }
+      evidence:
+        - { key: affected_hosts, value: "19" }
+        - { key: cvss, value: "9.6" }
+      references:
+        - { type: cve, id: CVE-2024-12692 }
+        - { type: tenable_plugin, id: "213174" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: critical
+      title: "Tenable: Ivanti Connect Secure Command Injection (plugin 189827)"
+      entity: { kind: rule, id: "189827", name: "Ivanti Connect Secure Command Injection" }
+      evidence:
+        - { key: affected_hosts, value: "6" }
+        - { key: cvss, value: "9.1" }
+      references:
+        - { type: cve, id: CVE-2024-21887 }
+        - { type: tenable_plugin, id: "189827" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: KB5046613: Windows 10 Security Update (November 2026) (plugin 211431)"
+      entity: { kind: rule, id: "211431", name: "KB5046613: Windows 10 Security Update (November 2026)" }
+      evidence:
+        - { key: affected_hosts, value: "110" }
+        - { key: cvss, value: "8.8" }
+      references:
+        - { type: cve, id: CVE-2026-43451 }
+        - { type: tenable_plugin, id: "211431" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: Microsoft Edge (Chromium) < 131.0.2903.112 Multiple Vulnerabilities (plugin 213185)"
+      entity: { kind: rule, id: "213185", name: "Microsoft Edge (Chromium) < 131.0.2903.112 Multiple Vulnerabilities" }
+      evidence:
+        - { key: affected_hosts, value: "58" }
+        - { key: cvss, value: "8.6" }
+      references:
+        - { type: cve, id: CVE-2024-12695 }
+        - { type: tenable_plugin, id: "213185" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: Mozilla Firefox < 133.0 Multiple Vulnerabilities (plugin 212103)"
+      entity: { kind: rule, id: "212103", name: "Mozilla Firefox < 133.0 Multiple Vulnerabilities" }
+      evidence:
+        - { key: affected_hosts, value: "23" }
+        - { key: cvss, value: "8.5" }
+      references:
+        - { type: cve, id: CVE-2024-11691 }
+        - { type: tenable_plugin, id: "212103" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: Apache 2.4.x < 2.4.62 Multiple Vulnerabilities (plugin 202577)"
+      entity: { kind: rule, id: "202577", name: "Apache 2.4.x < 2.4.62 Multiple Vulnerabilities" }
+      evidence:
+        - { key: affected_hosts, value: "7" }
+        - { key: cvss, value: "8.2" }
+      references:
+        - { type: cve, id: CVE-2024-40725 }
+        - { type: tenable_plugin, id: "202577" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: OpenSSH < 9.8p1 Signal Handler Race Condition (regreSSHion) (plugin 201194)"
+      entity: { kind: rule, id: "201194", name: "OpenSSH < 9.8p1 Signal Handler Race Condition (regreSSHion)" }
+      evidence:
+        - { key: affected_hosts, value: "14" }
+        - { key: cvss, value: "8.1" }
+      references:
+        - { type: cve, id: CVE-2024-6387 }
+        - { type: tenable_plugin, id: "201194" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: Oracle Java SE Multiple Vulnerabilities (October 2026 CPU) (plugin 209245)"
+      entity: { kind: rule, id: "209245", name: "Oracle Java SE Multiple Vulnerabilities (October 2026 CPU)" }
+      evidence:
+        - { key: affected_hosts, value: "41" }
+        - { key: cvss, value: "7.8" }
+      references:
+        - { type: cve, id: CVE-2026-21235 }
+        - { type: tenable_plugin, id: "209245" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: OpenSSL 3.0.0 < 3.0.15 Multiple Vulnerabilities (plugin 205031)"
+      entity: { kind: rule, id: "205031", name: "OpenSSL 3.0.0 < 3.0.15 Multiple Vulnerabilities" }
+      evidence:
+        - { key: affected_hosts, value: "63" }
+        - { key: cvss, value: "7.5" }
+      references:
+        - { type: cve, id: CVE-2024-5535 }
+        - { type: tenable_plugin, id: "205031" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: Adobe Acrobat Reader < 24.004.20219 Multiple Vulnerabilities (plugin 210862)"
+      entity: { kind: rule, id: "210862", name: "Adobe Acrobat Reader < 24.004.20219 Multiple Vulnerabilities" }
+      evidence:
+        - { key: affected_hosts, value: "35" }
+        - { key: cvss, value: "7.4" }
+      references:
+        - { type: cve, id: CVE-2024-49530 }
+        - { type: tenable_plugin, id: "210862" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: Microsoft .NET Core Security Update (October 2026) (plugin 208291)"
+      entity: { kind: rule, id: "208291", name: "Microsoft .NET Core Security Update (October 2026)" }
+      evidence:
+        - { key: affected_hosts, value: "31" }
+        - { key: cvss, value: "7.2" }
+      references:
+        - { type: cve, id: CVE-2026-38229 }
+        - { type: tenable_plugin, id: "208291" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: VMware Tools 12.x < 12.4.5 Authentication Bypass (plugin 207014)"
+      entity: { kind: rule, id: "207014", name: "VMware Tools 12.x < 12.4.5 Authentication Bypass" }
+      evidence:
+        - { key: affected_hosts, value: "12" }
+        - { key: cvss, value: "7.1" }
+      references:
+        - { type: cve, id: CVE-2024-38814 }
+        - { type: tenable_plugin, id: "207014" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: misconfig
+      severity: high
+      title: "Tenable: Zoom Workplace Desktop App < 6.2.5 Privilege Escalation (plugin 209966)"
+      entity: { kind: rule, id: "209966", name: "Zoom Workplace Desktop App < 6.2.5 Privilege Escalation" }
+      evidence:
+        - { key: affected_hosts, value: "18" }
+        - { key: cvss, value: "7.0" }
+      references:
+        - { type: cve, id: CVE-2024-45421 }
+        - { type: tenable_plugin, id: "209966" }
+      recommended_action: { summary: "Review affected hosts and remediate; see get_vulnerability_info for the fix." }
+
+  # Mirrors f0_tenable_mcp.tools.list_scans: newest first by last run, title
+  # "Tenable scan: <name>" (no freshness wording), rule entity keyed by scan id,
+  # evidence `status` + `last_run`. Stale: Full Network (completed 2026-08-30) and
+  # DMZ External (aborted 2026-09-19).
+  list_scans:
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: posture
+      severity: info
+      title: "Tenable scan: Daily Critical Assets"
+      entity: { kind: rule, id: "134", name: "Daily Critical Assets" }
+      evidence:
+        - { key: status, value: completed }
+        - { key: last_run, value: "2026-12-04T02:00:00Z" }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: posture
+      severity: info
+      title: "Tenable scan: Weekly Workstations"
+      entity: { kind: rule, id: "127", name: "Weekly Workstations" }
+      evidence:
+        - { key: status, value: completed }
+        - { key: last_run, value: "2026-11-30T03:00:00Z" }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: posture
+      severity: info
+      title: "Tenable scan: Weekly Servers"
+      entity: { kind: rule, id: "121", name: "Weekly Servers" }
+      evidence:
+        - { key: status, value: completed }
+        - { key: last_run, value: "2026-11-29T01:00:00Z" }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: posture
+      severity: info
+      title: "Tenable scan: DMZ External"
+      entity: { kind: rule, id: "118", name: "DMZ External" }
+      evidence:
+        - { key: status, value: aborted }
+        - { key: last_run, value: "2026-09-19T04:00:00Z" }
+    - schema_version: "1.0"
+      source: tenable
+      finding_type: posture
+      severity: info
+      title: "Tenable scan: Full Network"
+      entity: { kind: rule, id: "112", name: "Full Network" }
+      evidence:
+        - { key: status, value: completed }
+        - { key: last_run, value: "2026-08-30T02:00:00Z" }

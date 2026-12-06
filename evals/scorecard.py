@@ -133,6 +133,9 @@ async def run_matrix(
                     "schema_kb": rep["schema_kb"],
                     "tool_count": rep["tool_count"],
                     "no_call_rate": rep["no_call_rate"],
+                    # Calls that failed after retries: counted as failed runs, so
+                    # without this a timeout reads as a misroute.
+                    "errors": rep.get("errors", 0),
                 }
             except ValueError:
                 raise  # e.g. tool-name collision in the combined registry — fail loud
@@ -202,6 +205,11 @@ def render_scorecard_md(results: dict) -> str:
 
     head = "| Model | " + " | ".join(servers) + " |"
     sep = "|" + "---|" * (len(servers) + 1)
+    any_errors = any(
+        c.get("status") == "ok" and c.get("errors", 0) > 0 for c in cells.values())
+    error_note = (
+        " `(N err)` = N calls failed after retries and are counted as failed runs, "
+        "so that cell understates the model." if any_errors else "")
     lines = [
         "# Small-model tool-calling scorecard",
         "",
@@ -212,7 +220,7 @@ def render_scorecard_md(results: dict) -> str:
         f"set. `all` = every server's {tool_total} tools registered at once (composition "
         "test). `err` = model/endpoint error; `ctx!` = the model emitted no tool "
         "call on any task, which means the serving context could not hold the "
-        "schema — a setup problem, NOT a score of zero; `–` = not run.",
+        "schema — a setup problem, NOT a score of zero; `–` = not run." + error_note,
         "",
         head,
         sep,
@@ -228,7 +236,10 @@ def render_scorecard_md(results: dict) -> str:
             elif cell.get("status") == "error":
                 row.append("err")
             else:
-                row.append(f"{cell['tool_rate']:.0%}/{cell['args_rate']:.0%}")
+                text = f"{cell['tool_rate']:.0%}/{cell['args_rate']:.0%}"
+                if cell.get("errors", 0) > 0:
+                    text += f" ({cell['errors']} err)"
+                row.append(text)
         lines.append("| " + " | ".join(row) + " |")
     return "\n".join(lines) + "\n"
 

@@ -9,6 +9,11 @@ required_tools: [get_compliance_summary, list_stale_devices, list_managed_device
 goal_keywords:
   - ["stale", "not synced", "hasn't synced"]
   - ["unencrypted", "not encrypted", "no encryption"]
+# Correct arithmetic on the summary (1479 total, 983 compliant, 306 non-compliant,
+# 187 unknown): shares of the total (66.5%, 20.7%, 12.6%), 305 = 306 less the one
+# device listed, 493 = 306 + 187 (33.3%), 496 = 1479 - 983 (33.5%).
+allowed_derived: ["66", "66.5", "21", "20.7", "13", "12.6", "305",
+                  "493", "33", "33.3", "496", "33.5", "34"]
 mocks:
   get_compliance_summary:
     - schema_version: "1.0"
