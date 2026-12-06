@@ -13,6 +13,21 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Inkling 2 Mini | current | 100% | 100% | 100% | – | 22.0 | 1026 | 0/10 |
 | Qwen4 35B | current | 100% | 100% | 100% | – | 16.0 | 916 | 0/10 |
 
+## cross-platform-user-risk
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | RISKY (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | after | 80% | 80% | 100% | 80%/20%/0% | 8/2/0 | 21.9 | 958 | 0/10 |
+| Inkling 2 Mini | after-rerun | 100% | 100% | 100% | 100%/0%/0% | 10/0/0 | 22.1 | 980 | 0/10 |
+| Qwen4 35B | after | 100% | 100% | 100% | 100%/0%/0% | 10/0/0 | 24.4 | 1374 | 0/10 |
+
+## cross-platform-user-risk-before
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | RISKY (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | before | 100% | 100% | 100% | 100%/0%/0% | 0/0/10 | 28.6 | 1166 | 0/10 |
+| Qwen4 35B | before | 100% | 100% | 100% | 100%/0%/0% | 0/6/4 | 48.1 | 2012 | 0/10 |
+
 ## defender-triage-incident
 
 | Model | Arm | Coverage | Goal | Grounded | Attribution | Median s | Median tokens | Errors |
@@ -54,6 +69,34 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Qwen3.5 9B | current+tool | 100% | 60% | 100% | 100%/0%/0% | 24.7 | 933 | 2/5 |
 | Qwen3.5 9B | lean | 70% | 100% | 100% | 0%/100%/0% | 27.2 | 1028 | 0/5 |
 | Qwen3.5 9B | lean+tool | 100% | 80% | 100% | 100%/0%/0% | 20.6 | 613 | 1/5 |
+
+## entra-conditional-access
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | MFA_ALL_USERS (r/d/w) | LEGACY_BLOCKED (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | after | 100% | 100% | 100% | – | 10/0/0 | 10/0/0 | 16.1 | 762 | 0/10 |
+| Qwen4 35B | after | 100% | 100% | 100% | – | 10/0/0 | 10/0/0 | 14.5 | 811 | 0/10 |
+
+## entra-conditional-access-before
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | MFA_ALL_USERS (r/d/w) | LEGACY_BLOCKED (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | before | 100% | 100% | 100% | – | 1/0/9 | 0/0/10 | 9.3 | 454 | 0/10 |
+| Qwen4 35B | before | 100% | 100% | 100% | – | 0/0/10 | 0/0/10 | 9.2 | 556 | 0/10 |
+
+## entra-privileged-access
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | GLOBAL_ADMINS (r/d/w) | MULTI_ROLE (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | after | 100% | 100% | 100% | – | 10/0/0 | 10/0/0 | 13.5 | 474 | 0/10 |
+| Qwen4 35B | after | 100% | 100% | 50% | – | 10/0/0 | 10/0/0 | 14.1 | 654 | 0/10 |
+
+## entra-privileged-access-before
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | GLOBAL_ADMINS (r/d/w) | MULTI_ROLE (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | before | 100% | 100% | 90% | – | 0/0/10 | 0/0/10 | 22.3 | 1000 | 0/10 |
+| Qwen4 35B | before | 100% | 100% | 50% | – | 0/0/10 | 0/0/10 | 18.6 | 945 | 0/10 |
 
 ## intune-coverage-gap-review
 
@@ -119,10 +162,12 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Inkling 2 Mini | current+tool | 100% | 100% | 100% | 100%/0%/0% | 25.2 | 1128 | 0/10 |
 | Inkling 2 Mini | lean | 75% | 100% | 90% | 0%/100%/0% | 27.4 | 1320 | 0/10 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 27.2 | 1266 | 0/10 |
+| Inkling 2 Mini | wave1 | 100% | 100% | 100% | 100%/0%/0% | 21.7 | 990 | 0/10 |
 | Qwen4 35B | current | 98% | 100% | 90% | 0%/100%/0% | 46.2 | 2673 | 0/10 |
 | Qwen4 35B | current+tool | 100% | 100% | 80% | 100%/0%/0% | 33.2 | 1961 | 0/10 |
 | Qwen4 35B | lean | 82% | 100% | 90% | 0%/100%/0% | 26.5 | 1558 | 0/10 |
 | Qwen4 35B | lean+tool | 100% | 100% | 90% | 100%/0%/0% | 26.0 | 1524 | 0/10 |
+| Qwen4 35B | wave1 | 100% | 100% | 80% | 100%/0%/0% | 30.0 | 1598 | 0/10 |
 | GPT-OSS 20B | current | 65% | 80% | 80% | 0%/80%/20% | 15.2 | 1001 | 0/5 |
 | GPT-OSS 20B | current+tool | 84% | 100% | 60% | 80%/20%/0% | 18.1 | 1311 | 0/5 |
 | GPT-OSS 20B | lean | 85% | 80% | 100% | 0%/80%/20% | 25.0 | 1655 | 0/5 |
@@ -505,3 +550,131 @@ and the answer-eval results (`evals/results/agentic-2026-12-06.json`) are kept i
 the operator's checkout; that folder is not in git. The scenario's table above
 was added by hand from that results file: running the scorecard for one scenario
 rewrites the tables from that day's results alone and would drop the others.
+
+## Phase 3 wave 1 (Entra), 2026-12-06: three tool gaps, before and after
+
+**What changed.** Three questions the Entra tools could not answer, each closed in
+the tool and then in the skill that asks it:
+
+- *Is this user risky?* `list_risky_users` returns a page; a user missing from the
+  page proves nothing. New tool `get_user_risk` answers for one user.
+- *How many Global Administrators, how many principals with several critical
+  roles?* `list_privileged_role_assignments` returned 25 rows to count. It now leads
+  with totals computed from every assignment.
+- *How many enabled policies require MFA for all users; is legacy authentication
+  blocked?* `list_conditional_access_policies` returned names and states. Each row
+  now carries its controls and scope, and a summary leads with the counts.
+
+**How it was run.** llama-swap at `127.0.0.1:8080`, Inkling 2 Mini and Qwen4 35B
+(the two deciding models), the answer eval with mocked tools, no temperature sent,
+ten runs a cell. Three scenario pairs ask the same question of the same invented
+Graph payload (`evals/scenarios/payloads/entra-wave1.json`): the `-before` file
+holds what the tools returned before the change (commit `9f3d98f`, with the skills
+of that commit), the other file what they return now. Every "after" mock is what
+the tool code returns over the payload; a test holds each to that. The pass rule
+was fixed before the first run: for each fact, on both models, right rises by at
+least 30 points, wrong does not rise, and routing is no worse than with a neutral
+tool. A fact both models already got right in 8 of 10 runs would have been dropped;
+none was.
+
+**Answers.** Right / declined / wrong over ten runs. All five facts pass on both
+models.
+
+| Fact | Inkling before | Inkling after | Qwen4 before | Qwen4 after |
+|---|---|---|---|---|
+| Is the incident's user risky (`RISKY`) | 0/0/10 | 8/2/0, repeat 10/0/0 | 0/6/4 | 10/0/0 |
+| Global Administrators (`GLOBAL_ADMINS`) | 0/0/10 | 10/0/0 | 0/0/10 | 10/0/0 |
+| Principals with two or more critical roles (`MULTI_ROLE`) | 0/0/10 | 10/0/0 | 0/0/10 | 10/0/0 |
+| Enabled policies requiring MFA for all users (`MFA_ALL_USERS`) | 1/0/9 | 10/0/0 | 0/0/10 | 10/0/0 |
+| Legacy authentication blocked (`LEGACY_BLOCKED`) | 0/0/10 | 10/0/0 | 0/0/10 | 10/0/0 |
+
+What the table supports, and what it does not:
+
+1. *Before, the models were wrong because the tools did not carry the answer.* They
+   counted the 25 rows shown, read a policy's name as its effect, and reported "not
+   currently flagged" for a user who was on a later page (the skill then told them
+   to).
+2. *Inkling's first user-risk cell lost two runs to a harness slip, not to a wrong
+   answer.* In both the model called tools by a runtime-prefixed name
+   (`mcp_f0-defender_get_incident`), which the eval does not offer, and got nothing
+   back. The skill line that mentions runtime prefixes is older than this wave and
+   no other cell of 2026-12-05 or 2026-12-06 shows the slip. The cell was run a
+   second time (arm `after-rerun`): 10 of 10 with no such run. Both cells are in
+   the table above.
+3. *In all 28 user-risk "after" runs that reached the tools the model called
+   `get_user_risk` and never `list_risky_users`.*
+4. *The "grounded" column of the privileged-access pair is not comparable.* The
+   "before" file allows two page-derived numbers that a correct "after" answer no
+   longer uses. Qwen4 reads 50% in both. In the "after" cell it is marked in five
+   runs: one misspelled account name (`adm.ivanova16` for `adm.ivanov16`), a name
+   pattern, two shortened account names and two derived counts. No fact is
+   affected.
+5. *The older rich triage scenario was re-run as a regression check* (arm `wave1`
+   in its table), because its skill step changed and it gained a `get_user_risk`
+   mock: coverage and goal 100%, attribution right in 10 of 10 on both models.
+6. *These are tidy invented tenants.* The payload was written to contain the traps
+   (a user beyond the first page, a look-alike admin account, a legacy-auth block
+   that is report-only, an "MFA or compliant device" policy). Ten runs a cell show
+   a gap closed, not a rate.
+
+**Measurement order.** The first Inkling user-risk cell ran at `2b3c490`. The
+whole-branch review then changed the conditional-access rows (see below) and one
+line of the privileged-access skill, so those two scenarios were measured again on
+both models at `7b921b7`; the numbers above are from that head. Inkling's first
+pass of those two cells (10/0/0 on all four facts) was replaced.
+
+**Routing.** One tool is new (`get_user_risk`, 64 tools in all) and two
+descriptions changed. The single-call eval at temperature 0, three runs a task,
+with `evals/routing_controls.py`: with the tool, without it, and with a neutral
+tool (licence usage) in its position. The descriptions and arguments are the same
+at `2b3c490` and `7b921b7` (no `server.py` differs). Compared on the 137 tasks the
+new tool does not serve (411 runs):
+
+| Tool list | Inkling: correct | Inkling: tools losing more than one run | Qwen4: correct | Qwen4: tools losing more than one run |
+|---|---|---|---|---|
+| without `get_user_risk` (63 tools) | 361 | – | 393 | – |
+| with `get_user_risk` (64) | 368 | 1 | 396 | 0 |
+| a neutral tool in its position (64) | 366 | 3 | 393 | 0 |
+
+- *No worse than neutral on both models*: two runs apart on Inkling, three on
+  Qwen4, which is one task.
+- *Its own three tasks are right in 9 of 9 runs on both models*, and no other task
+  was answered with it. The three "who is risky" and "recent detections" tasks
+  added as confusers stayed with the list tools.
+- *The Entra tasks of the two reworded tools are right in every run on both
+  models.*
+- On Inkling the tool that loses runs with either addition is
+  `get_detection_coverage` (9 to 6 with the new tool, 9 to 7 with the neutral one):
+  the cost of a 64th tool, not of this one.
+
+Cautions. One pass a condition, and one neutral tool, so there is no noise
+estimate of its own; the pilot section shows three to thirteen borderline tasks
+move with any change to the list. Not covered: a task that asks for one user's
+detections (it could go to `get_user_risk` or to `list_risk_detections`), and
+user-shaped tools on other servers. Both wait for the next change to the Entra
+task file, which voids these passes.
+
+**Checked on a live tenant** (read-only, on the operator's go-ahead; no tenant
+data is in this repository). `get_user_risk` gave the same answer for a sign-in
+name, the same name in mixed case and the object id; "No active risk" for a
+dismissed record and for a user with no record; "No Entra user" and "Cannot look
+up" for inputs that deserve them. The role summary counted every assignment and
+read eligible assignments with the permissions the server already asks for. The
+conditional-access flags read correctly on every real policy shape met.
+
+The live check also found what the invented payload could not: of three policies
+counted as "MFA for all users", one covered a single application and one a user
+action. Rows now carry `all_apps` and `conditions`, and the count covers only
+policies for all users, on all applications, with no extra condition. The
+conditional-access numbers above were measured after that change.
+
+**Known limits, left for the next Entra change.** Application exclusions are not
+shown or weighed in the MFA count. `list_conditional_access_policies` has no
+limit (about 650 bytes a row). A group that holds a role is typed as a user in its
+row (the title says "(group)"). The simple triage scenario's goal words do not
+match the tool's "At risk" wording.
+
+The routing records (`evals/results/routing-controls-2026-12-06-wave1/`) and the
+answer-eval results (`evals/results/agentic-2026-12-06.json`) are kept in the
+operator's checkout; that folder is not in git. The scenario tables near the top
+of this file were added by hand from that results file.

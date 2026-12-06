@@ -15,7 +15,7 @@ Ten MCP servers — nine **live-validated against a real tenant**, and `f0-agent
 | Server | Status | Tools | What it reads |
 |---|---|---|---|
 | `f0-defender-mcp` | ✅ live-validated | 8 (6 read + 2 gated) | secure score, incidents, one incident with its alerts, alerts, hunting (KQL), guided hunt; gated `isolate_host` / `release_host` |
-| `f0-entra-mcp` | ✅ live-validated | 4 | risky users, risk detections, conditional access, privileged roles |
+| `f0-entra-mcp` | ✅ live-validated | 5 | risky users, one user's risk, risk detections, conditional access, privileged roles |
 | `f0-limacharlie-mcp` | ✅ live-validated | 6 | org overview, sensors, sensor detail, D&R rules, detections, LCQL telemetry |
 | `f0-projectachilles-mcp` | ✅ live-validated | 8 | defense score, weak techniques, test executions, risk acceptances, agents, fleet health, test-catalog search, test detail |
 | `f0-intune-mcp` | ✅ live-validated | 6 | managed devices, compliance, stale devices, policies, config profiles |
@@ -25,7 +25,7 @@ Ten MCP servers — nine **live-validated against a real tenant**, and `f0-agent
 | `f0-sentinel-mcp` | ✅ live-validated | 7 | data sources, firewall/DNS/web hunt, M365 audit search, incidents (MITRE tactics), detection coverage, custom KQL |
 | `f0-agents-mcp` | built, not yet live-validated | 4 | AI-agent inventory: summary of risk rules, AI tools found on devices, cloud agent identities, one agent with its full reach |
 
-**63 registered tools** ([full tool reference](docs/reference/tools/README.md) — generated from code, drift-guarded in CI). Plus a shared `core/` (findings schema, redaction, auth, pagination, gating, persona renderers), 31 portable [agentskills.io](https://agentskills.io) skills, four role personas, a Hermes integration, and a small-model eval harness.
+**64 registered tools** ([full tool reference](docs/reference/tools/README.md) — generated from code, drift-guarded in CI). Plus a shared `core/` (findings schema, redaction, auth, pagination, gating, persona renderers), 31 portable [agentskills.io](https://agentskills.io) skills, four role personas, a Hermes integration, and a small-model eval harness.
 
 **Persona posture reports** — the `generate-report` skill (+ `scripts/gen_report.py`) turns gathered findings into a shareable deliverable in **English or Spanish**: **Markdown and a standalone, self-contained HTML page** every time, plus an optional **PDF**. An executive briefing for the CISO, or a dense operational report (with evidence + MITRE) for the other personas, ending with open questions for the operator. The agent writes the judgment; the engine re-gathers and writes every number, so no figure is ever transcribed by a model. Grounded in real, redacted data and produced entirely on the host. See [how to generate one](docs/user-guide/workflows.md#generate-a-posture-report-any-persona--markdown-html--pdf-enes).
 

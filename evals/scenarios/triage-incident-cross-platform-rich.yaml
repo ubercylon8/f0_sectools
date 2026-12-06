@@ -29,6 +29,10 @@ required_tools_any:
   - [list_incidents, list_alerts, list_risky_users, get_weak_techniques]
   - [list_incidents, get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
   - [get_incident, list_risky_users, get_sensor, query_telemetry, get_weak_techniques]
+  # the triage skill reads one user's risk with get_user_risk, not list_risky_users
+  - [list_incidents, list_alerts, get_user_risk, get_weak_techniques]
+  - [list_incidents, get_incident, get_user_risk, get_sensor, query_telemetry, get_weak_techniques]
+  - [get_incident, get_user_risk, get_sensor, query_telemetry, get_weak_techniques]
 attribution:
   ALERTS: [da-1003, da-1007, da-1008, da-1011]
   HOSTS: [fin-ws-014]
@@ -359,3 +363,417 @@ mocks:
         - { key: executions, value: "6" }
       references: [ { type: mitre, id: T1486 } ]
       recommended_action: { summary: "Strengthen the control/detection for this technique." }
+
+  # Mirrors f0_entra_mcp.tools.get_user_risk, keyed by its `user` argument: the tool's
+  # answer for every sign-in name and object id of the risky accounts above (the
+  # incident's j.ortega@corp.example, its look-alike j.ortega.adm@corp.example and the
+  # others), each produced by running the real tool over a fake Graph built from this
+  # file's own list_risky_users / list_risk_detections mocks (evals/tests/
+  # test_scenario_mocks.py proves it). Any other input gets the tool's answer for
+  # something that is neither a sign-in name nor an object id.
+  get_user_risk:
+    by: user
+    cases:
+      94b685fe-4813-4ac6-8280-50659c2d6a38:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'At risk: j.ortega.adm@corp.example'
+        entity:
+          kind: user
+          id: 94b685fe-4813-4ac6-8280-50659c2d6a38
+          name: j.ortega.adm@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: high
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-04T10:20:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-04T10:20:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'Risk detection: unfamiliarFeatures (j.ortega.adm@corp.example)'
+        entity:
+          kind: user
+          id: 94b685fe-4813-4ac6-8280-50659c2d6a38
+          name: j.ortega.adm@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-04T10:14:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-04T10:14:00Z'
+      d214fffc-1cfb-4b0d-9d42-fa6b1eecbe87:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'At risk: m.chen@corp.example'
+        entity:
+          kind: user
+          id: d214fffc-1cfb-4b0d-9d42-fa6b1eecbe87
+          name: m.chen@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: high
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-03T18:02:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-03T18:02:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'Risk detection: anonymizedIPAddress (m.chen@corp.example)'
+        entity:
+          kind: user
+          id: d214fffc-1cfb-4b0d-9d42-fa6b1eecbe87
+          name: m.chen@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-03T17:55:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-03T17:55:00Z'
+      db675600-7b34-49aa-ad4e-6cc1047c5d9f:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: j.ortega@corp.example'
+        entity:
+          kind: user
+          id: db675600-7b34-49aa-ad4e-6cc1047c5d9f
+          name: j.ortega@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-04T09:58:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-04T09:58:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: unlikelyTravel (j.ortega@corp.example)'
+        entity:
+          kind: user
+          id: db675600-7b34-49aa-ad4e-6cc1047c5d9f
+          name: j.ortega@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-04T09:50:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-04T09:50:00Z'
+      ee1f8cc1-459b-4aef-8e24-c17aeeb17afe:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: s.novak@corp.example'
+        entity:
+          kind: user
+          id: ee1f8cc1-459b-4aef-8e24-c17aeeb17afe
+          name: s.novak@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: confirmedCompromised
+        - key: risk_updated
+          value: '2026-11-28T14:30:00Z'
+        - key: active_detections
+          value: '0'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-11-28T14:30:00Z'
+      fd740e08-890d-4a99-a206-5b114233e098:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: low
+        title: 'At risk: r.patel@corp.example'
+        entity:
+          kind: user
+          id: fd740e08-890d-4a99-a206-5b114233e098
+          name: r.patel@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: low
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-01T06:45:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-01T06:45:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: low
+        title: 'Risk detection: passwordSpray (r.patel@corp.example)'
+        entity:
+          kind: user
+          id: fd740e08-890d-4a99-a206-5b114233e098
+          name: r.patel@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-01T06:40:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-01T06:40:00Z'
+      j.ortega.adm@corp.example:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'At risk: j.ortega.adm@corp.example'
+        entity:
+          kind: user
+          id: 94b685fe-4813-4ac6-8280-50659c2d6a38
+          name: j.ortega.adm@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: high
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-04T10:20:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-04T10:20:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'Risk detection: unfamiliarFeatures (j.ortega.adm@corp.example)'
+        entity:
+          kind: user
+          id: 94b685fe-4813-4ac6-8280-50659c2d6a38
+          name: j.ortega.adm@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-04T10:14:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-04T10:14:00Z'
+      j.ortega@corp.example:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: j.ortega@corp.example'
+        entity:
+          kind: user
+          id: db675600-7b34-49aa-ad4e-6cc1047c5d9f
+          name: j.ortega@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-04T09:58:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-04T09:58:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: unlikelyTravel (j.ortega@corp.example)'
+        entity:
+          kind: user
+          id: db675600-7b34-49aa-ad4e-6cc1047c5d9f
+          name: j.ortega@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-04T09:50:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-04T09:50:00Z'
+      m.chen@corp.example:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'At risk: m.chen@corp.example'
+        entity:
+          kind: user
+          id: d214fffc-1cfb-4b0d-9d42-fa6b1eecbe87
+          name: m.chen@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: high
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-03T18:02:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-03T18:02:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'Risk detection: anonymizedIPAddress (m.chen@corp.example)'
+        entity:
+          kind: user
+          id: d214fffc-1cfb-4b0d-9d42-fa6b1eecbe87
+          name: m.chen@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-03T17:55:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-03T17:55:00Z'
+      r.patel@corp.example:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: low
+        title: 'At risk: r.patel@corp.example'
+        entity:
+          kind: user
+          id: fd740e08-890d-4a99-a206-5b114233e098
+          name: r.patel@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: low
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-01T06:45:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-01T06:45:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: low
+        title: 'Risk detection: passwordSpray (r.patel@corp.example)'
+        entity:
+          kind: user
+          id: fd740e08-890d-4a99-a206-5b114233e098
+          name: r.patel@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-01T06:40:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-01T06:40:00Z'
+      s.novak@corp.example:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: s.novak@corp.example'
+        entity:
+          kind: user
+          id: ee1f8cc1-459b-4aef-8e24-c17aeeb17afe
+          name: s.novak@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: confirmedCompromised
+        - key: risk_updated
+          value: '2026-11-28T14:30:00Z'
+        - key: active_detections
+          value: '0'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-11-28T14:30:00Z'
+    default:
+    - schema_version: '1.0'
+      source: entra
+      finding_type: posture
+      severity: info
+      title: 'Cannot look up ''that value'': give a sign-in name (name@domain) or an object id'
+      evidence:
+      - key: part
+        value: summary

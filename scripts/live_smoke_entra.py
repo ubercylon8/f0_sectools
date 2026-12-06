@@ -3,7 +3,7 @@
 Usage:
     1. Copy servers/entra-mcp/.env.entra.example to ./.env.entra and fill in
        ENTRA_TENANT_ID / ENTRA_CLIENT_ID / ENTRA_CLIENT_SECRET.
-    2. uv run python scripts/live_smoke_entra.py
+    2. uv run python scripts/live_smoke_entra.py [user-sign-in-name-or-object-id]
 
 Calls each read tool against live Microsoft Graph and prints REDACTED findings.
 Secrets are never printed. A missing permission/license shows up as a posture
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 
 from f0_entra_mcp import tools
 from f0_sectools_core.auth.config import PlatformConfig
@@ -34,8 +35,21 @@ def _show(label: str, findings) -> None:
 async def main() -> None:
     cfg = PlatformConfig.from_env("ENTRA")  # raises clearly if creds missing
     print(f"Tenant {cfg.tenant_id[:8]}…  client {cfg.client_id[:8]}…  (secrets not shown)")
+    # Optional first argument: a sign-in name or object id to run get_user_risk on.
+    # Without one, the first user list_risky_users returns (so the at-risk path and its
+    # detections filter run), falling back to an invented name for the "No Entra user" path.
+    user = sys.argv[1] if len(sys.argv) > 1 else ""
     async with GraphClient(cfg) as gc:
+        if not user:
+            first = next(
+                (f.entity.name or f.entity.id for f in await tools.list_risky_users(gc, limit=1)
+                 if f.entity and (f.entity.name or f.entity.id)),
+                "",
+            )
+            user = first or "no.such.user@smoke-test.example.invalid"
+            print(f"get_user_risk target: {'first risky user' if first else 'invented name'}")
         for label, coro in [
+            ("get_user_risk", tools.get_user_risk(gc, user)),
             ("list_risky_users", tools.list_risky_users(gc, limit=5)),
             ("list_risk_detections", tools.list_risk_detections(gc, limit=5)),
             ("list_conditional_access_policies", tools.list_conditional_access_policies(gc)),

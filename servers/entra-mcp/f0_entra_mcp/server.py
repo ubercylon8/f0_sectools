@@ -47,6 +47,15 @@ async def list_risky_users(
 
 @mcp.tool()
 @guarded_tool("entra")
+async def get_user_risk(user: str) -> list[dict[str, Any]]:
+    """Risk for ONE user: at risk or not, with their active detections. `user` is a sign-in name (name@domain) or an object id. Use for "is this user risky"; use list_risky_users for "who is risky"."""  # noqa: E501
+    cfg = PlatformConfig.from_env("ENTRA")
+    async with GraphClient(cfg) as gc:
+        return _render(await tools.get_user_risk(gc, user))
+
+
+@mcp.tool()
+@guarded_tool("entra")
 async def list_risk_detections(
     limit: int = 25, state: Literal["active", "all"] = "active"
 ) -> list[dict[str, Any]]:
@@ -64,7 +73,12 @@ async def list_risk_detections(
 @mcp.tool()
 @guarded_tool("entra")
 async def list_conditional_access_policies() -> list[dict[str, Any]]:
-    """List Conditional Access policies, flagging disabled and report-only ones."""
+    """List Conditional Access policies, flagging disabled and report-only ones.
+
+    The first finding is a summary with counts by state and the number of enabled policies
+    that require MFA for all users and that block legacy authentication; each policy carries
+    its grant controls and scope.
+    """
     cfg = PlatformConfig.from_env("ENTRA")
     async with GraphClient(cfg) as gc:
         return _render(await tools.list_conditional_access_policies(gc))
@@ -76,6 +90,7 @@ async def list_privileged_role_assignments(limit: int = 25) -> list[dict[str, An
     """List directory role assignments, highlighting critical privileged roles.
 
     Critical roles first; returns one bounded page with a "more available" note.
+    The first finding is a summary with the counts from every assignment (ask it "how many").
     """
     cfg = PlatformConfig.from_env("ENTRA")
     async with GraphClient(cfg) as gc:

@@ -27,3 +27,21 @@
 
 - prompt: "List everyone with admin role assignments in Entra."
   expect_tool: list_privileged_role_assignments
+
+- prompt: "Is ada.lovelace@corp.example risky? Check her Entra risk."
+  expect_tool: get_user_risk
+  expect_args: { user: "ada.lovelace@corp.example" }
+
+- prompt: "Is bob.stone@corp.example at risk right now?"
+  expect_tool: get_user_risk
+  expect_args: { user: "bob.stone@corp.example" }
+
+- prompt: "Check identity risk for the user with object id 7c9e6679-7425-40de-944b-e07fc1f90ae7."
+  expect_tool: get_user_risk
+  expect_args: { user: "7c9e6679-7425-40de-944b-e07fc1f90ae7" }
+
+- prompt: "Who is risky right now in Entra?"
+  expect_tool: list_risky_users
+
+- prompt: "Show recent risk detections across the tenant."
+  expect_tool: list_risk_detections

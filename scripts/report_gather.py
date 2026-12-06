@@ -228,7 +228,11 @@ async def _entra_conditional_access(window_hours: int) -> list[Finding]:
         # so bound it here — the report is a human-facing document and every other
         # group is capped.
         rows = [f for f in await tools.list_conditional_access_policies(gc) if is_row(f)]
-        return rows[:10]
+        kept = rows[:10]
+        if len(rows) > len(kept):
+            # Say so: the tile reads 10/15, not a silent 10.
+            kept.append(more_available_finding("entra", shown=len(kept), total=len(rows)))
+        return kept
 
 
 async def _entra_privileged_roles(window_hours: int) -> list[Finding]:

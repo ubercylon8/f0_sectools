@@ -1,0 +1,1917 @@
+{
+ "/identityProtection/riskyUsers": [
+  {
+   "id": "cbe1e355-8f01-5718-b6ff-16aa6828729d",
+   "userDisplayName": "N Kowalski",
+   "userPrincipalName": "n.kowalski@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "confirmedCompromised",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-03T00:44:00Z"
+  },
+  {
+   "id": "2ba286b9-b1f4-5ee3-b0e8-eeff69e91715",
+   "userDisplayName": "K Hayashi",
+   "userPrincipalName": "k.hayashi@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-03T10:05:00Z"
+  },
+  {
+   "id": "a34929f4-c29a-5bf0-95c9-af41f9ce7387",
+   "userDisplayName": "D Jovanovic",
+   "userPrincipalName": "d.jovanovic@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-29T19:07:00Z"
+  },
+  {
+   "id": "a4128d18-31ca-5690-b14d-f9289436054e",
+   "userDisplayName": "J Ortega Adm",
+   "userPrincipalName": "j.ortega.adm@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-03T13:12:00Z"
+  },
+  {
+   "id": "1f9d1523-c3ed-58e9-b4b0-2fd465f2aa7a",
+   "userDisplayName": "R Moreau",
+   "userPrincipalName": "r.moreau@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-02T19:11:00Z"
+  },
+  {
+   "id": "23b8704c-48e7-5b61-b3b2-0979f55df17c",
+   "userDisplayName": "A Adeyemi",
+   "userPrincipalName": "a.adeyemi@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-04T10:20:00Z"
+  },
+  {
+   "id": "2907c62c-c409-51c2-b571-a704efb8004c",
+   "userDisplayName": "B Haddad",
+   "userPrincipalName": "b.haddad@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-30T00:40:00Z"
+  },
+  {
+   "id": "e11ff7b8-abb7-5ba6-8b76-20e3eaf96d30",
+   "userDisplayName": "F Fischer",
+   "userPrincipalName": "f.fischer@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-03T18:45:00Z"
+  },
+  {
+   "id": "67026668-3d2f-5710-ad61-49c8e21e7689",
+   "userDisplayName": "G Gomez",
+   "userPrincipalName": "g.gomez@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-03T16:19:00Z"
+  },
+  {
+   "id": "cfb11075-610d-53cf-abeb-e44f7ff3efae",
+   "userDisplayName": "W Farouk",
+   "userPrincipalName": "w.farouk@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-30T06:54:00Z"
+  },
+  {
+   "id": "df5844d1-4973-5fab-9889-d877a909c343",
+   "userDisplayName": "C Silva",
+   "userPrincipalName": "c.silva@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-02T01:10:00Z"
+  },
+  {
+   "id": "cc60057d-7a71-5da7-ad25-a7911b420544",
+   "userDisplayName": "N Brandt",
+   "userPrincipalName": "n.brandt@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-30T21:48:00Z"
+  },
+  {
+   "id": "bb44581f-8969-584d-8d7a-aaf296475ebc",
+   "userDisplayName": "C Castillo",
+   "userPrincipalName": "c.castillo@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-04T04:06:00Z"
+  },
+  {
+   "id": "559f9e59-7121-5e52-a69d-573a5ba85bc4",
+   "userDisplayName": "K Yilmaz",
+   "userPrincipalName": "k.yilmaz@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-01T07:09:00Z"
+  },
+  {
+   "id": "1409dd43-3953-5abb-8d89-591cee18db1e",
+   "userDisplayName": "D Dubois",
+   "userPrincipalName": "d.dubois@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-04T00:59:00Z"
+  },
+  {
+   "id": "a96c2d71-2686-57db-a7e6-b984e8bb4e4d",
+   "userDisplayName": "B Rossi",
+   "userPrincipalName": "b.rossi@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-02T04:17:00Z"
+  },
+  {
+   "id": "f1c42438-b81c-50a2-b2fd-5707a4149ba6",
+   "userDisplayName": "M Abara",
+   "userPrincipalName": "m.abara@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-01T00:55:00Z"
+  },
+  {
+   "id": "1b3880b6-de3d-5929-9e15-e78ed653d3d6",
+   "userDisplayName": "W Petrov",
+   "userPrincipalName": "w.petrov@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-02T09:50:00Z"
+  },
+  {
+   "id": "56569837-bbb2-5dea-aec6-859cdf5ee95f",
+   "userDisplayName": "P Lindqvist",
+   "userPrincipalName": "p.lindqvist@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-02T22:18:00Z"
+  },
+  {
+   "id": "fe371597-9ede-54a9-bfd3-11f5a2002800",
+   "userDisplayName": "F Lund",
+   "userPrincipalName": "f.lund@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-29T12:53:00Z"
+  },
+  {
+   "id": "53e97ac4-48ab-5c30-b2cb-af38f00e80de",
+   "userDisplayName": "E Ulrich",
+   "userPrincipalName": "e.ulrich@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-01T18:56:00Z"
+  },
+  {
+   "id": "c27251db-ac52-5382-a675-f377e86937d7",
+   "userDisplayName": "G Weber",
+   "userPrincipalName": "g.weber@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-01T12:42:00Z"
+  },
+  {
+   "id": "15bf8da7-46a6-56d9-89b4-e48b2a80f216",
+   "userDisplayName": "M Jensen",
+   "userPrincipalName": "m.jensen@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-03T03:51:00Z"
+  },
+  {
+   "id": "b2eb1cbf-6912-53e6-b7de-7641148b32ff",
+   "userDisplayName": "P Cohen",
+   "userPrincipalName": "p.cohen@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-30T18:41:00Z"
+  },
+  {
+   "id": "544c595c-4366-5d0c-a847-33efeecf0944",
+   "userDisplayName": "T Engel",
+   "userPrincipalName": "t.engel@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-30T10:01:00Z"
+  },
+  {
+   "id": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
+   "userDisplayName": "J Ortega",
+   "userPrincipalName": "j.ortega@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-30T16:15:00Z"
+  },
+  {
+   "id": "de861916-0505-5088-b290-8849fc1d22a0",
+   "userDisplayName": "S Dimitrov",
+   "userPrincipalName": "s.dimitrov@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-30T13:08:00Z"
+  },
+  {
+   "id": "c17442a7-1eb3-5d9d-a24f-ba18e02d41d0",
+   "userDisplayName": "L Ivanov",
+   "userPrincipalName": "l.ivanov@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-03T06:58:00Z"
+  },
+  {
+   "id": "253ee8fa-b95b-539e-96e5-220f3a7e601f",
+   "userDisplayName": "L Zielinski",
+   "userPrincipalName": "l.zielinski@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-01T04:02:00Z"
+  },
+  {
+   "id": "16f195cc-a59a-5b05-9faf-355c2510454e",
+   "userDisplayName": "C Iyer",
+   "userPrincipalName": "c.iyer@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-29T22:14:00Z"
+  },
+  {
+   "id": "cfc89079-6cea-5040-be60-51d1af502027",
+   "userDisplayName": "S Nakamura",
+   "userPrincipalName": "s.nakamura@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-02T16:04:00Z"
+  },
+  {
+   "id": "11b10e3a-48a4-5f89-bfab-b5235ef33728",
+   "userDisplayName": "B Berg",
+   "userPrincipalName": "b.berg@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-04T07:13:00Z"
+  },
+  {
+   "id": "49ba14f1-618b-5f7c-9735-102009b6aec4",
+   "userDisplayName": "T Okafor",
+   "userPrincipalName": "t.okafor@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-02T12:57:00Z"
+  },
+  {
+   "id": "7377ec3f-f000-51a0-8bf2-27ca7ac68f33",
+   "userDisplayName": "H Xu",
+   "userPrincipalName": "h.xu@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-01T10:16:00Z"
+  },
+  {
+   "id": "0fb16f4d-67c6-5f04-9cc1-5239da114575",
+   "userDisplayName": "F Varga",
+   "userPrincipalName": "f.varga@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "confirmedCompromised",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-01T15:49:00Z"
+  },
+  {
+   "id": "37a3ac43-4dba-5092-8557-a055c96e0fff",
+   "userDisplayName": "A Greco",
+   "userPrincipalName": "a.greco@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-30T03:47:00Z"
+  },
+  {
+   "id": "c7026290-8dcb-51df-9999-0d12f99ad1c7",
+   "userDisplayName": "D Tanaka",
+   "userPrincipalName": "d.tanaka@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-01T22:03:00Z"
+  },
+  {
+   "id": "70652668-1494-5f9f-9e20-f8b0f1f4e862",
+   "userDisplayName": "A Quinn",
+   "userPrincipalName": "a.quinn@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-02T06:43:00Z"
+  },
+  {
+   "id": "0ad26c21-2b72-517c-9142-37b4589de1b1",
+   "userDisplayName": "E Eriksen",
+   "userPrincipalName": "e.eriksen@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-12-03T21:52:00Z"
+  },
+  {
+   "id": "24cfac06-81c5-5989-a0c2-56c154e1df6f",
+   "userDisplayName": "E Kaya",
+   "userPrincipalName": "e.kaya@corp.example",
+   "isDeleted": false,
+   "isProcessing": false,
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "riskLastUpdatedDateTime": "2026-11-29T16:00:00Z"
+  }
+ ],
+ "/identityProtection/riskDetections": [
+  {
+   "id": "a5d8e1bd-e370-5f71-823a-d8b91e9be978",
+   "userId": "49ba14f1-618b-5f7c-9735-102009b6aec4",
+   "userPrincipalName": "t.okafor@corp.example",
+   "userDisplayName": "T Okafor",
+   "riskEventType": "anonymizedIPAddress",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-02T15:14:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.24"
+  },
+  {
+   "id": "9469cef7-130d-576d-b9ea-c2d21160ce04",
+   "userId": "23b8704c-48e7-5b61-b3b2-0979f55df17c",
+   "userPrincipalName": "a.adeyemi@corp.example",
+   "userDisplayName": "A Adeyemi",
+   "riskEventType": "unfamiliarFeatures",
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-04T09:20:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.10"
+  },
+  {
+   "id": "0fbd7902-ee88-5788-afa4-8364be1241da",
+   "userId": "c7026290-8dcb-51df-9999-0d12f99ad1c7",
+   "userPrincipalName": "d.tanaka@corp.example",
+   "userDisplayName": "D Tanaka",
+   "riskEventType": "unlikelyTravel",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T23:56:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.29"
+  },
+  {
+   "id": "7f8f9c72-4020-56ce-a782-0254f4e1b2cf",
+   "userId": "2ba286b9-b1f4-5ee3-b0e8-eeff69e91715",
+   "userPrincipalName": "k.hayashi@corp.example",
+   "userDisplayName": "K Hayashi",
+   "riskEventType": "unlikelyTravel",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T12:17:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.17"
+  },
+  {
+   "id": "e1f51e2a-107f-5a34-9177-95fa345f1da4",
+   "userId": "de861916-0505-5088-b290-8849fc1d22a0",
+   "userPrincipalName": "s.dimitrov@corp.example",
+   "userDisplayName": "S Dimitrov",
+   "riskEventType": "leakedCredentials",
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-11-30T17:57:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.39"
+  },
+  {
+   "id": "2c5f7fae-ef2f-5115-9d62-f17ebfd96913",
+   "userId": "0fb16f4d-67c6-5f04-9cc1-5239da114575",
+   "userPrincipalName": "f.varga@corp.example",
+   "userDisplayName": "F Varga",
+   "riskEventType": "passwordSpray",
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T18:11:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.31"
+  },
+  {
+   "id": "12f02a83-c93d-52b7-b353-caf6bb3a315a",
+   "userId": "a4128d18-31ca-5690-b14d-f9289436054e",
+   "userPrincipalName": "j.ortega.adm@corp.example",
+   "userDisplayName": "J Ortega Adm",
+   "riskEventType": "passwordSpray",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T23:47:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.13"
+  },
+  {
+   "id": "1819262d-e38b-5938-985f-850fa8ada60f",
+   "userId": "0ad26c21-2b72-517c-9142-37b4589de1b1",
+   "userPrincipalName": "e.eriksen@corp.example",
+   "userDisplayName": "E Eriksen",
+   "riskEventType": "maliciousIPAddress",
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T21:13:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.14"
+  },
+  {
+   "id": "35970091-1cdf-5968-80b8-8a57a341a5d8",
+   "userId": "cbe1e355-8f01-5718-b6ff-16aa6828729d",
+   "userPrincipalName": "n.kowalski@corp.example",
+   "userDisplayName": "N Kowalski",
+   "riskEventType": "maliciousIPAddress",
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T02:44:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.20"
+  },
+  {
+   "id": "7e8f65ff-8c34-5c3f-b4e8-67a1fefc8c3b",
+   "userId": "7377ec3f-f000-51a0-8bf2-27ca7ac68f33",
+   "userPrincipalName": "h.xu@corp.example",
+   "userDisplayName": "H Xu",
+   "riskEventType": "leakedCredentials",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T11:49:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.33"
+  },
+  {
+   "id": "69676940-e946-53dd-8b94-55ee1f2f3c50",
+   "userId": "56569837-bbb2-5dea-aec6-859cdf5ee95f",
+   "userPrincipalName": "p.lindqvist@corp.example",
+   "userDisplayName": "P Lindqvist",
+   "riskEventType": "leakedCredentials",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T00:10:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.21"
+  },
+  {
+   "id": "af51aa4e-f816-5c58-b0c7-3e5316e1b544",
+   "userId": "11b10e3a-48a4-5f89-bfab-b5235ef33728",
+   "userPrincipalName": "b.berg@corp.example",
+   "userDisplayName": "B Berg",
+   "riskEventType": "unlikelyTravel",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-04T06:09:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.11"
+  },
+  {
+   "id": "7f248983-5c24-59c2-a8a8-0739036964bf",
+   "userId": "1f9d1523-c3ed-58e9-b4b0-2fd465f2aa7a",
+   "userPrincipalName": "r.moreau@corp.example",
+   "userDisplayName": "R Moreau",
+   "riskEventType": "unfamiliarFeatures",
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-02T20:59:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.22"
+  },
+  {
+   "id": "a43d3b42-7545-5009-933a-90b1fce8afa3",
+   "userId": "cfc89079-6cea-5040-be60-51d1af502027",
+   "userPrincipalName": "s.nakamura@corp.example",
+   "userDisplayName": "S Nakamura",
+   "riskEventType": "unlikelyTravel",
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-02T17:48:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.23"
+  },
+  {
+   "id": "6846f1d9-bbed-5377-91cf-1ac3d1c24796",
+   "userId": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
+   "userPrincipalName": "j.ortega@corp.example",
+   "userDisplayName": "J Ortega",
+   "riskEventType": "passwordSpray",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T00:19:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.37"
+  },
+  {
+   "id": "ea55572b-a359-592f-9806-6991f09f304c",
+   "userId": "b2eb1cbf-6912-53e6-b7de-7641148b32ff",
+   "userPrincipalName": "p.cohen@corp.example",
+   "userDisplayName": "P Cohen",
+   "riskEventType": "maliciousIPAddress",
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-11-30T21:08:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.38"
+  },
+  {
+   "id": "4f5d5b8d-ecce-57c9-8beb-7b222354cdc9",
+   "userId": "1b3880b6-de3d-5929-9e15-e78ed653d3d6",
+   "userPrincipalName": "w.petrov@corp.example",
+   "userDisplayName": "W Petrov",
+   "riskEventType": "passwordSpray",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-02T12:03:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.25"
+  },
+  {
+   "id": "b34b897c-c5d7-5076-9b62-04f60652f985",
+   "userId": "c27251db-ac52-5382-a675-f377e86937d7",
+   "userPrincipalName": "g.weber@corp.example",
+   "userDisplayName": "G Weber",
+   "riskEventType": "maliciousIPAddress",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T15:00:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.32"
+  },
+  {
+   "id": "465e6019-ddbb-5d1d-a6de-a1480acc1478",
+   "userId": "bb44581f-8969-584d-8d7a-aaf296475ebc",
+   "userPrincipalName": "c.castillo@corp.example",
+   "userDisplayName": "C Castillo",
+   "riskEventType": "anonymizedIPAddress",
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-04T02:58:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.12"
+  },
+  {
+   "id": "ddb7c0b3-9274-5c0f-97ff-90487aa277bd",
+   "userId": "559f9e59-7121-5e52-a69d-573a5ba85bc4",
+   "userPrincipalName": "k.yilmaz@corp.example",
+   "userDisplayName": "K Yilmaz",
+   "riskEventType": "unfamiliarFeatures",
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T09:15:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.34"
+  },
+  {
+   "id": "45d1a934-6a66-5850-aad6-051032903988",
+   "userId": "53e97ac4-48ab-5c30-b2cb-af38f00e80de",
+   "userPrincipalName": "e.ulrich@corp.example",
+   "userDisplayName": "E Ulrich",
+   "riskEventType": "anonymizedIPAddress",
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T20:45:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.30"
+  },
+  {
+   "id": "5b47deb1-b585-5384-93cf-d8606b538e90",
+   "userId": "15bf8da7-46a6-56d9-89b4-e48b2a80f216",
+   "userPrincipalName": "m.jensen@corp.example",
+   "userDisplayName": "M Jensen",
+   "riskEventType": "passwordSpray",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T05:55:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.19"
+  },
+  {
+   "id": "f3821342-b028-55c1-8442-997db7f5245f",
+   "userId": "67026668-3d2f-5710-ad61-49c8e21e7689",
+   "userPrincipalName": "g.gomez@corp.example",
+   "userDisplayName": "G Gomez",
+   "riskEventType": "unfamiliarFeatures",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T14:51:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.16"
+  },
+  {
+   "id": "2534c73e-8705-59fb-9de8-82665306fa93",
+   "userId": "a96c2d71-2686-57db-a7e6-b984e8bb4e4d",
+   "userPrincipalName": "b.rossi@corp.example",
+   "userDisplayName": "B Rossi",
+   "riskEventType": "leakedCredentials",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-02T06:18:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.27"
+  },
+  {
+   "id": "b86d38c4-97ea-5daf-964e-30a0a3d6e0cc",
+   "userId": "253ee8fa-b95b-539e-96e5-220f3a7e601f",
+   "userPrincipalName": "l.zielinski@corp.example",
+   "userDisplayName": "L Zielinski",
+   "riskEventType": "unlikelyTravel",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T06:04:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.35"
+  },
+  {
+   "id": "bd5e8cf3-8ace-545d-be6e-0ee8545ffebf",
+   "userId": "f1c42438-b81c-50a2-b2fd-5707a4149ba6",
+   "userPrincipalName": "m.abara@corp.example",
+   "userDisplayName": "M Abara",
+   "riskEventType": "anonymizedIPAddress",
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-01T02:53:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.36"
+  },
+  {
+   "id": "c5c6e871-3249-55c8-b351-1ca628b86ae8",
+   "userId": "70652668-1494-5f9f-9e20-f8b0f1f4e862",
+   "userPrincipalName": "a.quinn@corp.example",
+   "userDisplayName": "A Quinn",
+   "riskEventType": "maliciousIPAddress",
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-02T08:52:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.26"
+  },
+  {
+   "id": "3abcf134-0d63-54a9-b270-81a8fb7527a6",
+   "userId": "c17442a7-1eb3-5d9d-a24f-ba18e02d41d0",
+   "userPrincipalName": "l.ivanov@corp.example",
+   "userDisplayName": "L Ivanov",
+   "riskEventType": "anonymizedIPAddress",
+   "riskLevel": "high",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T09:06:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.18"
+  },
+  {
+   "id": "47c3a34f-b518-5164-98fc-d2d8faae6a57",
+   "userId": "df5844d1-4973-5fab-9889-d877a909c343",
+   "userPrincipalName": "c.silva@corp.example",
+   "userDisplayName": "C Silva",
+   "riskEventType": "unfamiliarFeatures",
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-02T03:07:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.28"
+  },
+  {
+   "id": "6bfc1dbb-6212-5ae4-a2b1-02ba9824d955",
+   "userId": "e11ff7b8-abb7-5ba6-8b76-20e3eaf96d30",
+   "userPrincipalName": "f.fischer@corp.example",
+   "userDisplayName": "F Fischer",
+   "riskEventType": "leakedCredentials",
+   "riskLevel": "low",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "detectedDateTime": "2026-12-03T18:02:00Z",
+   "activity": "signin",
+   "ipAddress": "203.0.113.15"
+  },
+  {
+   "id": "3c1f7a52-5d0e-5b8e-a4c1-0e7d2b9f6a14",
+   "userId": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
+   "userPrincipalName": "j.ortega@corp.example",
+   "userDisplayName": "J Ortega",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "activity": "signin",
+   "riskEventType": "unfamiliarFeatures",
+   "detectedDateTime": "2026-11-30T09:40:00Z",
+   "ipAddress": "203.0.113.37"
+  },
+  {
+   "id": "8e4b0d96-2a71-5c3f-9b58-61f3a7d0c2e5",
+   "userId": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
+   "userPrincipalName": "j.ortega@corp.example",
+   "userDisplayName": "J Ortega",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "activity": "signin",
+   "riskEventType": "anonymizedIPAddress",
+   "detectedDateTime": "2026-11-29T22:05:00Z",
+   "ipAddress": "203.0.113.52"
+  }
+ ],
+ "/roleManagement/directory/roleDefinitions": [
+  {
+   "id": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "displayName": "Global Administrator",
+   "isBuiltIn": true
+  },
+  {
+   "id": "cd64cc80-a013-51bc-8819-92780037cfc1",
+   "displayName": "Privileged Role Administrator",
+   "isBuiltIn": true
+  },
+  {
+   "id": "79cbbe96-399c-5a94-a68b-64ea1e14cc1c",
+   "displayName": "Security Administrator",
+   "isBuiltIn": true
+  },
+  {
+   "id": "9909a9ac-6ad2-5f3e-9a49-dfcec0e487bf",
+   "displayName": "Application Administrator",
+   "isBuiltIn": true
+  },
+  {
+   "id": "d39e7863-5233-5d1c-a149-1812c561bd8d",
+   "displayName": "Helpdesk Administrator",
+   "isBuiltIn": true
+  },
+  {
+   "id": "50949190-63f4-528f-8476-96fb544ef27a",
+   "displayName": "Reports Reader",
+   "isBuiltIn": true
+  },
+  {
+   "id": "62a61e64-7bb3-5522-bb6e-b0d314b6be57",
+   "displayName": "Groups Administrator",
+   "isBuiltIn": true
+  },
+  {
+   "id": "e15d7a00-4e6f-583a-a8d2-770c29598716",
+   "displayName": "Cloud Application Administrator",
+   "isBuiltIn": true
+  },
+  {
+   "id": "77a1c048-9a7a-537e-b256-3db3fd9e0fe1",
+   "displayName": "Privileged Authentication Administrator",
+   "isBuiltIn": true
+  },
+  {
+   "id": "f9c786b1-34a5-5692-a7e2-40f15327ef61",
+   "displayName": "User Administrator",
+   "isBuiltIn": true
+  }
+ ],
+ "/roleManagement/directory/roleAssignments": [
+  {
+   "id": "5d0a76a1-1fb6-564f-bc2f-9afd31beb81f",
+   "principalId": "6c18b06e-2846-592c-b265-445a5c99d602",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "6c18b06e-2846-592c-b265-445a5c99d602",
+    "displayName": "Adm Dubois01",
+    "userPrincipalName": "adm.dubois01@corp.example"
+   }
+  },
+  {
+   "id": "61b65586-2eb6-5ee1-a390-5aa1ff356cc9",
+   "principalId": "6581bf5e-6a93-5f80-bd7e-83942d7faf8d",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "6581bf5e-6a93-5f80-bd7e-83942d7faf8d",
+    "displayName": "Adm Gomez02",
+    "userPrincipalName": "adm.gomez02@corp.example"
+   }
+  },
+  {
+   "id": "b2eb5b4d-259d-5dd9-bf49-cbb5e58340cf",
+   "principalId": "e60a591a-5d30-5f5d-84b7-601822e79a0d",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "e60a591a-5d30-5f5d-84b7-601822e79a0d",
+    "displayName": "Adm Jensen03",
+    "userPrincipalName": "adm.jensen03@corp.example"
+   }
+  },
+  {
+   "id": "1ae67161-a863-5575-ab9e-c807304e4f69",
+   "principalId": "e60a591a-5d30-5f5d-84b7-601822e79a0d",
+   "roleDefinitionId": "79cbbe96-399c-5a94-a68b-64ea1e14cc1c",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "e60a591a-5d30-5f5d-84b7-601822e79a0d",
+    "displayName": "Adm Jensen03",
+    "userPrincipalName": "adm.jensen03@corp.example"
+   }
+  },
+  {
+   "id": "fc85201d-2dc9-5fe5-9cae-60bf34dee2fd",
+   "principalId": "894442e7-7ac1-5cdc-8c30-4fcda631ca57",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "894442e7-7ac1-5cdc-8c30-4fcda631ca57",
+    "displayName": "Adm Moreau04",
+    "userPrincipalName": "adm.moreau04@corp.example"
+   }
+  },
+  {
+   "id": "3252faf0-f5ca-5f19-b90c-5c4acfef94f4",
+   "principalId": "495f19c0-845a-5180-8ca6-a52ec0270ea1",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.group",
+    "id": "495f19c0-845a-5180-8ca6-a52ec0270ea1",
+    "displayName": "Tier 0 Admins"
+   }
+  },
+  {
+   "id": "5e0972e4-b523-5da1-b247-0d4f590790ce",
+   "principalId": "b52d64e8-814f-5ef9-8190-3280e2705168",
+   "roleDefinitionId": "79cbbe96-399c-5a94-a68b-64ea1e14cc1c",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "b52d64e8-814f-5ef9-8190-3280e2705168",
+    "displayName": "Sec Ops1",
+    "userPrincipalName": "sec.ops1@corp.example"
+   }
+  },
+  {
+   "id": "afb49fb3-3492-54ed-8f9f-2dc44ad0ccea",
+   "principalId": "49f215bd-a8c8-5ecb-bd3a-60f54da6b3c0",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "49f215bd-a8c8-5ecb-bd3a-60f54da6b3c0",
+    "displayName": "Adm Silva06",
+    "userPrincipalName": "adm.silva06@corp.example"
+   }
+  },
+  {
+   "id": "8a170519-d6e1-5ca5-a241-d651d52ee403",
+   "principalId": "e13b2ad5-62f1-56d7-8a59-c4d211456d3f",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "e13b2ad5-62f1-56d7-8a59-c4d211456d3f",
+    "displayName": "Adm Varga07",
+    "userPrincipalName": "adm.varga07@corp.example"
+   }
+  },
+  {
+   "id": "a7a1a985-ac33-547f-9e81-8bd61f9aa921",
+   "principalId": "2b20164e-e082-5ee7-a881-80beab68ae99",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "2b20164e-e082-5ee7-a881-80beab68ae99",
+    "displayName": "Adm Yilmaz08",
+    "userPrincipalName": "adm.yilmaz08@corp.example"
+   }
+  },
+  {
+   "id": "e4f01835-6a14-53ab-8f3a-cff3b74091e4",
+   "principalId": "a680fc45-e71d-5dde-bf66-0e6478068b69",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "a680fc45-e71d-5dde-bf66-0e6478068b69",
+    "displayName": "Adm Brandt09",
+    "userPrincipalName": "adm.brandt09@corp.example"
+   }
+  },
+  {
+   "id": "beb4e05b-37df-5a29-805f-34bca1e74780",
+   "principalId": "08e0e6f3-35b8-5849-b545-03dfc79ff7c5",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "08e0e6f3-35b8-5849-b545-03dfc79ff7c5",
+    "displayName": "Adm Engel10",
+    "userPrincipalName": "adm.engel10@corp.example"
+   }
+  },
+  {
+   "id": "9855cc5e-373c-5a85-b233-60ea2701c42b",
+   "principalId": "0e2e817b-d628-5f26-a28c-2a2c37e882b2",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "0e2e817b-d628-5f26-a28c-2a2c37e882b2",
+    "displayName": "Adm Haddad11",
+    "userPrincipalName": "adm.haddad11@corp.example"
+   }
+  },
+  {
+   "id": "ccd2b651-254d-50aa-86f3-445e7d9d0c49",
+   "principalId": "1c944a4e-01e1-5f81-8b45-8391440703a1",
+   "roleDefinitionId": "9909a9ac-6ad2-5f3e-9a49-dfcec0e487bf",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "1c944a4e-01e1-5f81-8b45-8391440703a1",
+    "displayName": "App Owner2",
+    "userPrincipalName": "app.owner2@corp.example"
+   }
+  },
+  {
+   "id": "4700cf9b-3e65-5830-9b23-4a7157b8c569",
+   "principalId": "d06e6936-fb27-5695-bed0-dbf3c38e516d",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "d06e6936-fb27-5695-bed0-dbf3c38e516d",
+    "displayName": "Adm Kaya12",
+    "userPrincipalName": "adm.kaya12@corp.example"
+   }
+  },
+  {
+   "id": "d1132d95-e9e2-50d9-9b1d-26ffb2fd1192",
+   "principalId": "a278c45e-ad52-5dd8-8fed-eb6567b9253e",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "a278c45e-ad52-5dd8-8fed-eb6567b9253e",
+    "displayName": "Adm Nolan13",
+    "userPrincipalName": "adm.nolan13@corp.example"
+   }
+  },
+  {
+   "id": "fbc8d724-f959-5f07-be43-f044bd738fad",
+   "principalId": "ce1a2e28-3040-59f9-bc7a-ffa335fded1b",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "ce1a2e28-3040-59f9-bc7a-ffa335fded1b",
+    "displayName": "Adm Castillo14",
+    "userPrincipalName": "adm.castillo14@corp.example"
+   }
+  },
+  {
+   "id": "e2398808-115c-5f9d-8b36-b64fc884e7c4",
+   "principalId": "516bf48f-d681-5e39-aaf8-aba257455b7a",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "516bf48f-d681-5e39-aaf8-aba257455b7a",
+    "displayName": "Adm Fischer15",
+    "userPrincipalName": "adm.fischer15@corp.example"
+   }
+  },
+  {
+   "id": "5f9f6379-d212-5851-9c14-be4268f46144",
+   "principalId": "0e6ea773-377e-5724-a825-15ba6ba0121b",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "0e6ea773-377e-5724-a825-15ba6ba0121b",
+    "displayName": "Adm Ivanov16",
+    "userPrincipalName": "adm.ivanov16@corp.example"
+   }
+  },
+  {
+   "id": "14296e71-019e-591b-968d-91ef933a35f7",
+   "principalId": "956e583d-4052-59d6-9c91-635bd7f74678",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "956e583d-4052-59d6-9c91-635bd7f74678",
+    "displayName": "Adm Lindqvist17",
+    "userPrincipalName": "adm.lindqvist17@corp.example"
+   }
+  },
+  {
+   "id": "f899146d-9556-5200-818b-0d6628194496",
+   "principalId": "2f286093-0f1e-56f6-9775-1115d9e5be53",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "2f286093-0f1e-56f6-9775-1115d9e5be53",
+    "displayName": "Adm Okafor18",
+    "userPrincipalName": "adm.okafor18@corp.example"
+   }
+  },
+  {
+   "id": "f0bb9cf9-68dd-5a25-809e-6fd589d7027d",
+   "principalId": "a02c477b-9342-5f27-ae8b-659c2c1566e6",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "a02c477b-9342-5f27-ae8b-659c2c1566e6",
+    "displayName": "Adm Rossi19",
+    "userPrincipalName": "adm.rossi19@corp.example"
+   }
+  },
+  {
+   "id": "8ebc5906-9fc4-599d-b1dc-8b8f6db0fa40",
+   "principalId": "cd030147-cc11-5f84-bfd6-01ce55aa1528",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "cd030147-cc11-5f84-bfd6-01ce55aa1528",
+    "displayName": "Adm Ulrich20",
+    "userPrincipalName": "adm.ulrich20@corp.example"
+   }
+  },
+  {
+   "id": "0882c6f3-ffce-558e-b48a-4a4482451f67",
+   "principalId": "6d849b50-24ad-501d-b9f1-aeeb9d63521a",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "6d849b50-24ad-501d-b9f1-aeeb9d63521a",
+    "displayName": "Adm Xu21",
+    "userPrincipalName": "adm.xu21@corp.example"
+   }
+  },
+  {
+   "id": "d504920e-2967-519b-9719-a40a4155f4a1",
+   "principalId": "fd179c6b-a02d-54d0-ab8c-6a4b35de9c9d",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "fd179c6b-a02d-54d0-ab8c-6a4b35de9c9d",
+    "displayName": "Adm Abara22",
+    "userPrincipalName": "adm.abara22@corp.example"
+   }
+  },
+  {
+   "id": "03c4ceeb-fd27-5e0c-bb79-b6b004e2115c",
+   "principalId": "70135afe-9699-51bc-9f4a-7c51a10cc71d",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "70135afe-9699-51bc-9f4a-7c51a10cc71d",
+    "displayName": "Adm Dimitrov23",
+    "userPrincipalName": "adm.dimitrov23@corp.example"
+   }
+  },
+  {
+   "id": "3e8e81aa-191a-5581-ae97-96aa7a68de64",
+   "principalId": "b00f8ddd-0e5b-5b4b-9cf7-f56edc4e9c38",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "b00f8ddd-0e5b-5b4b-9cf7-f56edc4e9c38",
+    "displayName": "Adm Greco24",
+    "userPrincipalName": "adm.greco24@corp.example"
+   }
+  },
+  {
+   "id": "c670a3c7-c748-51fa-bb37-23c194174033",
+   "principalId": "08e0e6f3-35b8-5849-b545-03dfc79ff7c5",
+   "roleDefinitionId": "cd64cc80-a013-51bc-8819-92780037cfc1",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "08e0e6f3-35b8-5849-b545-03dfc79ff7c5",
+    "displayName": "Adm Engel10",
+    "userPrincipalName": "adm.engel10@corp.example"
+   }
+  },
+  {
+   "id": "e83d1ed9-0bd6-5ea5-9d67-c0936645df3b",
+   "principalId": "b9fb7640-9c52-561b-b573-c2e7b67bec69",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "b9fb7640-9c52-561b-b573-c2e7b67bec69",
+    "displayName": "Adm Jovanovic25",
+    "userPrincipalName": "adm.jovanovic25@corp.example"
+   }
+  },
+  {
+   "id": "57dc858d-07f1-522f-b3d8-b34e5704456e",
+   "principalId": "b57807a2-1a73-5722-b09a-4226c6f1ec66",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "b57807a2-1a73-5722-b09a-4226c6f1ec66",
+    "displayName": "Adm Mbeki26",
+    "userPrincipalName": "adm.mbeki26@corp.example"
+   }
+  },
+  {
+   "id": "9cd0b744-aee3-57ab-a34e-d04347de8882",
+   "principalId": "a34e8cb7-57a2-5f67-9d19-0514990f0913",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "a34e8cb7-57a2-5f67-9d19-0514990f0913",
+    "displayName": "Adm Berg27",
+    "userPrincipalName": "adm.berg27@corp.example"
+   }
+  },
+  {
+   "id": "a9a894b9-e0c1-5025-9c00-4dfc93584911",
+   "principalId": "b57807a2-1a73-5722-b09a-4226c6f1ec66",
+   "roleDefinitionId": "9909a9ac-6ad2-5f3e-9a49-dfcec0e487bf",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "b57807a2-1a73-5722-b09a-4226c6f1ec66",
+    "displayName": "Adm Mbeki26",
+    "userPrincipalName": "adm.mbeki26@corp.example"
+   }
+  },
+  {
+   "id": "628a228c-75f0-5f6e-ae4c-4d76c14110df",
+   "principalId": "1cdb8f82-8d39-5e47-a7d8-7d683b657ae4",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "1cdb8f82-8d39-5e47-a7d8-7d683b657ae4",
+    "displayName": "Adm Eriksen28",
+    "userPrincipalName": "adm.eriksen28@corp.example"
+   }
+  },
+  {
+   "id": "f0ea6a0a-516d-5340-b56f-53ee5710007a",
+   "principalId": "ece14c6e-ddc1-5202-987c-311b0a09fd51",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "ece14c6e-ddc1-5202-987c-311b0a09fd51",
+    "displayName": "Adm Hayashi29",
+    "userPrincipalName": "adm.hayashi29@corp.example"
+   }
+  },
+  {
+   "id": "04f756a5-d25f-532d-9c2f-8fe2a9e3dc59",
+   "principalId": "024b9dcc-7a84-5a93-b60c-14cda5056634",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "024b9dcc-7a84-5a93-b60c-14cda5056634",
+    "displayName": "Adm Kowalski30",
+    "userPrincipalName": "adm.kowalski30@corp.example"
+   }
+  },
+  {
+   "id": "0017ebb2-ae50-5dab-b926-0a968042a63e",
+   "principalId": "288a5617-81ca-5ca7-aa72-72626bc65edd",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "288a5617-81ca-5ca7-aa72-72626bc65edd",
+    "displayName": "Adm Nakamura31",
+    "userPrincipalName": "adm.nakamura31@corp.example"
+   }
+  },
+  {
+   "id": "27d38254-20f1-5044-867d-bc42512a3b1e",
+   "principalId": "ece14c6e-ddc1-5202-987c-311b0a09fd51",
+   "roleDefinitionId": "79cbbe96-399c-5a94-a68b-64ea1e14cc1c",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "ece14c6e-ddc1-5202-987c-311b0a09fd51",
+    "displayName": "Adm Hayashi29",
+    "userPrincipalName": "adm.hayashi29@corp.example"
+   }
+  },
+  {
+   "id": "e948f7fb-463e-563d-b645-094ecf2d0408",
+   "principalId": "8084dae0-89af-5cca-a37e-496254e6696b",
+   "roleDefinitionId": "d39e7863-5233-5d1c-a149-1812c561bd8d",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "8084dae0-89af-5cca-a37e-496254e6696b",
+    "displayName": "Support1",
+    "userPrincipalName": "support1@corp.example"
+   }
+  },
+  {
+   "id": "1feb01d4-1db4-537f-9b2a-0fd180f49f3f",
+   "principalId": "c376496b-c65a-5d39-a171-b5c173c5766d",
+   "roleDefinitionId": "50949190-63f4-528f-8476-96fb544ef27a",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "c376496b-c65a-5d39-a171-b5c173c5766d",
+    "displayName": "Support2",
+    "userPrincipalName": "support2@corp.example"
+   }
+  },
+  {
+   "id": "f7a40c50-fdd7-5388-9683-30dceaba3cd9",
+   "principalId": "50a7a6fc-3bdb-51de-98a0-f5bbbc0d56ba",
+   "roleDefinitionId": "62a61e64-7bb3-5522-bb6e-b0d314b6be57",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "50a7a6fc-3bdb-51de-98a0-f5bbbc0d56ba",
+    "displayName": "Support3",
+    "userPrincipalName": "support3@corp.example"
+   }
+  },
+  {
+   "id": "03f9290c-aad1-5f94-a76c-7be5a369d05b",
+   "principalId": "063c97e3-bfb5-57bf-9808-ea1468037e5f",
+   "roleDefinitionId": "d39e7863-5233-5d1c-a149-1812c561bd8d",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "063c97e3-bfb5-57bf-9808-ea1468037e5f",
+    "displayName": "Support4",
+    "userPrincipalName": "support4@corp.example"
+   }
+  },
+  {
+   "id": "dfa56513-9581-5f5e-a789-e395a6c2e761",
+   "principalId": "160fd564-4c4f-5f00-aff7-f272361a9404",
+   "roleDefinitionId": "f9c786b1-34a5-5692-a7e2-40f15327ef61",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "160fd564-4c4f-5f00-aff7-f272361a9404",
+    "displayName": "Support5",
+    "userPrincipalName": "support5@corp.example"
+   }
+  },
+  {
+   "id": "3d8cc53f-31ac-5185-9cf5-f4b7dd82c59b",
+   "principalId": "70f7da56-8ccd-55f9-bb0e-143e1212202a",
+   "roleDefinitionId": "50949190-63f4-528f-8476-96fb544ef27a",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "70f7da56-8ccd-55f9-bb0e-143e1212202a",
+    "displayName": "Support6",
+    "userPrincipalName": "support6@corp.example"
+   }
+  },
+  {
+   "id": "3845a7f6-a4d8-5078-9ede-3a2703b769d0",
+   "principalId": "2ad90e12-e3d7-5195-ba6a-1874b61f8250",
+   "roleDefinitionId": "d39e7863-5233-5d1c-a149-1812c561bd8d",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "2ad90e12-e3d7-5195-ba6a-1874b61f8250",
+    "displayName": "Support7",
+    "userPrincipalName": "support7@corp.example"
+   }
+  },
+  {
+   "id": "f8d148ba-160a-5c31-991c-940a6c1e4ae6",
+   "principalId": "19c3fa59-adbe-5f3c-8083-1c188c30d06c",
+   "roleDefinitionId": "62a61e64-7bb3-5522-bb6e-b0d314b6be57",
+   "directoryScopeId": "/",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "19c3fa59-adbe-5f3c-8083-1c188c30d06c",
+    "displayName": "Support8",
+    "userPrincipalName": "support8@corp.example"
+   }
+  }
+ ],
+ "/roleManagement/directory/roleEligibilitySchedules": [
+  {
+   "id": "08151e3c-3b21-5002-b1df-553dd7abf7eb",
+   "principalId": "81d3bf3f-c000-523f-9084-b00bda980f3f",
+   "roleDefinitionId": "dbe7c6f5-5607-5180-877f-808fec084a67",
+   "directoryScopeId": "/",
+   "status": "Provisioned",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "81d3bf3f-c000-523f-9084-b00bda980f3f",
+    "displayName": "Eligible A",
+    "userPrincipalName": "eligible.a@corp.example"
+   },
+   "scheduleInfo": {
+    "startDateTime": "2026-11-01T00:00:00Z",
+    "expiration": {
+     "type": "noExpiration"
+    }
+   }
+  },
+  {
+   "id": "3a6cc853-693e-50d9-b86d-d27856ca43c9",
+   "principalId": "2f811ffc-84c9-588d-8df6-4663d411ca8c",
+   "roleDefinitionId": "79cbbe96-399c-5a94-a68b-64ea1e14cc1c",
+   "directoryScopeId": "/",
+   "status": "Provisioned",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "2f811ffc-84c9-588d-8df6-4663d411ca8c",
+    "displayName": "Eligible B",
+    "userPrincipalName": "eligible.b@corp.example"
+   },
+   "scheduleInfo": {
+    "startDateTime": "2026-11-01T00:00:00Z",
+    "expiration": {
+     "type": "noExpiration"
+    }
+   }
+  },
+  {
+   "id": "c765debc-029a-5a34-922c-b15bab67fe59",
+   "principalId": "bbd70587-a823-5f11-aac6-303330968ceb",
+   "roleDefinitionId": "cd64cc80-a013-51bc-8819-92780037cfc1",
+   "directoryScopeId": "/",
+   "status": "Provisioned",
+   "principal": {
+    "@odata.type": "#microsoft.graph.user",
+    "id": "bbd70587-a823-5f11-aac6-303330968ceb",
+    "displayName": "Eligible C",
+    "userPrincipalName": "eligible.c@corp.example"
+   },
+   "scheduleInfo": {
+    "startDateTime": "2026-11-01T00:00:00Z",
+    "expiration": {
+     "type": "noExpiration"
+    }
+   }
+  }
+ ],
+ "/identity/conditionalAccess/policies": [
+  {
+   "id": "4ed33938-5700-5c7d-8439-da8e579e9f69",
+   "displayName": "Require MFA for all users",
+   "state": "enabledForReportingButNotEnforced",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [
+      "All"
+     ],
+     "excludeUsers": [
+      "8b2715bc-4738-5d2c-82c4-446c9b3ab5c9",
+      "d8f7996e-88dc-53c3-bc32-7d0972a1ce97"
+     ],
+     "includeGroups": [],
+     "excludeGroups": [],
+     "includeRoles": [],
+     "excludeRoles": []
+    },
+    "applications": {
+     "includeApplications": [
+      "All"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "all"
+    ],
+    "signInRiskLevels": [],
+    "userRiskLevels": []
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [
+     "mfa"
+    ],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": null
+   },
+   "sessionControls": null
+  },
+  {
+   "id": "88f1fe08-8734-52f6-b6c0-c5a7fc318f32",
+   "displayName": "Baseline 03",
+   "state": "enabled",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [
+      "All"
+     ],
+     "excludeUsers": [
+      "8b2715bc-4738-5d2c-82c4-446c9b3ab5c9",
+      "d8f7996e-88dc-53c3-bc32-7d0972a1ce97"
+     ],
+     "includeGroups": [],
+     "excludeGroups": [],
+     "includeRoles": [],
+     "excludeRoles": []
+    },
+    "applications": {
+     "includeApplications": [
+      "All"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "all"
+    ],
+    "signInRiskLevels": [],
+    "userRiskLevels": []
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [
+     "mfa"
+    ],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": null
+   },
+   "sessionControls": null
+  },
+  {
+   "id": "9a0df23c-60ad-56f4-9ec3-45d00ce2dbb2",
+   "displayName": "Block legacy auth",
+   "state": "enabled",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [],
+     "excludeUsers": [],
+     "includeGroups": [
+      "285c662b-c7ad-5781-ada9-2546e641b553"
+     ],
+     "excludeGroups": [],
+     "includeRoles": [],
+     "excludeRoles": []
+    },
+    "applications": {
+     "includeApplications": [
+      "All"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "exchangeActiveSync",
+     "other"
+    ],
+    "signInRiskLevels": [],
+    "userRiskLevels": []
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [
+     "mfa"
+    ],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": null
+   },
+   "sessionControls": null
+  },
+  {
+   "id": "94b78301-75e8-5a5c-b266-4fa93ed9b8c2",
+   "displayName": "Require MFA for admins",
+   "state": "enabled",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [],
+     "excludeUsers": [
+      "8b2715bc-4738-5d2c-82c4-446c9b3ab5c9",
+      "d8f7996e-88dc-53c3-bc32-7d0972a1ce97"
+     ],
+     "includeGroups": [],
+     "excludeGroups": [],
+     "includeRoles": [
+      "dbe7c6f5-5607-5180-877f-808fec084a67",
+      "79cbbe96-399c-5a94-a68b-64ea1e14cc1c"
+     ],
+     "excludeRoles": []
+    },
+    "applications": {
+     "includeApplications": [
+      "All"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "all"
+    ],
+    "signInRiskLevels": [],
+    "userRiskLevels": []
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [
+     "mfa"
+    ],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": null
+   },
+   "sessionControls": null
+  },
+  {
+   "id": "50c9fafc-c7c7-58b7-9e93-1f9dd1650a15",
+   "displayName": "Block high-risk sign-ins",
+   "state": "enabled",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [
+      "All"
+     ],
+     "excludeUsers": [
+      "8b2715bc-4738-5d2c-82c4-446c9b3ab5c9",
+      "d8f7996e-88dc-53c3-bc32-7d0972a1ce97"
+     ],
+     "includeGroups": [],
+     "excludeGroups": [],
+     "includeRoles": [],
+     "excludeRoles": []
+    },
+    "applications": {
+     "includeApplications": [
+      "All"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "browser",
+     "mobileAppsAndDesktopClients"
+    ],
+    "signInRiskLevels": [
+     "high"
+    ],
+    "userRiskLevels": []
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [
+     "block"
+    ],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": null
+   },
+   "sessionControls": null
+  },
+  {
+   "id": "1f647593-d9a0-5ebc-9690-1dca7cf98119",
+   "displayName": "Block access from untrusted countries",
+   "state": "disabled",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [
+      "All"
+     ],
+     "excludeUsers": [],
+     "includeGroups": [],
+     "excludeGroups": [],
+     "includeRoles": [],
+     "excludeRoles": []
+    },
+    "applications": {
+     "includeApplications": [
+      "All"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "all"
+    ],
+    "signInRiskLevels": [],
+    "userRiskLevels": [],
+    "locations": {
+     "includeLocations": [
+      "All"
+     ],
+     "excludeLocations": [
+      "AllTrusted"
+     ]
+    }
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [
+     "block"
+    ],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": null
+   },
+   "sessionControls": null
+  },
+  {
+   "id": "cc2c98fa-ac23-5c50-bbdd-561408df8ca6",
+   "displayName": "Require compliant device for Office 365",
+   "state": "enabled",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [
+      "All"
+     ],
+     "excludeUsers": [],
+     "includeGroups": [],
+     "excludeGroups": [
+      "95c94d23-bea9-551c-a627-43c719a5ad7e"
+     ],
+     "includeRoles": [],
+     "excludeRoles": []
+    },
+    "applications": {
+     "includeApplications": [
+      "Office365"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "browser",
+     "mobileAppsAndDesktopClients"
+    ],
+    "signInRiskLevels": [],
+    "userRiskLevels": []
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [
+     "compliantDevice"
+    ],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": null
+   },
+   "sessionControls": null
+  },
+  {
+   "id": "81bba2c6-326b-504d-b093-9af464fe0dd6",
+   "displayName": "Guest MFA",
+   "state": "enabled",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [
+      "GuestsOrExternalUsers"
+     ],
+     "excludeUsers": [],
+     "includeGroups": [],
+     "excludeGroups": [],
+     "includeRoles": [],
+     "excludeRoles": []
+    },
+    "applications": {
+     "includeApplications": [
+      "All"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "all"
+    ],
+    "signInRiskLevels": [],
+    "userRiskLevels": []
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": {
+     "id": "15ebf278-dd35-540b-b04e-7b20f6beafc4",
+     "displayName": "Multifactor authentication",
+     "policyType": "builtIn"
+    }
+   },
+   "sessionControls": null
+  },
+  {
+   "id": "cb43267d-309a-5625-808c-e4850a11286e",
+   "displayName": "Legacy auth exception review",
+   "state": "enabledForReportingButNotEnforced",
+   "createdDateTime": "2026-03-02T09:00:00Z",
+   "modifiedDateTime": "2026-10-14T12:30:00Z",
+   "conditions": {
+    "users": {
+     "includeUsers": [
+      "All"
+     ],
+     "excludeUsers": [],
+     "includeGroups": [],
+     "excludeGroups": [],
+     "includeRoles": [],
+     "excludeRoles": [
+      "dbe7c6f5-5607-5180-877f-808fec084a67"
+     ]
+    },
+    "applications": {
+     "includeApplications": [
+      "All"
+     ],
+     "excludeApplications": []
+    },
+    "clientAppTypes": [
+     "exchangeActiveSync",
+     "other"
+    ],
+    "signInRiskLevels": [],
+    "userRiskLevels": []
+   },
+   "grantControls": {
+    "operator": "OR",
+    "builtInControls": [
+     "block"
+    ],
+    "customAuthenticationFactors": [],
+    "termsOfUse": [],
+    "authenticationStrength": null
+   },
+   "sessionControls": null
+  }
+ ],
+ "/users": [
+  {
+   "id": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
+   "displayName": "J Ortega",
+   "userPrincipalName": "j.ortega@corp.example",
+   "accountEnabled": true
+  }
+ ]
+}
