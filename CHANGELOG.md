@@ -73,7 +73,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the summary's counts instead of judging a policy by its name. Three "after" eval scenarios
   (`cross-platform-user-risk`, `entra-privileged-access`, `entra-conditional-access`) ask the
   same questions of the same payload as their "before" files, with mocks generated from the
-  new tools.
+  new tools. Measured on two local models, ten runs a cell: the five facts (is the
+  incident's user risky, the Global Administrator count, principals with several critical
+  roles, enabled policies requiring MFA for all users, whether legacy authentication is
+  blocked) went from 1 right in 100 answers to 98 in 100 (the two misses declined; none
+  wrong), and tool routing is no worse than with a neutral tool in `get_user_risk`'s
+  place. Tables, cautions and known limits: `evals/AGENTIC.md`, "Phase 3 wave 1".
 - **Entra `list_conditional_access_policies` says what each policy does** — every row now
   carries its grant controls (terms of use and custom factors are named, and are not MFA),
   whether the grant requires MFA (a policy that accepts MFA *or* a compliant device does
