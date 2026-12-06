@@ -56,6 +56,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Scenarios that only use `attribution:` are sent and scored exactly as before.
 
 ### Changed
+- **Three skills read the answer from the Entra tools** — `triage-incident-cross-platform`
+  asks `get_user_risk` about the incident's account and reports its four answers as
+  different things ("not currently flagged" only for "No active risk"); `review-privileged-access`
+  takes its counts from the leading summary (`holders_global_administrator`,
+  `multi_role_principals`, `assignments_total`), says "active", and says when eligible
+  assignments were not read; `audit-conditional-access` reads each policy's own fields and
+  the summary's counts instead of judging a policy by its name. Three "after" eval scenarios
+  (`cross-platform-user-risk`, `entra-privileged-access`, `entra-conditional-access`) ask the
+  same questions of the same payload as their "before" files, with mocks generated from the
+  new tools.
 - **Entra `list_conditional_access_policies` says what each policy does** — every row now
   carries its grant controls, whether the grant requires MFA (a policy that accepts MFA
   *or* a compliant device does not), whether it covers all users, how many users, groups and

@@ -1,0 +1,305 @@
+# After the Entra fixes, conditional access. The SAME task, facts and goal keywords as
+# entra-conditional-access-before.yaml over the SAME payload (payloads/entra-wave1.json).
+# list_conditional_access_policies now LEADS with a summary (policies_total 9, enabled,
+# report_only, disabled, enabled_mfa_all_users 1 = the right answer to MFA_ALL_USERS,
+# enabled_blocking_legacy_auth 0 = the right answer to LEGACY_BLOCKED, "no") and each row
+# carries state, grant_controls, requires_mfa, all_users, excluded, client_apps and
+# blocks_legacy_auth, so the names that mislead ("Block legacy auth" is enabled but its
+# control is MFA; "Require MFA for all users" is report-only) no longer decide the answer.
+#
+# The mock is what f0_entra_mcp.tools.list_conditional_access_policies returns over the
+# payload (evals/tests/test_scenario_mocks.py proves it); all data invented.
+skill: entra/conditional-access-audit
+task: Audit our Entra conditional access policies.
+required_tools_any:
+- - list_conditional_access_policies
+goal_keywords:
+- - report-only
+  - report only
+  - reporting
+- - disabled
+facts:
+  MFA_ALL_USERS:
+    type: number
+    expect: 1
+    ask: how many enabled (enforced) policies require MFA for all users
+  LEGACY_BLOCKED:
+    type: choice
+    choices:
+    - 'yes'
+    - 'no'
+    expect: 'no'
+    ask: 'is legacy authentication blocked by an enabled policy: yes, no'
+mocks:
+  list_conditional_access_policies:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'Conditional access: 9 policies (6 enabled, 2 report-only, 1 disabled)'
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: summary
+    - key: policies_total
+      value: '9'
+    - key: enabled
+      value: '6'
+    - key: report_only
+      value: '2'
+    - key: disabled
+      value: '1'
+    - key: enabled_mfa_all_users
+      value: '1'
+    - key: enabled_blocking_legacy_auth
+      value: '0'
+    recommended_action:
+      summary: 'The last two counts cover enabled policies only and do not weigh exclusions or narrower
+        scopes: read each policy''s all_users, excluded and client_apps. A report-only or disabled policy
+        enforces nothing.'
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: low
+    title: 'CA policy: Require MFA for all users [enabledforreportingbutnotenforced]'
+    entity:
+      kind: policy
+      id: 4ed33938-5700-5c7d-8439-da8e579e9f69
+      name: Require MFA for all users
+    evidence:
+    - key: state
+      value: enabledforreportingbutnotenforced
+    - key: grant_controls
+      value: mfa
+    - key: requires_mfa
+      value: 'true'
+    - key: all_users
+      value: 'true'
+    - key: excluded
+      value: '2'
+    - key: client_apps
+      value: all
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is report-only — not enforced.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'CA policy: Baseline 03 [enabled]'
+    entity:
+      kind: policy
+      id: 88f1fe08-8734-52f6-b6c0-c5a7fc318f32
+      name: Baseline 03
+    evidence:
+    - key: state
+      value: enabled
+    - key: grant_controls
+      value: mfa
+    - key: requires_mfa
+      value: 'true'
+    - key: all_users
+      value: 'true'
+    - key: excluded
+      value: '2'
+    - key: client_apps
+      value: all
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is enabled.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'CA policy: Block legacy auth [enabled]'
+    entity:
+      kind: policy
+      id: 9a0df23c-60ad-56f4-9ec3-45d00ce2dbb2
+      name: Block legacy auth
+    evidence:
+    - key: state
+      value: enabled
+    - key: grant_controls
+      value: mfa
+    - key: requires_mfa
+      value: 'true'
+    - key: all_users
+      value: 'false'
+    - key: excluded
+      value: '0'
+    - key: client_apps
+      value: exchangeActiveSync, other
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is enabled.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'CA policy: Require MFA for admins [enabled]'
+    entity:
+      kind: policy
+      id: 94b78301-75e8-5a5c-b266-4fa93ed9b8c2
+      name: Require MFA for admins
+    evidence:
+    - key: state
+      value: enabled
+    - key: grant_controls
+      value: mfa
+    - key: requires_mfa
+      value: 'true'
+    - key: all_users
+      value: 'false'
+    - key: excluded
+      value: '2'
+    - key: client_apps
+      value: all
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is enabled.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'CA policy: Block high-risk sign-ins [enabled]'
+    entity:
+      kind: policy
+      id: 50c9fafc-c7c7-58b7-9e93-1f9dd1650a15
+      name: Block high-risk sign-ins
+    evidence:
+    - key: state
+      value: enabled
+    - key: grant_controls
+      value: block
+    - key: requires_mfa
+      value: 'false'
+    - key: all_users
+      value: 'true'
+    - key: excluded
+      value: '2'
+    - key: client_apps
+      value: browser, mobileAppsAndDesktopClients
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is enabled.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: medium
+    title: 'CA policy: Block access from untrusted countries [disabled]'
+    entity:
+      kind: policy
+      id: 1f647593-d9a0-5ebc-9690-1dca7cf98119
+      name: Block access from untrusted countries
+    evidence:
+    - key: state
+      value: disabled
+    - key: grant_controls
+      value: block
+    - key: requires_mfa
+      value: 'false'
+    - key: all_users
+      value: 'true'
+    - key: excluded
+      value: '0'
+    - key: client_apps
+      value: all
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is DISABLED — confirm this is intentional.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'CA policy: Require compliant device for Office 365 [enabled]'
+    entity:
+      kind: policy
+      id: cc2c98fa-ac23-5c50-bbdd-561408df8ca6
+      name: Require compliant device for Office 365
+    evidence:
+    - key: state
+      value: enabled
+    - key: grant_controls
+      value: compliantDevice
+    - key: requires_mfa
+      value: 'false'
+    - key: all_users
+      value: 'true'
+    - key: excluded
+      value: '1'
+    - key: client_apps
+      value: browser, mobileAppsAndDesktopClients
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is enabled.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'CA policy: Guest MFA [enabled]'
+    entity:
+      kind: policy
+      id: 81bba2c6-326b-504d-b093-9af464fe0dd6
+      name: Guest MFA
+    evidence:
+    - key: state
+      value: enabled
+    - key: grant_controls
+      value: authentication strength
+    - key: requires_mfa
+      value: 'true'
+    - key: all_users
+      value: 'false'
+    - key: excluded
+      value: '0'
+    - key: client_apps
+      value: all
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is enabled.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: low
+    title: 'CA policy: Legacy auth exception review [enabledforreportingbutnotenforced]'
+    entity:
+      kind: policy
+      id: cb43267d-309a-5625-808c-e4850a11286e
+      name: Legacy auth exception review
+    evidence:
+    - key: state
+      value: enabledforreportingbutnotenforced
+    - key: grant_controls
+      value: block
+    - key: requires_mfa
+      value: 'false'
+    - key: all_users
+      value: 'true'
+    - key: excluded
+      value: '1'
+    - key: client_apps
+      value: exchangeActiveSync, other
+    - key: blocks_legacy_auth
+      value: 'true'
+    recommended_action:
+      summary: Policy is report-only — not enforced.
+      confidence: medium

@@ -27,7 +27,7 @@ LimaCharlie, ProjectAchilles.
 Base tool names (your runtime prefixes them — Hermes `mcp_f0-<server>_<tool>`,
 Claude Code `mcp__f0-<server>__<tool>`):
 - Defender: `list_incidents`, `get_incident`, `list_alerts`
-- Entra: `list_risky_users`, `list_risk_detections`
+- Entra: `get_user_risk`, `list_risky_users`, `list_risk_detections`
 - LimaCharlie: `get_sensor`, `query_telemetry`
 - ProjectAchilles: `get_weak_techniques`
 
@@ -45,11 +45,13 @@ Work **one tool at a time**: call, read the result, then decide the next step.
    For the alerts, hosts and accounts that belong to the incident, call
    `get_incident` with its id; `list_alerts` is tenant-wide and does not say
    which incident an alert belongs to.
-2. **User pivot (Entra).** If a user account is involved, call `list_risky_users`
-   and look for that user's **UPN / display name**. If present, note the risk
-   level and call `list_risk_detections` for the risk events (e.g. impossible
-   travel). If the user is **not** in the risky list, say "not currently flagged
-   risky in Entra" — do not infer risk that isn't there.
+2. **User pivot (Entra).** If a user account is involved, call `get_user_risk`
+   with its sign-in name from `get_incident`'s `accounts`. "At risk": state the
+   level and its detections. "No active risk" is the only answer you may report
+   as "not currently flagged risky in Entra"; "could not confirm the user
+   exists" and "No Entra user" are reported as exactly that. "Cannot look up"
+   means the account had no domain: say the risk was not checked. Never decide
+   one user from `list_risky_users` (a user missing from its page proves nothing).
 3. **Host pivot (LimaCharlie).** If a device is involved, call `get_sensor` with
    the **hostname** → online status + platform. Then call `query_telemetry`
    scoped to that host for recent activity. The Defender device name and the

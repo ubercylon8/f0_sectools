@@ -831,6 +831,32 @@
    "detectedDateTime": "2026-12-03T18:02:00Z",
    "activity": "signin",
    "ipAddress": "203.0.113.15"
+  },
+  {
+   "id": "3c1f7a52-5d0e-5b8e-a4c1-0e7d2b9f6a14",
+   "userId": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
+   "userPrincipalName": "j.ortega@corp.example",
+   "userDisplayName": "J Ortega",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "activity": "signin",
+   "riskEventType": "unfamiliarFeatures",
+   "detectedDateTime": "2026-11-30T09:40:00Z",
+   "ipAddress": "203.0.113.37"
+  },
+  {
+   "id": "8e4b0d96-2a71-5c3f-9b58-61f3a7d0c2e5",
+   "userId": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
+   "userPrincipalName": "j.ortega@corp.example",
+   "userDisplayName": "J Ortega",
+   "riskLevel": "medium",
+   "riskState": "atRisk",
+   "riskDetail": "none",
+   "activity": "signin",
+   "riskEventType": "anonymizedIPAddress",
+   "detectedDateTime": "2026-11-29T22:05:00Z",
+   "ipAddress": "203.0.113.52"
   }
  ],
  "/users/j.ortega@corp.example": {
@@ -1884,6 +1910,14 @@
     "authenticationStrength": null
    },
    "sessionControls": null
+  }
+ ],
+ "/users": [
+  {
+   "id": "a0ad5f03-8ad1-597a-801e-087ac0bfba32",
+   "displayName": "J Ortega",
+   "userPrincipalName": "j.ortega@corp.example",
+   "accountEnabled": true
   }
  ]
 }

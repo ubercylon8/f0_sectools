@@ -171,7 +171,7 @@ _RICH = sorted(SCENARIOS_DIR.glob("*-rich.yaml"))
 
 
 def test_scenarios_exist():
-    assert len(_SCENARIO_FILES) == 11 and len(_RICH) == 3
+    assert len(_SCENARIO_FILES) == 14 and len(_RICH) == 3
 
 
 @pytest.mark.parametrize("path", _SCENARIO_FILES, ids=lambda p: p.stem)

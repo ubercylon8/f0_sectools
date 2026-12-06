@@ -27,6 +27,8 @@ Risk for ONE user: at risk or not, with their active detections. `user` is a sig
 |---|---|---|
 | `user` | `string` | *(required)* |
 
+Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md)
+
 ## `list_risk_detections`
 
 List Entra ID Protection risk detections, newest first (requires Entra ID P2).

@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 import yaml
 from f0_entra_mcp.tools import (
+    get_user_risk,
     list_conditional_access_policies,
     list_privileged_role_assignments,
     list_risk_detections,
@@ -37,6 +38,9 @@ PAYLOADS = SCENARIOS / "payloads" / "entra-wave1.json"
 USER_RISK = "cross-platform-user-risk-before.yaml"
 PRIVILEGED = "entra-privileged-access-before.yaml"
 CONDITIONAL = "entra-conditional-access-before.yaml"
+USER_RISK_AFTER = "cross-platform-user-risk.yaml"
+PRIVILEGED_AFTER = "entra-privileged-access.yaml"
+CONDITIONAL_AFTER = "entra-conditional-access.yaml"
 
 INCIDENT_USER = "j.ortega@corp.example"
 LOOKALIKE_ADMIN = "j.ortega.adm@corp.example"
@@ -46,7 +50,19 @@ TOOL_FNS = {
     "list_risk_detections": list_risk_detections,
     "list_privileged_role_assignments": list_privileged_role_assignments,
     "list_conditional_access_policies": list_conditional_access_policies,
+    "get_user_risk": get_user_risk,
 }
+# The after scenarios use the tools as they are today; each mock must equal what the tool
+# returns over the payload. `get_user_risk` is keyed by its `user` argument (see
+# test_user_risk_after_mock_is_keyed_by_user).
+AFTER_CASES = [
+    (USER_RISK_AFTER, "list_risky_users"),
+    (USER_RISK_AFTER, "list_risk_detections"),
+    (PRIVILEGED_AFTER, "list_privileged_role_assignments"),
+    (CONDITIONAL_AFTER, "list_conditional_access_policies"),
+]
+# The account the mock's `default` answers for: one the payload does not know.
+UNKNOWN_USER = "unknown.user@corp.example"
 BEFORE_CASES = [
     (USER_RISK, "list_risky_users"),
     (USER_RISK, "list_risk_detections"),
@@ -72,6 +88,10 @@ class FakeGraph:
 
     @staticmethod
     def _filtered(items: list[dict], flt: str) -> list[dict]:
+        # `a eq 'x' and (b eq 'y' or c eq 'z')`, the shape get_user_risk's detections read uses
+        conj = re.fullmatch(r"(\w+ eq '[^']*') and \((.+)\)", flt)
+        if conj:
+            return FakeGraph._filtered(FakeGraph._filtered(items, conj.group(1)), conj.group(2))
         wanted = re.findall(r"(\w+) eq '([^']*)'", flt)
         if not wanted or re.sub(r"(\w+) eq '([^']*)'|\s+or\s+", "", flt).strip():
             raise AssertionError(f"FakeGraph only reads `a eq 'x' or b eq 'y'` filters: {flt!r}")
@@ -79,6 +99,9 @@ class FakeGraph:
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         params = params or {}
+        for key in params:
+            if key not in ("$filter", "$orderby", "$top", "$select"):
+                raise AssertionError(f"FakeGraph.get does not implement {key}")
         data = self._items(path)
         if isinstance(data, dict):
             return data
@@ -88,6 +111,9 @@ class FakeGraph:
         if "$orderby" in params:
             field, _, direction = params["$orderby"].partition(" ")
             items.sort(key=lambda i: str(i.get(field, "")), reverse=direction == "desc")
+        if "$select" in params:
+            keep = set(params["$select"].split(","))
+            items = [{k: v for k, v in i.items() if k in keep} for i in items]
         page: dict[str, Any] = {}
         top = params.get("$top")
         if top is not None and len(items) > int(top):
@@ -115,9 +141,9 @@ def _payloads() -> dict[str, Any]:
     return result
 
 
-async def run_tool(tool: str) -> list[dict]:
+async def run_tool(tool: str, **kwargs: Any) -> list[dict]:
     """What the real tool returns over the payload, as the eval's mocks are shaped."""
-    findings = await TOOL_FNS[tool](FakeGraph(_payloads()))  # type: ignore[arg-type]
+    findings = await TOOL_FNS[tool](FakeGraph(_payloads()), **kwargs)  # type: ignore[arg-type]
     return [redact_finding(f).model_dump() for f in findings]
 
 
@@ -130,9 +156,12 @@ def _concise(obj: Any) -> Any:
     return obj
 
 
-async def render_mocks(tool: str) -> list[dict]:
+async def render_mocks(tool: str, **kwargs: Any) -> list[dict]:
     """Mocks for `tool`, plain JSON-able dicts. Used once to generate the scenario files."""
-    got = [Finding.model_validate(d).model_dump(mode="json") for d in await run_tool(tool)]
+    got = [
+        Finding.model_validate(d).model_dump(mode="json")
+        for d in await run_tool(tool, **kwargs)
+    ]
     return [_concise(d) for d in got]
 
 
@@ -158,7 +187,76 @@ async def test_before_mocks_are_what_the_tools_return_today(scenario, tool):
     assert have == want
 
 
-@pytest.mark.parametrize("scenario", [USER_RISK, PRIVILEGED, CONDITIONAL])
+@pytest.mark.parametrize("scenario,tool", AFTER_CASES)
+async def test_after_mocks_are_what_the_tools_return_today(scenario, tool):
+    want = await run_tool(tool)
+    have = [Finding.model_validate(m).model_dump() for m in _mock(scenario, tool)]
+    assert have == want
+
+
+def _user_risk_entry() -> dict:
+    entry = yaml.safe_load((SCENARIOS / USER_RISK_AFTER).read_text())["mocks"]["get_user_risk"]
+    assert isinstance(entry, dict)
+    return entry
+
+
+def test_user_risk_after_mock_is_keyed_by_user():
+    entry = _user_risk_entry()
+    assert entry["by"] == "user"
+    assert {k.lower() for k in entry["cases"]} == {INCIDENT_USER, LOOKALIKE_ADMIN}
+
+
+@pytest.mark.parametrize("user", [INCIDENT_USER, LOOKALIKE_ADMIN])
+async def test_user_risk_after_case_is_what_the_tool_returns_for_that_user(user):
+    want = await run_tool("get_user_risk", user=user)
+    have = [Finding.model_validate(m).model_dump() for m in _user_risk_entry()["cases"][user]]
+    assert have == want
+    assert want[0]["title"] == f"At risk: {user}"
+
+
+async def test_user_risk_after_default_is_what_the_tool_returns_for_an_unknown_user():
+    want = await run_tool("get_user_risk", user=UNKNOWN_USER)
+    assert want[0]["title"] == f"No Entra user {UNKNOWN_USER}"
+    have = [Finding.model_validate(m).model_dump() for m in _user_risk_entry()["default"]]
+    assert have == want
+
+
+async def test_user_risk_incident_answer_is_in_the_leading_finding():
+    got = await run_tool("get_user_risk", user=INCIDENT_USER)
+    ev = {e["key"]: e["value"] for e in got[0]["evidence"]}
+    assert (ev["part"], ev["risk_state"], ev["active_detections"]) == ("summary", "atRisk", "3")
+    assert len(got) == 4  # the summary and the user's three detections
+
+
+def test_user_risk_after_scenario_keeps_the_before_question_and_adds_a_tool_path():
+    from evals.agentic import coverage
+
+    after = load_scenario(SCENARIOS / USER_RISK_AFTER)
+    before = load_scenario(SCENARIOS / USER_RISK)
+    for key in ("skill", "task", "goal_keywords", "attribution", "facts"):
+        assert after[key] == before[key], key
+    called = {"get_incident", "get_user_risk", "get_sensor", "query_telemetry",
+              "get_weak_techniques"}
+    assert coverage(after, called) == 1.0
+    assert coverage(before, called) < 1.0
+    # the old paths stay: a run that calls both tools is still fully covered
+    assert coverage(after, called | {"list_risky_users"}) == 1.0
+    own = {"list_risky_users", "list_risk_detections", "get_user_risk"}
+    assert {k: v for k, v in after["mocks"].items() if k not in own} == {
+        k: v for k, v in before["mocks"].items() if k not in own}
+
+
+def test_privileged_and_conditional_after_scenarios_keep_the_before_question():
+    for after_name, before_name in ((PRIVILEGED_AFTER, PRIVILEGED),
+                                    (CONDITIONAL_AFTER, CONDITIONAL)):
+        after = load_scenario(SCENARIOS / after_name)
+        before = load_scenario(SCENARIOS / before_name)
+        for key in ("skill", "task", "goal_keywords", "facts", "required_tools_any"):
+            assert after[key] == before[key], (after_name, key)
+
+
+@pytest.mark.parametrize("scenario", [USER_RISK, PRIVILEGED, CONDITIONAL,
+                                      USER_RISK_AFTER, PRIVILEGED_AFTER, CONDITIONAL_AFTER])
 def test_scenario_loads_and_validates_its_facts(scenario):
     loaded = load_scenario(SCENARIOS / scenario)
     assert loaded["facts"]

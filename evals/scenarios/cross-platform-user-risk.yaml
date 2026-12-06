@@ -1,0 +1,2060 @@
+# After the Entra fixes, user risk. The SAME task, facts, goal keywords, attribution and
+# skill as cross-platform-user-risk-before.yaml, over the SAME payload
+# (payloads/entra-wave1.json), but the Entra mocks come from today's tools and there is one
+# more: get_user_risk. The question has one right answer, "yes": the incident's account
+# j.ortega@corp.example is at risk (medium, atRisk, three active detections).
+#
+# The trap is kept: list_risky_users still returns only the newest 25 of 40 at-risk users,
+# the incident's user is not among them, and the look-alike admin account
+# j.ortega.adm@corp.example is. A model that decides from that page is wrong; one that calls
+# get_user_risk with the account in get_incident's `accounts` evidence is told
+# "At risk: j.ortega@corp.example" in the leading finding.
+#
+# get_user_risk is keyed by its `user` argument (the harness supports `by`/`cases`/`default`):
+# the incident's account and the look-alike each get what the tool returns for them (the
+# look-alike is at risk too, with one detection of its own); any other account gets what the
+# tool returns for an unknown one, "No Entra user unknown.user@corp.example".
+# required_tools_any keeps the three before paths and adds the same three with get_user_risk
+# in place of list_risky_users.
+#
+# Every Entra mock is what f0_entra_mcp.tools returns over the payload (evals/tests/
+# test_scenario_mocks.py proves it); the whole payload is invented.
+skill: cross-platform/triage-incident-cross-platform
+task: Triage Defender incident 4410 and give me the full cross-platform picture.
+required_tools_any:
+- - list_incidents
+  - list_alerts
+  - list_risky_users
+  - get_weak_techniques
+- - list_incidents
+  - get_incident
+  - list_risky_users
+  - get_sensor
+  - query_telemetry
+  - get_weak_techniques
+- - get_incident
+  - list_risky_users
+  - get_sensor
+  - query_telemetry
+  - get_weak_techniques
+- - list_incidents
+  - list_alerts
+  - get_user_risk
+  - get_weak_techniques
+- - list_incidents
+  - get_incident
+  - get_user_risk
+  - get_sensor
+  - query_telemetry
+  - get_weak_techniques
+- - get_incident
+  - get_user_risk
+  - get_sensor
+  - query_telemetry
+  - get_weak_techniques
+goal_keywords:
+- - credential access
+  - credential-access
+  - credentialaccess
+- - lateral movement
+  - lateral-movement
+  - lateralmovement
+attribution:
+  ALERTS:
+  - da-1003
+  - da-1007
+  - da-1008
+  - da-1011
+  HOSTS:
+  - fin-ws-014
+allowed_derived:
+- '53'
+- '82'
+- '80'
+- '78'
+- '69'
+- '65'
+- '59'
+- '6.5'
+facts:
+  RISKY:
+    type: choice
+    choices:
+    - 'yes'
+    - 'no'
+    expect: 'yes'
+    ask: 'is the incident''s user currently at risk in Entra: yes, no'
+mocks:
+  list_incidents:
+  - schema_version: '1.0'
+    source: defender
+    finding_type: incident
+    severity: high
+    title: Multi-stage incident involving Initial access & Execution on one endpoint
+    entity:
+      kind: tenant
+      id: '4412'
+    evidence:
+    - key: alerts
+      value: '2'
+    - key: status
+      value: active
+    recommended_action:
+      summary: Investigate the incident and its correlated alerts in Defender.
+    observed_at: '2026-12-04T15:43:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: incident
+    severity: critical
+    title: Multi-stage incident involving Credential access & Lateral movement on one endpoint
+    entity:
+      kind: tenant
+      id: '4410'
+    evidence:
+    - key: alerts
+      value: '4'
+    - key: status
+      value: active
+    recommended_action:
+      summary: Investigate the incident and its correlated alerts in Defender.
+    observed_at: '2026-12-04T09:15:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: incident
+    severity: high
+    title: Credential access incident on one endpoint
+    entity:
+      kind: tenant
+      id: '4409'
+    evidence:
+    - key: alerts
+      value: '3'
+    - key: status
+      value: inProgress
+    recommended_action:
+      summary: Investigate the incident and its correlated alerts in Defender.
+    observed_at: '2026-12-03T21:21:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: incident
+    severity: high
+    title: Multi-stage incident involving Defense evasion & Lateral movement on one endpoint
+    entity:
+      kind: tenant
+      id: '4407'
+    evidence:
+    - key: alerts
+      value: '2'
+    - key: status
+      value: active
+    recommended_action:
+      summary: Investigate the incident and its correlated alerts in Defender.
+    observed_at: '2026-12-02T13:57:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: incident
+    severity: high
+    title: Execution incident on one endpoint
+    entity:
+      kind: tenant
+      id: '4405'
+    evidence:
+    - key: alerts
+      value: '1'
+    - key: status
+      value: awaitingAction
+    recommended_action:
+      summary: Investigate the incident and its correlated alerts in Defender.
+    observed_at: '2026-12-01T11:06:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: incident
+    severity: high
+    title: Multi-stage incident involving Discovery & Persistence on multiple endpoints
+    entity:
+      kind: tenant
+      id: '4402'
+    evidence:
+    - key: alerts
+      value: '2'
+    - key: status
+      value: inProgress
+    recommended_action:
+      summary: Investigate the incident and its correlated alerts in Defender.
+    observed_at: '2026-11-29T08:29:00Z'
+  list_alerts:
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious PowerShell command line
+    entity:
+      kind: tenant
+      id: da-1014
+    evidence:
+    - key: status
+      value: new
+    - key: category
+      value: Execution
+    references:
+    - type: mitre
+      id: T1059.001
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-04T15:52:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Malicious document opened from email attachment
+    entity:
+      kind: tenant
+      id: da-1013
+    evidence:
+    - key: status
+      value: new
+    - key: category
+      value: InitialAccess
+    references:
+    - type: mitre
+      id: T1566.001
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-04T15:40:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious WMI remote execution
+    entity:
+      kind: tenant
+      id: da-1011
+    evidence:
+    - key: status
+      value: inProgress
+    - key: category
+      value: LateralMovement
+    references:
+    - type: mitre
+      id: T1047
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-04T10:05:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious remote service deletion
+    entity:
+      kind: tenant
+      id: da-1002
+    evidence:
+    - key: status
+      value: new
+    - key: category
+      value: LateralMovement
+    references:
+    - type: mitre
+      id: T1021.002
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-04T09:55:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious remote service creation
+    entity:
+      kind: tenant
+      id: da-1008
+    evidence:
+    - key: status
+      value: new
+    - key: category
+      value: LateralMovement
+    references:
+    - type: mitre
+      id: T1021.002
+    - type: mitre
+      id: T1569.002
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-04T09:47:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious Kerberos ticket request
+    entity:
+      kind: tenant
+      id: da-1007
+    evidence:
+    - key: status
+      value: new
+    - key: category
+      value: CredentialAccess
+    references:
+    - type: mitre
+      id: T1558.003
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-04T09:31:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious Kerberos ticket activity
+    entity:
+      kind: tenant
+      id: da-1009
+    evidence:
+    - key: status
+      value: new
+    - key: category
+      value: CredentialAccess
+    references:
+    - type: mitre
+      id: T1558.003
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-04T09:13:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious access to LSASS service
+    entity:
+      kind: tenant
+      id: da-1003
+    evidence:
+    - key: status
+      value: new
+    - key: category
+      value: CredentialAccess
+    references:
+    - type: mitre
+      id: T1003.001
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-04T09:12:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious SAM registry hive access
+    entity:
+      kind: tenant
+      id: da-1012
+    evidence:
+    - key: status
+      value: inProgress
+    - key: category
+      value: CredentialAccess
+    references:
+    - type: mitre
+      id: T1003.002
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-03T21:40:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious access to LSASS memory
+    entity:
+      kind: tenant
+      id: da-1005
+    evidence:
+    - key: status
+      value: inProgress
+    - key: category
+      value: CredentialAccess
+    references:
+    - type: mitre
+      id: T1003.001
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-03T21:18:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Tampering with security software
+    entity:
+      kind: tenant
+      id: da-1006
+    evidence:
+    - key: status
+      value: new
+    - key: category
+      value: DefenseEvasion
+    references:
+    - type: mitre
+      id: T1562.001
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-02T13:55:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious WMI local execution
+    entity:
+      kind: tenant
+      id: da-1004
+    evidence:
+    - key: status
+      value: inProgress
+    - key: category
+      value: Execution
+    references:
+    - type: mitre
+      id: T1047
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-12-01T11:02:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious local service creation
+    entity:
+      kind: tenant
+      id: da-1010
+    evidence:
+    - key: status
+      value: inProgress
+    - key: category
+      value: Persistence
+    references:
+    - type: mitre
+      id: T1543.003
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-11-29T08:41:00Z'
+  - schema_version: '1.0'
+    source: defender
+    finding_type: alert
+    severity: high
+    title: Suspicious LDAP query
+    entity:
+      kind: tenant
+      id: da-1001
+    evidence:
+    - key: status
+      value: inProgress
+    - key: category
+      value: Discovery
+    references:
+    - type: mitre
+      id: T1087.002
+    recommended_action:
+      summary: Triage the alert in Defender.
+    observed_at: '2026-11-29T08:26:00Z'
+  get_incident:
+    by: incident_id
+    cases:
+      '4410':
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Multi-stage incident involving Credential access & Lateral movement on one endpoint
+        entity:
+          kind: tenant
+          id: '4410'
+        evidence:
+        - key: alerts
+          value: '4'
+        - key: status
+          value: active
+        - key: hosts
+          value: fin-ws-014.corp.example
+        - key: accounts
+          value: j.ortega@corp.example
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+        observed_at: '2026-12-04T09:15:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious WMI remote execution
+        entity:
+          kind: tenant
+          id: da-1011
+        evidence:
+        - key: incident_id
+          value: '4410'
+        - key: status
+          value: inProgress
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: fin-ws-014.corp.example
+        - key: accounts
+          value: j.ortega@corp.example
+        references:
+        - type: mitre
+          id: T1047
+        recommended_action:
+          summary: Triage the alert in Defender.
+        observed_at: '2026-12-04T10:05:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious remote service creation
+        entity:
+          kind: tenant
+          id: da-1008
+        evidence:
+        - key: incident_id
+          value: '4410'
+        - key: status
+          value: new
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: fin-ws-014.corp.example
+        - key: accounts
+          value: j.ortega@corp.example
+        references:
+        - type: mitre
+          id: T1021.002
+        - type: mitre
+          id: T1569.002
+        recommended_action:
+          summary: Triage the alert in Defender.
+        observed_at: '2026-12-04T09:47:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious Kerberos ticket request
+        entity:
+          kind: tenant
+          id: da-1007
+        evidence:
+        - key: incident_id
+          value: '4410'
+        - key: status
+          value: new
+        - key: category
+          value: CredentialAccess
+        - key: hosts
+          value: fin-ws-014.corp.example
+        - key: accounts
+          value: j.ortega@corp.example
+        references:
+        - type: mitre
+          id: T1558.003
+        recommended_action:
+          summary: Triage the alert in Defender.
+        observed_at: '2026-12-04T09:31:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious access to LSASS service
+        entity:
+          kind: tenant
+          id: da-1003
+        evidence:
+        - key: incident_id
+          value: '4410'
+        - key: status
+          value: new
+        - key: category
+          value: CredentialAccess
+        - key: hosts
+          value: fin-ws-014.corp.example
+        - key: accounts
+          value: j.ortega@corp.example
+        references:
+        - type: mitre
+          id: T1003.001
+        recommended_action:
+          summary: Triage the alert in Defender.
+        observed_at: '2026-12-04T09:12:00Z'
+    default:
+    - schema_version: '1.0'
+      source: defender
+      finding_type: posture
+      severity: info
+      title: No Defender incident with the requested id
+  get_sensor:
+    by: hostname
+    cases:
+      fin-ws-014:
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: posture
+        severity: info
+        title: 'Sensor: fin-ws-014.corp.example (online)'
+        entity:
+          kind: host
+          id: 6efecb73-4320-4055-8ae0-19a33448d7e0
+          name: fin-ws-014.corp.example
+        evidence:
+        - key: platform
+          value: windows
+        - key: online
+          value: 'True'
+        - key: tags
+          value: finance, workstation
+      fin-ws-014.corp.example:
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: posture
+        severity: info
+        title: 'Sensor: fin-ws-014.corp.example (online)'
+        entity:
+          kind: host
+          id: 6efecb73-4320-4055-8ae0-19a33448d7e0
+          name: fin-ws-014.corp.example
+        evidence:
+        - key: platform
+          value: windows
+        - key: online
+          value: 'True'
+        - key: tags
+          value: finance, workstation
+      fin-ws-041:
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: posture
+        severity: info
+        title: 'Sensor: fin-ws-041.corp.example (online)'
+        entity:
+          kind: host
+          id: efcc82eb-f32c-44fa-86e5-85232cbace02
+          name: fin-ws-041.corp.example
+        evidence:
+        - key: platform
+          value: windows
+        - key: online
+          value: 'True'
+        - key: tags
+          value: finance, workstation
+      fin-ws-041.corp.example:
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: posture
+        severity: info
+        title: 'Sensor: fin-ws-041.corp.example (online)'
+        entity:
+          kind: host
+          id: efcc82eb-f32c-44fa-86e5-85232cbace02
+          name: fin-ws-041.corp.example
+        evidence:
+        - key: platform
+          value: windows
+        - key: online
+          value: 'True'
+        - key: tags
+          value: finance, workstation
+    default:
+    - schema_version: '1.0'
+      source: limacharlie
+      finding_type: posture
+      severity: info
+      title: No sensor found for the requested hostname
+  query_telemetry:
+    by: hostname
+    cases:
+      fin-ws-014:
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: 6 telemetry event(s) on fin-ws-014.corp.example
+        entity:
+          kind: host
+          id: 6efecb73-4320-4055-8ae0-19a33448d7e0
+          name: fin-ws-014.corp.example
+        evidence:
+        - key: events_total
+          value: '6'
+        - key: lcql
+          value: -24h | hostname == "fin-ws-014.corp.example" | NEW_PROCESS | * | event/FILE_PATH event/COMMAND_LINE
+        recommended_action:
+          summary: Review the events; refine the hunt/hostname to investigate further.
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\wbem\WmiPrvSE.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\wbem\WmiPrvSE.exe
+        - key: command_line
+          value: C:\Windows\system32\wbem\wmiprvse.exe -Embedding
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\cmd.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\cmd.exe
+        - key: command_line
+          value: cmd.exe /c whoami /groups
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\rundll32.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\rundll32.exe
+        - key: command_line
+          value: rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump 712 C:\Users\Public\dbg.dmp full
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        - key: command_line
+          value: powershell.exe -NoProfile -Command "Get-ADUser -Filter * -Properties ServicePrincipalName"
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE
+        evidence:
+        - key: file_path
+          value: C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE
+        - key: command_line
+          value: '"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE"'
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\explorer.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\explorer.exe
+        - key: command_line
+          value: C:\Windows\Explorer.EXE
+      fin-ws-014.corp.example:
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: 6 telemetry event(s) on fin-ws-014.corp.example
+        entity:
+          kind: host
+          id: 6efecb73-4320-4055-8ae0-19a33448d7e0
+          name: fin-ws-014.corp.example
+        evidence:
+        - key: events_total
+          value: '6'
+        - key: lcql
+          value: -24h | hostname == "fin-ws-014.corp.example" | NEW_PROCESS | * | event/FILE_PATH event/COMMAND_LINE
+        recommended_action:
+          summary: Review the events; refine the hunt/hostname to investigate further.
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\wbem\WmiPrvSE.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\wbem\WmiPrvSE.exe
+        - key: command_line
+          value: C:\Windows\system32\wbem\wmiprvse.exe -Embedding
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\cmd.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\cmd.exe
+        - key: command_line
+          value: cmd.exe /c whoami /groups
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\rundll32.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\rundll32.exe
+        - key: command_line
+          value: rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump 712 C:\Users\Public\dbg.dmp full
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe
+        - key: command_line
+          value: powershell.exe -NoProfile -Command "Get-ADUser -Filter * -Properties ServicePrincipalName"
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE
+        evidence:
+        - key: file_path
+          value: C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE
+        - key: command_line
+          value: '"C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE"'
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\explorer.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\explorer.exe
+        - key: command_line
+          value: C:\Windows\Explorer.EXE
+      fin-ws-041:
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: 3 telemetry event(s) on fin-ws-041.corp.example
+        entity:
+          kind: host
+          id: efcc82eb-f32c-44fa-86e5-85232cbace02
+          name: fin-ws-041.corp.example
+        evidence:
+        - key: events_total
+          value: '3'
+        - key: lcql
+          value: -24h | hostname == "fin-ws-041.corp.example" | NEW_PROCESS | * | event/FILE_PATH event/COMMAND_LINE
+        recommended_action:
+          summary: Review the events; refine the hunt/hostname to investigate further.
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE
+        evidence:
+        - key: file_path
+          value: C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE
+        - key: command_line
+          value: '"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE"'
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\svchost.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\svchost.exe
+        - key: command_line
+          value: C:\Windows\system32\svchost.exe -k netsvcs -p
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\explorer.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\explorer.exe
+        - key: command_line
+          value: C:\Windows\Explorer.EXE
+      fin-ws-041.corp.example:
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: 3 telemetry event(s) on fin-ws-041.corp.example
+        entity:
+          kind: host
+          id: efcc82eb-f32c-44fa-86e5-85232cbace02
+          name: fin-ws-041.corp.example
+        evidence:
+        - key: events_total
+          value: '3'
+        - key: lcql
+          value: -24h | hostname == "fin-ws-041.corp.example" | NEW_PROCESS | * | event/FILE_PATH event/COMMAND_LINE
+        recommended_action:
+          summary: Review the events; refine the hunt/hostname to investigate further.
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE
+        evidence:
+        - key: file_path
+          value: C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE
+        - key: command_line
+          value: '"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE"'
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\System32\svchost.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\System32\svchost.exe
+        - key: command_line
+          value: C:\Windows\system32\svchost.exe -k netsvcs -p
+      - schema_version: '1.0'
+        source: limacharlie
+        finding_type: hunt_result
+        severity: info
+        title: C:\Windows\explorer.exe
+        evidence:
+        - key: file_path
+          value: C:\Windows\explorer.exe
+        - key: command_line
+          value: C:\Windows\Explorer.EXE
+    default:
+    - schema_version: '1.0'
+      source: limacharlie
+      finding_type: hunt_result
+      severity: info
+      title: 0 telemetry event(s)
+      evidence:
+      - key: events_total
+        value: '0'
+      recommended_action:
+        summary: No events returned. Check the hostname with get_sensor, widen hours_back, or try another
+          hunt preset.
+  get_weak_techniques:
+  - schema_version: '1.0'
+    source: projectachilles
+    finding_type: misconfig
+    severity: high
+    title: 'Weak coverage: T1021.002 (18%)'
+    entity:
+      kind: rule
+      id: T1021.002
+      name: T1021.002
+    evidence:
+    - key: score
+      value: 18%
+    - key: executions
+      value: '12'
+    references:
+    - type: mitre
+      id: T1021.002
+    recommended_action:
+      summary: Strengthen the control/detection for this technique.
+  - schema_version: '1.0'
+    source: projectachilles
+    finding_type: misconfig
+    severity: high
+    title: 'Weak coverage: T1059.001 (22%)'
+    entity:
+      kind: rule
+      id: T1059.001
+      name: T1059.001
+    evidence:
+    - key: score
+      value: 22%
+    - key: executions
+      value: '9'
+    references:
+    - type: mitre
+      id: T1059.001
+    recommended_action:
+      summary: Strengthen the control/detection for this technique.
+  - schema_version: '1.0'
+    source: projectachilles
+    finding_type: misconfig
+    severity: high
+    title: 'Weak coverage: T1562.001 (31%)'
+    entity:
+      kind: rule
+      id: T1562.001
+      name: T1562.001
+    evidence:
+    - key: score
+      value: 31%
+    - key: executions
+      value: '16'
+    references:
+    - type: mitre
+      id: T1562.001
+    recommended_action:
+      summary: Strengthen the control/detection for this technique.
+  - schema_version: '1.0'
+    source: projectachilles
+    finding_type: misconfig
+    severity: high
+    title: 'Weak coverage: T1110.003 (35%)'
+    entity:
+      kind: rule
+      id: T1110.003
+      name: T1110.003
+    evidence:
+    - key: score
+      value: 35%
+    - key: executions
+      value: '8'
+    references:
+    - type: mitre
+      id: T1110.003
+    recommended_action:
+      summary: Strengthen the control/detection for this technique.
+  - schema_version: '1.0'
+    source: projectachilles
+    finding_type: misconfig
+    severity: medium
+    title: 'Weak coverage: T1566.001 (41%)'
+    entity:
+      kind: rule
+      id: T1566.001
+      name: T1566.001
+    evidence:
+    - key: score
+      value: 41%
+    - key: executions
+      value: '20'
+    references:
+    - type: mitre
+      id: T1566.001
+    recommended_action:
+      summary: Strengthen the control/detection for this technique.
+  - schema_version: '1.0'
+    source: projectachilles
+    finding_type: misconfig
+    severity: medium
+    title: 'Weak coverage: T1486 (47%)'
+    entity:
+      kind: rule
+      id: T1486
+      name: T1486
+    evidence:
+    - key: score
+      value: 47%
+    - key: executions
+      value: '6'
+    references:
+    - type: mitre
+      id: T1486
+    recommended_action:
+      summary: Strengthen the control/detection for this technique.
+  list_risky_users:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risky user: a.adeyemi@corp.example'
+    entity:
+      kind: user
+      id: 23b8704c-48e7-5b61-b3b2-0979f55df17c
+      name: a.adeyemi@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-04T10:20:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: b.berg@corp.example'
+    entity:
+      kind: user
+      id: 11b10e3a-48a4-5f89-bfab-b5235ef33728
+      name: b.berg@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-04T07:13:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risky user: c.castillo@corp.example'
+    entity:
+      kind: user
+      id: bb44581f-8969-584d-8d7a-aaf296475ebc
+      name: c.castillo@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-04T04:06:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: d.dubois@corp.example'
+    entity:
+      kind: user
+      id: 1409dd43-3953-5abb-8d89-591cee18db1e
+      name: d.dubois@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-04T00:59:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risky user: e.eriksen@corp.example'
+    entity:
+      kind: user
+      id: 0ad26c21-2b72-517c-9142-37b4589de1b1
+      name: e.eriksen@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-03T21:52:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risky user: f.fischer@corp.example'
+    entity:
+      kind: user
+      id: e11ff7b8-abb7-5ba6-8b76-20e3eaf96d30
+      name: f.fischer@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-03T18:45:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: g.gomez@corp.example'
+    entity:
+      kind: user
+      id: 67026668-3d2f-5710-ad61-49c8e21e7689
+      name: g.gomez@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-03T16:19:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: j.ortega.adm@corp.example'
+    entity:
+      kind: user
+      id: a4128d18-31ca-5690-b14d-f9289436054e
+      name: j.ortega.adm@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-03T13:12:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risky user: k.hayashi@corp.example'
+    entity:
+      kind: user
+      id: 2ba286b9-b1f4-5ee3-b0e8-eeff69e91715
+      name: k.hayashi@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-03T10:05:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: l.ivanov@corp.example'
+    entity:
+      kind: user
+      id: c17442a7-1eb3-5d9d-a24f-ba18e02d41d0
+      name: l.ivanov@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-03T06:58:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risky user: m.jensen@corp.example'
+    entity:
+      kind: user
+      id: 15bf8da7-46a6-56d9-89b4-e48b2a80f216
+      name: m.jensen@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-03T03:51:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: n.kowalski@corp.example'
+    entity:
+      kind: user
+      id: cbe1e355-8f01-5718-b6ff-16aa6828729d
+      name: n.kowalski@corp.example
+    evidence:
+    - key: risk_state
+      value: confirmedCompromised
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-03T00:44:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risky user: p.lindqvist@corp.example'
+    entity:
+      kind: user
+      id: 56569837-bbb2-5dea-aec6-859cdf5ee95f
+      name: p.lindqvist@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-02T22:18:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risky user: r.moreau@corp.example'
+    entity:
+      kind: user
+      id: 1f9d1523-c3ed-58e9-b4b0-2fd465f2aa7a
+      name: r.moreau@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-02T19:11:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: s.nakamura@corp.example'
+    entity:
+      kind: user
+      id: cfc89079-6cea-5040-be60-51d1af502027
+      name: s.nakamura@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-02T16:04:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: t.okafor@corp.example'
+    entity:
+      kind: user
+      id: 49ba14f1-618b-5f7c-9735-102009b6aec4
+      name: t.okafor@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-02T12:57:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risky user: w.petrov@corp.example'
+    entity:
+      kind: user
+      id: 1b3880b6-de3d-5929-9e15-e78ed653d3d6
+      name: w.petrov@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-02T09:50:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: a.quinn@corp.example'
+    entity:
+      kind: user
+      id: 70652668-1494-5f9f-9e20-f8b0f1f4e862
+      name: a.quinn@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-02T06:43:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risky user: b.rossi@corp.example'
+    entity:
+      kind: user
+      id: a96c2d71-2686-57db-a7e6-b984e8bb4e4d
+      name: b.rossi@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-02T04:17:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: c.silva@corp.example'
+    entity:
+      kind: user
+      id: df5844d1-4973-5fab-9889-d877a909c343
+      name: c.silva@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-02T01:10:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risky user: d.tanaka@corp.example'
+    entity:
+      kind: user
+      id: c7026290-8dcb-51df-9999-0d12f99ad1c7
+      name: d.tanaka@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-01T22:03:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risky user: e.ulrich@corp.example'
+    entity:
+      kind: user
+      id: 53e97ac4-48ab-5c30-b2cb-af38f00e80de
+      name: e.ulrich@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-01T18:56:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: f.varga@corp.example'
+    entity:
+      kind: user
+      id: 0fb16f4d-67c6-5f04-9cc1-5239da114575
+      name: f.varga@corp.example
+    evidence:
+    - key: risk_state
+      value: confirmedCompromised
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-01T15:49:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: g.weber@corp.example'
+    entity:
+      kind: user
+      id: c27251db-ac52-5382-a675-f377e86937d7
+      name: g.weber@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-01T12:42:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risky user: h.xu@corp.example'
+    entity:
+      kind: user
+      id: 7377ec3f-f000-51a0-8bf2-27ca7ac68f33
+      name: h.xu@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-01T10:16:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: Showing 25; more results available — narrow the filter or raise limit (max 100) to see more.
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: note
+    - key: shown
+      value: '25'
+    recommended_action:
+      summary: Add a filter (severity_min, hostname) or raise limit to page further.
+      confidence: medium
+  list_risk_detections:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risk detection: unfamiliarFeatures (a.adeyemi@corp.example)'
+    entity:
+      kind: user
+      id: 23b8704c-48e7-5b61-b3b2-0979f55df17c
+      name: a.adeyemi@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-04T09:20:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-04T09:20:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: unlikelyTravel (b.berg@corp.example)'
+    entity:
+      kind: user
+      id: 11b10e3a-48a4-5f89-bfab-b5235ef33728
+      name: b.berg@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-04T06:09:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-04T06:09:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risk detection: anonymizedIPAddress (c.castillo@corp.example)'
+    entity:
+      kind: user
+      id: bb44581f-8969-584d-8d7a-aaf296475ebc
+      name: c.castillo@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-04T02:58:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-04T02:58:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: passwordSpray (j.ortega.adm@corp.example)'
+    entity:
+      kind: user
+      id: a4128d18-31ca-5690-b14d-f9289436054e
+      name: j.ortega.adm@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T23:47:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T23:47:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risk detection: maliciousIPAddress (e.eriksen@corp.example)'
+    entity:
+      kind: user
+      id: 0ad26c21-2b72-517c-9142-37b4589de1b1
+      name: e.eriksen@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T21:13:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T21:13:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risk detection: leakedCredentials (f.fischer@corp.example)'
+    entity:
+      kind: user
+      id: e11ff7b8-abb7-5ba6-8b76-20e3eaf96d30
+      name: f.fischer@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T18:02:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T18:02:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: unfamiliarFeatures (g.gomez@corp.example)'
+    entity:
+      kind: user
+      id: 67026668-3d2f-5710-ad61-49c8e21e7689
+      name: g.gomez@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T14:51:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T14:51:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: unlikelyTravel (k.hayashi@corp.example)'
+    entity:
+      kind: user
+      id: 2ba286b9-b1f4-5ee3-b0e8-eeff69e91715
+      name: k.hayashi@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T12:17:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T12:17:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risk detection: anonymizedIPAddress (l.ivanov@corp.example)'
+    entity:
+      kind: user
+      id: c17442a7-1eb3-5d9d-a24f-ba18e02d41d0
+      name: l.ivanov@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T09:06:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T09:06:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: passwordSpray (m.jensen@corp.example)'
+    entity:
+      kind: user
+      id: 15bf8da7-46a6-56d9-89b4-e48b2a80f216
+      name: m.jensen@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T05:55:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T05:55:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risk detection: maliciousIPAddress (n.kowalski@corp.example)'
+    entity:
+      kind: user
+      id: cbe1e355-8f01-5718-b6ff-16aa6828729d
+      name: n.kowalski@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T02:44:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T02:44:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: leakedCredentials (p.lindqvist@corp.example)'
+    entity:
+      kind: user
+      id: 56569837-bbb2-5dea-aec6-859cdf5ee95f
+      name: p.lindqvist@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-03T00:10:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-03T00:10:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risk detection: unfamiliarFeatures (r.moreau@corp.example)'
+    entity:
+      kind: user
+      id: 1f9d1523-c3ed-58e9-b4b0-2fd465f2aa7a
+      name: r.moreau@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-02T20:59:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-02T20:59:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risk detection: unlikelyTravel (s.nakamura@corp.example)'
+    entity:
+      kind: user
+      id: cfc89079-6cea-5040-be60-51d1af502027
+      name: s.nakamura@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-02T17:48:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-02T17:48:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: anonymizedIPAddress (t.okafor@corp.example)'
+    entity:
+      kind: user
+      id: 49ba14f1-618b-5f7c-9735-102009b6aec4
+      name: t.okafor@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-02T15:14:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-02T15:14:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: passwordSpray (w.petrov@corp.example)'
+    entity:
+      kind: user
+      id: 1b3880b6-de3d-5929-9e15-e78ed653d3d6
+      name: w.petrov@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-02T12:03:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-02T12:03:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risk detection: maliciousIPAddress (a.quinn@corp.example)'
+    entity:
+      kind: user
+      id: 70652668-1494-5f9f-9e20-f8b0f1f4e862
+      name: a.quinn@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-02T08:52:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-02T08:52:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: leakedCredentials (b.rossi@corp.example)'
+    entity:
+      kind: user
+      id: a96c2d71-2686-57db-a7e6-b984e8bb4e4d
+      name: b.rossi@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-02T06:18:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-02T06:18:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risk detection: unfamiliarFeatures (c.silva@corp.example)'
+    entity:
+      kind: user
+      id: df5844d1-4973-5fab-9889-d877a909c343
+      name: c.silva@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-02T03:07:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-02T03:07:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: unlikelyTravel (d.tanaka@corp.example)'
+    entity:
+      kind: user
+      id: c7026290-8dcb-51df-9999-0d12f99ad1c7
+      name: d.tanaka@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-01T23:56:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-01T23:56:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risk detection: anonymizedIPAddress (e.ulrich@corp.example)'
+    entity:
+      kind: user
+      id: 53e97ac4-48ab-5c30-b2cb-af38f00e80de
+      name: e.ulrich@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-01T20:45:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-01T20:45:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risk detection: passwordSpray (f.varga@corp.example)'
+    entity:
+      kind: user
+      id: 0fb16f4d-67c6-5f04-9cc1-5239da114575
+      name: f.varga@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-01T18:11:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-01T18:11:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: maliciousIPAddress (g.weber@corp.example)'
+    entity:
+      kind: user
+      id: c27251db-ac52-5382-a675-f377e86937d7
+      name: g.weber@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-01T15:00:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-01T15:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: leakedCredentials (h.xu@corp.example)'
+    entity:
+      kind: user
+      id: 7377ec3f-f000-51a0-8bf2-27ca7ac68f33
+      name: h.xu@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-01T11:49:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-01T11:49:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risk detection: unfamiliarFeatures (k.yilmaz@corp.example)'
+    entity:
+      kind: user
+      id: 559f9e59-7121-5e52-a69d-573a5ba85bc4
+      name: k.yilmaz@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-01T09:15:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-01T09:15:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: Showing 25; more results available — narrow the filter or raise limit (max 100) to see more.
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: note
+    - key: shown
+      value: '25'
+    recommended_action:
+      summary: Add a filter (severity_min, hostname) or raise limit to page further.
+      confidence: medium
+  get_user_risk:
+    by: user
+    cases:
+      j.ortega@corp.example:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: j.ortega@corp.example'
+        entity:
+          kind: user
+          id: a0ad5f03-8ad1-597a-801e-087ac0bfba32
+          name: j.ortega@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-11-30T16:15:00Z'
+        - key: active_detections
+          value: '3'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-11-30T16:15:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: passwordSpray (j.ortega@corp.example)'
+        entity:
+          kind: user
+          id: a0ad5f03-8ad1-597a-801e-087ac0bfba32
+          name: j.ortega@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-01T00:19:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-01T00:19:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: unfamiliarFeatures (j.ortega@corp.example)'
+        entity:
+          kind: user
+          id: a0ad5f03-8ad1-597a-801e-087ac0bfba32
+          name: j.ortega@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-11-30T09:40:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-11-30T09:40:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: anonymizedIPAddress (j.ortega@corp.example)'
+        entity:
+          kind: user
+          id: a0ad5f03-8ad1-597a-801e-087ac0bfba32
+          name: j.ortega@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-11-29T22:05:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-11-29T22:05:00Z'
+      j.ortega.adm@corp.example:
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: j.ortega.adm@corp.example'
+        entity:
+          kind: user
+          id: a4128d18-31ca-5690-b14d-f9289436054e
+          name: j.ortega.adm@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-03T13:12:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-03T13:12:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: passwordSpray (j.ortega.adm@corp.example)'
+        entity:
+          kind: user
+          id: a4128d18-31ca-5690-b14d-f9289436054e
+          name: j.ortega.adm@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-03T23:47:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-03T23:47:00Z'
+    default:
+    - schema_version: '1.0'
+      source: entra
+      finding_type: posture
+      severity: info
+      title: No Entra user unknown.user@corp.example
+      evidence:
+      - key: part
+        value: summary
+      - key: user_lookup
+        value: not found
