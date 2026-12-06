@@ -276,6 +276,9 @@ _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 # What makes a number more than a bare integer: a percent sign or a unit (`3%`, `3h`, `3-day`).
 _NUMBER_SUFFIX = re.compile(r"\s?%|-?[A-Za-z]")
+# A small whole number glued to a unit word (`3-alert`, `5-day`): one hyphen, then
+# letters only, judged as the bare number is.
+_UNIT_WORD = re.compile(r"-[A-Za-z]+(?![\w-])")
 _SMALL_INTEGER = "small integer"  # a bare 0..10, not reported in answers
 
 
@@ -387,7 +390,8 @@ def _extract(text: str, month_days: Collection[str] = (),
 def _number_kind(m: re.Match[str], text: str) -> str:
     written = m.group()
     bare = (written.isdigit() and int(written) <= 10
-            and not _NUMBER_SUFFIX.match(text, m.end()))
+            and (not _NUMBER_SUFFIX.match(text, m.end())
+                 or bool(_UNIT_WORD.match(text, m.end()))))
     return _SMALL_INTEGER if bare else "number"
 
 

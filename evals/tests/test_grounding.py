@@ -374,3 +374,42 @@ def test_id_list_with_the_prefix_written_once():
     assert _reportU("Close da-1003/1099") == (("da-1099",), ())
     assert _reportU("da-1003 / 1099 hosts") == ((), ("1099",))
     assert _reportU("da-1003/4") == ((), ())
+
+
+@pytest.mark.parametrize(("answer", "sources", "numbers"), [
+    # a small whole number glued to a unit word is judged as the bare number is
+    ("above the 3-alert threshold", ["99 hosts"], ()),
+    ("Critical: 4 alerts, above the 3-alert threshold.", ["99 hosts"], ()),
+    ("a 5-day window", ["99 hosts"], ()),
+    ("a 2-step fix", ["99 hosts"], ()),
+    # ... but a number above 10 is still checked
+    ("the 12-alert threshold", ["99 hosts"], ("12",)),
+    ("a 45-minute gap", ["99 hosts"], ("45",)),
+    ("the 12-alert threshold", ["12 alerts"], ()),
+    # not letters only, or more than one hyphen, or a decimal: still reported
+    ("a 3-a1 thing", ["99 hosts"], ("3",)),
+    ("a 3-alert-x thing", ["99 hosts"], ("3",)),
+    ("a 3.5-hour gap", ["99 hosts"], ("3.5",)),
+    ("last-24h", ["99 hosts"], ("24",)),
+    # a percent sign or a lone unit letter still counts as more than a bare integer
+    ("3% blocked", ["99 hosts"], ("3",)),
+    ("3h later", ["99 hosts"], ("3",)),
+])
+def test_small_number_glued_to_a_unit_word(answer, sources, numbers):
+    g = check_answer(answer, sources)
+    assert g.unsupported_numbers == numbers
+    assert g.unsupported_names == ()
+
+
+@pytest.mark.parametrize("answer", [
+    "host web-3", "3-01", "top-10", "CVSS-10", "da-1003/1007"])
+def test_hyphen_forms_unchanged_by_the_unit_word_rule(answer):
+    expected = {
+        "host web-3": (("web-3",), ()),
+        "3-01": ((), ()),
+        "top-10": ((), ()),
+        "CVSS-10": ((), ()),
+        "da-1003/1007": (("da-1003", "da-1007"), ()),
+    }[answer]
+    g = check_answer(answer, ["99 hosts"])
+    assert (g.unsupported_names, g.unsupported_numbers) == expected
