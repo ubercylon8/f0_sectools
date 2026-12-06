@@ -184,7 +184,7 @@ def test_cli_prints_verdicts(tmp_path, capsys):
     out = capsys.readouterr().out
     assert code == 0
     assert "Lean text verdict: PASS" in out
-    assert "Tool verdict: PASS" in out
+    assert "Tool verdict, attribution half (routing is judged separately): PASS" in out
     assert "M1" in out and "M2" in out and "R1" not in out
     assert sorted(p.name for p in tmp_path.iterdir()) == ["agentic-2026-12-05.json", "models.yaml"]
 

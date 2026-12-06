@@ -266,7 +266,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         for r in m["reasons"]:
             print(f"    - {r}")
     print()
-    print(f"Tool verdict: {'PASS' if tool['passes'] else 'FAIL'}")
+    label = "Tool verdict, attribution half (routing is judged separately)"
+    print(f"{label}: {'PASS' if tool['passes'] else 'FAIL'}")
     for tag in deciding:
         m = tool["per_model"][tag]
         print(f"  {tag}: {'pass' if m['passes'] else 'fail'}")
