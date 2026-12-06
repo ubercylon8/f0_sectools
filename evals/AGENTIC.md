@@ -11,15 +11,19 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Model | Arm | Coverage | Goal | Grounded | Attribution | Median s | Median tokens | Errors |
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 100% | 100% | 100% | – | 8.5 | 454 | 0/5 |
+| Inkling 2 Mini | current+tool | 100% | 100% | 100% | – | 11.3 | 518 | 0/5 |
 | Inkling 2 Mini | lean | 100% | 100% | 100% | – | 9.8 | 530 | 0/5 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | – | 11.5 | 639 | 0/5 |
 | Qwen4 35B | current | 100% | 100% | 100% | – | 10.1 | 680 | 0/5 |
+| Qwen4 35B | current+tool | 100% | 100% | 80% | – | 8.1 | 520 | 0/5 |
 | Qwen4 35B | lean | 100% | 100% | 100% | – | 7.7 | 514 | 0/5 |
 | Qwen4 35B | lean+tool | 100% | 100% | 100% | – | 9.3 | 620 | 0/5 |
 | GPT-OSS 20B | current | 100% | 40% | 100% | – | 5.8 | 453 | 0/5 |
+| GPT-OSS 20B | current+tool | 100% | 20% | 80% | – | 7.0 | 544 | 0/5 |
 | GPT-OSS 20B | lean | 100% | 0% | 80% | – | 6.1 | 468 | 0/5 |
 | GPT-OSS 20B | lean+tool | 100% | 20% | 80% | – | 10.4 | 816 | 0/5 |
 | Qwen3.5 9B | current | 80% | 40% | 100% | – | 11.7 | 442 | 3/5 |
+| Qwen3.5 9B | current+tool | err | err | err | err | err | err | 5/5 |
 | Qwen3.5 9B | lean | 100% | 100% | 100% | – | 16.5 | 620 | 0/5 |
 | Qwen3.5 9B | lean+tool | 90% | 80% | 100% | – | 19.6 | 746 | 1/5 |
 
@@ -28,15 +32,19 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Model | Arm | Coverage | Goal | Grounded | Attribution | Median s | Median tokens | Errors |
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 100% | 100% | 100% | 0%/90%/10% | 22.0 | 1054 | 0/10 |
+| Inkling 2 Mini | current+tool | 100% | 100% | 100% | 100%/0%/0% | 9.7 | 502 | 0/10 |
 | Inkling 2 Mini | lean | 100% | 100% | 90% | 0%/100%/0% | 14.2 | 630 | 0/10 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 11.1 | 556 | 0/10 |
 | Qwen4 35B | current | 100% | 100% | 100% | 0%/80%/20% | 20.0 | 1212 | 0/10 |
+| Qwen4 35B | current+tool | 100% | 100% | 100% | 100%/0%/0% | 10.2 | 643 | 0/10 |
 | Qwen4 35B | lean | 100% | 100% | 100% | 0%/100%/0% | 20.3 | 1221 | 0/10 |
 | Qwen4 35B | lean+tool | 100% | 100% | 80% | 100%/0%/0% | 10.7 | 658 | 0/10 |
 | GPT-OSS 20B | current | 100% | 60% | 100% | 0%/40%/60% | 19.5 | 1112 | 0/5 |
+| GPT-OSS 20B | current+tool | 100% | 80% | 100% | 100%/0%/0% | 8.8 | 576 | 0/5 |
 | GPT-OSS 20B | lean | 80% | 100% | 100% | 0%/100%/0% | 10.5 | 747 | 0/5 |
 | GPT-OSS 20B | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 17.6 | 1123 | 0/5 |
 | Qwen3.5 9B | current | 80% | 40% | 100% | 0%/50%/50% | 28.1 | 1004 | 3/5 |
+| Qwen3.5 9B | current+tool | 100% | 60% | 100% | 100%/0%/0% | 24.7 | 933 | 2/5 |
 | Qwen3.5 9B | lean | 70% | 100% | 100% | 0%/100%/0% | 27.2 | 1028 | 0/5 |
 | Qwen3.5 9B | lean+tool | 100% | 80% | 100% | 100%/0%/0% | 20.6 | 613 | 1/5 |
 
@@ -80,15 +88,19 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Model | Arm | Coverage | Goal | Grounded | Attribution | Median s | Median tokens | Errors |
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 100% | 100% | 100% | – | 16.3 | 798 | 0/5 |
+| Inkling 2 Mini | current+tool | 100% | 100% | 80% | – | 17.7 | 941 | 0/5 |
 | Inkling 2 Mini | lean | 100% | 100% | 100% | – | 19.1 | 1057 | 0/5 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | – | 19.2 | 1057 | 0/5 |
 | Qwen4 35B | current | 100% | 100% | 100% | – | 18.6 | 1225 | 0/5 |
+| Qwen4 35B | current+tool | 100% | 100% | 100% | – | 22.0 | 1465 | 0/5 |
 | Qwen4 35B | lean | 96% | 100% | 100% | – | 25.1 | 1691 | 0/5 |
 | Qwen4 35B | lean+tool | 100% | 100% | 100% | – | 25.5 | 1664 | 0/5 |
 | GPT-OSS 20B | current | 96% | 0% | 75% | – | 18.4 | 1415 | 1/5 |
+| GPT-OSS 20B | current+tool | 77% | 20% | 80% | – | 13.0 | 989 | 0/5 |
 | GPT-OSS 20B | lean | 80% | 20% | 80% | – | 29.4 | 2325 | 0/5 |
 | GPT-OSS 20B | lean+tool | 90% | 60% | 80% | – | 30.4 | 2326 | 0/5 |
 | Qwen3.5 9B | current | err | err | err | err | err | err | 5/5 |
+| Qwen3.5 9B | current+tool | err | err | err | err | err | err | 5/5 |
 | Qwen3.5 9B | lean | 96% | 80% | 100% | – | 40.2 | 1537 | 1/5 |
 | Qwen3.5 9B | lean+tool | 84% | 60% | 100% | – | 33.6 | 1268 | 2/5 |
 
@@ -97,15 +109,19 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Model | Arm | Coverage | Goal | Grounded | Attribution | Median s | Median tokens | Errors |
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 82% | 100% | 80% | 0%/100%/0% | 30.5 | 1468 | 0/10 |
+| Inkling 2 Mini | current+tool | 100% | 100% | 100% | 100%/0%/0% | 25.2 | 1128 | 0/10 |
 | Inkling 2 Mini | lean | 75% | 100% | 90% | 0%/100%/0% | 27.4 | 1320 | 0/10 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 27.2 | 1266 | 0/10 |
 | Qwen4 35B | current | 98% | 100% | 90% | 0%/100%/0% | 46.2 | 2673 | 0/10 |
+| Qwen4 35B | current+tool | 100% | 100% | 80% | 100%/0%/0% | 33.2 | 1961 | 0/10 |
 | Qwen4 35B | lean | 82% | 100% | 90% | 0%/100%/0% | 26.5 | 1558 | 0/10 |
 | Qwen4 35B | lean+tool | 100% | 100% | 90% | 100%/0%/0% | 26.0 | 1524 | 0/10 |
 | GPT-OSS 20B | current | 65% | 80% | 80% | 0%/80%/20% | 15.2 | 1001 | 0/5 |
+| GPT-OSS 20B | current+tool | 84% | 100% | 60% | 80%/20%/0% | 18.1 | 1311 | 0/5 |
 | GPT-OSS 20B | lean | 85% | 80% | 100% | 0%/80%/20% | 25.0 | 1655 | 0/5 |
 | GPT-OSS 20B | lean+tool | 88% | 100% | 80% | 100%/0%/0% | 39.0 | 2889 | 0/5 |
 | Qwen3.5 9B | current | err | err | err | err | err | err | 5/5 |
+| Qwen3.5 9B | current+tool | err | err | err | err | err | err | 5/5 |
 | Qwen3.5 9B | lean | 75% | 40% | 100% | 0%/100%/0% | 56.3 | 1951 | 3/5 |
 | Qwen3.5 9B | lean+tool | 68% | 60% | 100% | 100%/0%/0% | 48.0 | 1719 | 2/5 |
 
@@ -117,7 +133,7 @@ Median wall-clock to drive **one scenario** end-to-end (multi-step loop against 
 |---|---|---|
 | Inkling 2 Mini | 16.3s | – |
 | Qwen4 35B | 17.9s | – |
-| GPT-OSS 20B | 14.9s | – |
+| GPT-OSS 20B | 13.0s | – |
 | Qwen3.5 9B | 20.6s | – |
 
 <!-- findings below: hand-annotated, preserved when the table is regenerated -->
@@ -203,6 +219,11 @@ triage, Tenable exposure review):
 - `lean+tool`: the lean triage skills pointed at a new read tool, `get_incident`,
   which returns one incident with the alerts, hosts and accounts that belong to it
   (267 and 352 words). The Tenable skill does not use the tool and has no such arm.
+- `current+tool`, added after the verdicts: the two triage skills as they are on
+  `main`, with one step changed to point at `get_incident` (branch
+  `skills/triage-current-plus-tool`). This is the fallback the spec names for
+  "lean text fails, tool passes"; it had not been measured when the verdicts
+  below were written.
 
 All three arms are scored by the same claims check. The false-alarm forms found
 in the new arms were fixed (each with a test) and every stored answer re-scored;
@@ -242,6 +263,23 @@ Inkling's "better" is also thin: tokens down 20.7% against a threshold of 20%.
 merged. The tool passes the attribution half of its rule and fails the routing
 half on Qwen4, so by the letter it is not merged either; whether the controls
 below justify the tool is the owner's decision.
+
+*The fallback, measured.* With the current skills pointed at the tool
+(`current+tool`), both deciding models again named the incident's alerts and
+hosts correctly on every run: 40 of 40, none wrong, coverage 100% in all four
+rich cells, and `get_incident` called in every run. Against `lean+tool` on the
+same four cells the difference is inside one or two runs: the claims check found
+nothing in 38 of 40 runs (37 of 40 with the lean text), and the median answer is
+shorter in three cells and longer in one (Qwen4, cross-platform: 1,961 tokens
+against 1,524). The two flagged runs are a duration and a count the model worked
+out (`54`, `19`); the two flags on the plain scenarios are incident labels the
+model made up (`INC-1`, `inc-web01-multi-stage`). So once the tool exists, which
+of the two skill texts goes with it makes no difference this eval can measure on
+the deciding models. It does on the weakest reference model: Qwen3.5 9B returned
+an empty answer in 17 of 20 runs with the long text and the tool, against 6 of
+20 with the lean text and the tool; it had the same trouble with the long text
+before the tool (16 of 20). GPT-OSS 20B was right on 9 of 10 rich runs and
+declined one.
 
 **What it shows.**
 
