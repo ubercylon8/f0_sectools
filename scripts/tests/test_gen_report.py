@@ -589,3 +589,57 @@ def test_report_rows_skip_notes_and_summaries(monkeypatch):
 
     assert len(result) == 10
     assert all(is_row(f) for f in result)
+
+
+def _ten_rows():
+    return [Finding(source="entra", finding_type=FindingType.risk, severity=Severity.high,
+                    title=f"Risky user: u{i}") for i in range(10)]
+
+
+def test_gather_marks_a_cut_list_on_its_count_tile(monkeypatch):
+    from f0_sectools_core.paging import is_row, more_available_finding
+
+    async def no_total(window_hours):
+        return [*_ten_rows(), more_available_finding("entra", shown=10)]
+
+    async def with_total(window_hours):
+        return [*_ten_rows(), more_available_finding("entra", shown=10, total=40)]
+
+    async def not_cut(window_hours):
+        return _ten_rows()
+
+    monkeypatch.setitem(report_gather.GATHER_MAP, "security_engineer", {
+        "no_total": no_total, "with_total": with_total, "not_cut": not_cut,
+    })
+    findings, meta = asyncio.run(report_gather.gather("security-engineer", 168))
+
+    tiles = {m.label: m for m in meta.pillar_metrics}
+    assert tiles["no_total"].value == "10+"
+    assert tiles["no_total"].detail.startswith("Showing 10; more results available")
+    assert tiles["with_total"].value == "10 of 40"
+    assert tiles["with_total"].detail.startswith("Showing 10 of 40")
+    assert tiles["not_cut"].value == "10"
+    assert tiles["not_cut"].detail == ""
+    assert tiles["no_total"].severity_counts == (("high", 10),)
+    # Rows only: no note in the report, and none counted.
+    assert len(findings) == 30
+    assert all(is_row(f) for f in findings)
+    assert meta.findings_count == 30
+
+
+def test_detection_coverage_pillar_keeps_a_marked_summary_in_first_position(monkeypatch):
+    from unittest.mock import AsyncMock, patch
+
+    from f0_sectools_core.paging import summary_finding
+
+    for k, v in _SENTINEL_ENV.items():
+        monkeypatch.setenv(k, v)
+    summary = summary_finding("sentinel", "5 Sentinel analytics rules", [])
+    rules = [Finding(source="sentinel", finding_type=FindingType.posture,
+                     severity=Severity.info, title=f"Rule: r{i}") for i in range(3)]
+
+    with patch("f0_sentinel_mcp.tools.get_detection_coverage",
+              AsyncMock(return_value=[summary, *rules])):
+        result = asyncio.run(report_gather._pillar_detection_coverage(168))
+
+    assert result == [summary]
