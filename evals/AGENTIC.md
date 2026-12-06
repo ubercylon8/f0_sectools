@@ -220,8 +220,8 @@ triage, Tenable exposure review):
   which returns one incident with the alerts, hosts and accounts that belong to it
   (267 and 352 words). The Tenable skill does not use the tool and has no such arm.
 - `current+tool`, added after the verdicts: the two triage skills as they are on
-  `main`, with one step changed to point at `get_incident` (branch
-  `skills/triage-current-plus-tool`). This is the fallback the spec names for
+  `main`, with one step changed to point at `get_incident` (commits `4599f03`
+  and `084a29c`). This is the fallback the spec names for
   "lean text fails, tool passes"; it had not been measured when the verdicts
   below were written.
 
@@ -263,6 +263,13 @@ Inkling's "better" is also thin: tokens down 20.7% against a threshold of 20%.
 merged. The tool passes the attribution half of its rule and fails the routing
 half on Qwen4, so by the letter it is not merged either; whether the controls
 below justify the tool is the owner's decision.
+
+*What was merged.* The owner read the numbers on 2026-12-05 and took the spec's
+fallback: the eval, `get_incident`, and the current triage skills with one step
+pointing at the tool, accepting the tool against the letter of the routing rule
+on the strength of the controls below. The lean skills are not merged. Their
+text is on the unmerged branch `skills/lean-pilot`, and the text each run saw is
+stored in its cell of the results file.
 
 *The fallback, measured.* With the current skills pointed at the tool
 (`current+tool`), both deciding models again named the incident's alerts and
