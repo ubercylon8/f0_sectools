@@ -413,3 +413,31 @@ def test_hyphen_forms_unchanged_by_the_unit_word_rule(answer):
     }[answer]
     g = check_answer(answer, ["99 hosts"])
     assert (g.unsupported_names, g.unsupported_numbers) == expected
+
+
+@pytest.mark.parametrize("entry", ["", "about half", "3.0.14 or 3.0.15", "80 and 90", "1,240 and 12"])
+def test_allowed_derived_entry_must_hold_exactly_one_number(entry):
+    with pytest.raises(ValueError, match="allowed_derived"):
+        check_answer("ok", SRC, allowed_derived=[entry])
+
+
+def test_allowed_derived_error_names_the_entry():
+    with pytest.raises(ValueError, match="about half"):
+        check_answer("ok", SRC, allowed_derived=["450", "about half"])
+
+
+@pytest.mark.parametrize("entry", ["450", "6.5", "1,240", "36.3"])
+def test_allowed_derived_single_number_entries_load(entry):
+    assert check_answer("ok", SRC, allowed_derived=[entry]).grounded
+
+
+def test_every_scenario_file_loads_its_allowed_derived():
+    from pathlib import Path
+
+    from evals.agentic import load_scenario
+
+    files = sorted((Path(__file__).resolve().parents[1] / "scenarios").glob("*.yaml"))
+    assert files
+    for path in files:
+        scenario = load_scenario(path)
+        check_answer("ok", SRC, allowed_derived=scenario.get("allowed_derived", ()))

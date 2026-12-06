@@ -509,9 +509,12 @@ def _allowed_number_keys(finding_counts: Collection[int],
                          allowed_derived: Collection[str]) -> set[str]:
     keys = {_normalise_number(str(int(n))) for n in finding_counts}
     for allowed in allowed_derived:
-        m = _NUMBER.search(allowed)
-        if m:
-            keys.add(_normalise_number(m.group()))
+        found = _NUMBER.findall(str(allowed))
+        if len(found) != 1:
+            raise ValueError(
+                f"allowed_derived entry {allowed!r} must hold exactly one number "
+                f"(found {len(found)}); a name belongs in allowed_names")
+        keys.add(_normalise_number(found[0]))
     return keys
 
 
