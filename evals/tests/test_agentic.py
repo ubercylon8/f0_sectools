@@ -385,6 +385,15 @@ def test_render_shows_dash_for_missing_and_err_for_all_errors():
     assert rows["Model Two"][2:8] == ["err"] * 6 and rows["Model Two"][8] == "2/2"
 
 
+def test_render_defines_grounded_by_what_the_check_can_see():
+    md = render_agentic_md({"base_url": "http://x/v1", "date": "2026-12-05",
+                            "models": [], "cells": {}})
+    flat = " ".join(md.split())
+    assert ("the answer has no host-like name, id, date, time or number that is absent "
+            "from its inputs") in flat
+    assert "names nothing the tools did not return" not in flat
+
+
 def test_render_shows_attribution_rates_and_one_row_per_arm():
     results = {
         "models": [{"tag": "m1", "display": "Model One"}],

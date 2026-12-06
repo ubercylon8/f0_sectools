@@ -95,7 +95,7 @@ Run the matrix (evict between models on a memory-constrained box, as with the sc
 
 Results render to `evals/AGENTIC.md`: one table per scenario, one row per model and
 **arm** (an arm is a label for which skill text the run used), with six values per row:
-coverage, goal, grounded (the answer names nothing the tools did not return),
+coverage, goal, grounded (the answer has no host-like name, id, date, time or number that is absent from its inputs),
 attribution (`right/declined/wrong`, `–` when the scenario has none), median seconds,
 median completion tokens, and errors as `errored/runs` (for example `1/10`). `err` in the
 six measure columns means every run errored; `–` means not run or not
@@ -125,6 +125,14 @@ matches nothing exits with an error listing the valid choices, before any model 
 (`+dirty` when the tree had changes, ignoring the generated `AGENTIC.md`), the skill text
 the model was sent (`skill_body`, which `--rescore` grounds against), plus every run's answer, trajectory and tool
 results, which is what `--rescore` works from.
+
+What `grounded` cannot see (the check lists what it can read, not everything wrong):
+
+- names with no digit and no dot are not checked (a bare host or account name, a tool or malware name);
+- a number passes when it equals any number anywhere in the inputs, whatever it counted there;
+- a magnitude suffix is not read (`25k` passes when 25 is supported);
+- a supported name followed by `-word` passes;
+- a name glued to a leading hyphen is not read as a name.
 
 Repeated runs are meant to be samples: every score here is a rate over `--runs`, so the
 default no longer pins temperature to 0 (three of four models gave a byte-identical answer
