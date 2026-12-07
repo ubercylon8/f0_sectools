@@ -39,7 +39,9 @@ gated actions and the AI-agent inventory) are live-validated today — see the s
 5. **[Workflows](workflows.md)** — example end-to-end tasks (posture, triage,
    hunt) with the prompts to use; annotated real-flow
    [transcripts](../../examples/transcripts/README.md) show what a session
-   looks like.
+   looks like. For a ready-made list, see
+   **[Questions a CISO can ask today](ciso-questions.md)**: 28 questions mapped
+   to the tools that answer them.
 6. **[Gated actions](gated-actions.md)** — enabling write actions, running
    the approval watcher, and reading the audit trail (only if you need
    writes; everything is read-only until you do this).
