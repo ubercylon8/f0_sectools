@@ -74,8 +74,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   order, an item answered 429 is sent again after the longest `Retry-After`, and a
   failed item costs only that agent's answer. A batch call that fails costs only
   its own 20 agents' answers (owner unknown), and when every call fails the read
-  is reported as not read. The batched reads have contract tests; they have not
-  yet been run against a live tenant.
+  is reported as not read. Checked read-only against a live tenant: every read
+  succeeded, and the collection made about a tenth of the Graph calls it made before.
 - **The prompt and persona texts know the agent inventory** — the portable system
   prompt lists it among the servers and gains one routing line (what is present and
   configured, not what an agent did); the pi, opencode and Hermes identity texts name
