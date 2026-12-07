@@ -92,7 +92,7 @@ f0_sectools/
     tenable-mcp/            # built + live-validated
     purview-mcp/            # built + live-validated (data risk: DLP, insider risk, labels, audit)
     sentinel-mcp/           # built + live-validated (SIEM: KQL telemetry, incidents, analytics rules)
-    agents-mcp/             # built, not yet live-validated (AI-agent inventory: endpoint + cloud agents)
+    agents-mcp/             # built + live-validated (AI-agent inventory: endpoint + cloud agents)
     # planned: wazuh, elastic, splunk, crowdstrike, sentinelone,
     #          sophos, misp, thehive, opencti (see Platform Integrations)
   skills/                   # portable agentskills.io playbooks (SKILL.md) — load in any skills-aware runtime
@@ -220,7 +220,7 @@ Targets (build incrementally — the ten built servers below are the reference i
 | Intune | Identity/Endpoint mgmt | Entra app | devices, compliance, policies | — |
 | Tenable | Vulnerability Management | API key (access+secret) | vulnerabilities, assets, scans | — |
 | Microsoft Purview | Data security/compliance | Entra app | DLP alerts, insider-risk alerts, sensitivity labels, unified-audit search | — |
-| AI agents (Defender + Entra) | Agent inventory | Entra app | AI tools on devices, cloud agent identities, risk rules (unowned, privileged, idle) — built, not yet live-validated | — |
+| AI agents (Defender + Entra) | Agent inventory | Entra app | AI tools on devices, cloud agent identities, risk rules (unowned, privileged, idle) | — |
 
 Each integration follows `.env.<platform>` and the thin-server pattern. Read tools first; gated writes only where operationally valuable and clearly worth the risk.
 

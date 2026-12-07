@@ -11,7 +11,20 @@ One table per scenario, one row per model and arm (an arm is the skill text the 
 | Model | Arm | Coverage | Goal | Grounded | Attribution | Median s | Median tokens | Errors |
 |---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | current | 100% | 100% | 100% | – | 22.0 | 1026 | 0/10 |
+| Inkling 2 Mini | followups | 100% | 100% | 100% | – | 21.5 | 1051 | 0/10 |
 | Qwen4 35B | current | 100% | 100% | 100% | – | 16.0 | 916 | 0/10 |
+| Qwen4 35B | followups | 100% | 100% | 100% | – | 16.6 | 1004 | 0/10 |
+
+Arm `followups` (2026-12-06) is the same scenario after the summary began to say which
+count is part of which (`Unowned agent: 2, 2 of them with reach`, with `subset_of` and
+`with_reach` / `on_server` evidence) and the skill gained its "N of them" line. It is a
+check that the new wording does no harm, not a before-and-after measurement: this
+scenario has no fact that asks for the total. The cells were run twice, because the
+skill's example figures changed in between; the table holds the second run (20 of 20).
+The first run was 19 of 20: one Qwen4 run wrote "90" (the idle rule's 90 days, which
+comes from the tool's description and is in no tool result), so the grounding check
+counted it, and wrote "owner is **unknown**" with bold marks inside the phrase, so the
+goal's phrase match missed it. It reported both pairs correctly.
 
 ## cross-platform-user-risk
 

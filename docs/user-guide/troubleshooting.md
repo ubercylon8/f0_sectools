@@ -24,6 +24,26 @@ exhausted. The Identity Protection endpoints (`riskyUsers`, `riskDetections`)
 throttle aggressively, especially after repeated calls. **Wait a few minutes and
 retry once** — don't hammer it, which refreshes the throttle window.
 
+## The first agent-inventory call is slow or times out
+
+The first call collects one snapshot through Microsoft Graph. On a tenant with
+hundreds of agents that can take several seconds. The four agent tools share the
+snapshot and answer from a cache for the next five minutes. If your client's
+tool timeout cut the first call, call again: it usually answers from the cache.
+
+## A rule says "not evaluated", or the endpoint list says its source was not read
+
+The server could not read the input for that rule or list, and it says so
+instead of showing zero. The finding names the missing application permission.
+Grant it to the app registration and give admin consent. The Defender half
+needs `ThreatHunting.Read.All`. The full permission table is in
+`servers/agents-mcp/.env.agents.example`.
+
+That applies when the finding's cause is `denied`. When the cause is an error
+code (for example `error:503`) and not `denied`, the read failed for another
+reason: retry in a few minutes, when the next snapshot is taken. Granting a
+permission changes nothing in that case.
+
 ## The model doesn't call any tool
 
 - Confirm the model is **tool-calling capable** (Qwen3 / GPT-OSS / Gemma 4) and

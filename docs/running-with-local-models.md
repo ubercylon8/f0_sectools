@@ -11,7 +11,7 @@ the ten f0_sectools MCP servers to a locally-served model.
 ┌───────────────────────────┐   ┌──────────────────────────────────┐
 │ MCP-capable agent /       │   │ Microsoft-platform servers       │
 │ orchestrator              │   │ defender · entra · intune ·      │
-│                           │   │ purview · sentinel               │
+│                           │   │ purview · sentinel · agents      │
 │ OpenAI-compatible HTTP    │   │ (2 gated-write tools)            │
 │ (/v1/chat/completions)    │   ├──────────────────────────────────┤
 └───────────────────────────┘   │ Other-platform servers           │
@@ -28,7 +28,7 @@ the ten f0_sectools MCP servers to a locally-served model.
 ```
 
 Grouped by credential family, not drawn as ten literal boxes: the
-**Microsoft-platform group** (defender, entra, intune, purview, sentinel) each
+**Microsoft-platform group** (defender, entra, intune, purview, sentinel, agents) each
 authenticate to your tenant via an Entra app registration (its own
 `.env.<platform>` — client ID/secret and tenant ID are not shared across
 servers, even within the group); the **other-platform group** (limacharlie,
@@ -85,6 +85,7 @@ cp servers/entra-mcp/.env.entra.example                 .env.entra        # fill
 cp servers/intune-mcp/.env.intune.example                .env.intune       # fill in values
 cp servers/purview-mcp/.env.purview.example              .env.purview      # fill in values
 cp servers/sentinel-mcp/.env.sentinel.example             .env.sentinel     # fill in values
+cp servers/agents-mcp/.env.agents.example                 .env.agents       # fill in values
 cp servers/limacharlie-mcp/.env.limacharlie.example       .env.limacharlie  # fill in values
 cp servers/tenable-mcp/.env.tenable.example               .env.tenable      # fill in values
 cp servers/projectachilles-mcp/.env.projectachilles.example .env.projectachilles  # fill in values
