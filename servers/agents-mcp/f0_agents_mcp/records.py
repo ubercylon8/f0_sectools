@@ -63,6 +63,16 @@ def classify_product(name: str) -> str:
     return "other"
 
 
+# The value Defender's agent table writes in ``Platform`` for a tool found on a
+# device (Microsoft Learn, "Discover local AI agents"); compared without case.
+_LOCAL_PLATFORM = "localagents"
+
+
+def is_local_platform(platform: str) -> bool:
+    """True when Defender's ``Platform`` column marks the row as a local agent."""
+    return (platform or "").strip().lower() == _LOCAL_PLATFORM
+
+
 def is_agent_tagged(tags: list[str] | None) -> bool:
     return any(m in str(t).lower() for t in (tags or []) for m in _AGENT_TAG_MARKERS)
 
