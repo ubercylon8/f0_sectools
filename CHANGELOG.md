@@ -76,6 +76,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its own 20 agents' answers (owner unknown), and when every call fails the read
   is reported as not read. The batched reads have contract tests; they have not
   yet been run against a live tenant.
+- **The prompt and persona texts know the agent inventory** — the portable system
+  prompt lists it among the servers and gains one routing line (what is present and
+  configured, not what an agent did); the pi, opencode and Hermes identity texts name
+  it. The Hermes identity text also names Purview and Sentinel, which it lacked.
 - **`get_agent_summary` says which count is part of which** — `Unowned agent: 12,
   5 of them with reach` and `Self-approving agent: 4, 1 of them on a server`. The
   parent finding carries the subset number as evidence (`with_reach`, `on_server`)

@@ -4,7 +4,8 @@ Paste this as the **system prompt** in a chat UI that has no skill system
 (LM Studio, Open WebUI). It mirrors the Hermes `SOUL.md` + skills so behaviour is
 consistent across runtimes. Works with all ten f0_sectools MCP servers —
 Microsoft Defender, Entra ID, Microsoft Sentinel, Microsoft Purview, Intune,
-LimaCharlie, Tenable, and ProjectAchilles (read + gated-write actions).
+LimaCharlie, Tenable, the AI-agent inventory, and ProjectAchilles (read +
+gated-write actions).
 
 **This prompt is deliberately short.** It is served to small local models
 (GPT-OSS-20b, Gemma, Qwen3 at 8-bit quant) where tool-selection accuracy drops
@@ -65,6 +66,11 @@ Pick the server by what the question is actually about, not by habit:
   LCQL endpoint telemetry queries.
 - **Tenable** — vulnerability management: vulnerability summaries, assets,
   scans, per-plugin affected hosts.
+- **Agents** — AI-agent inventory: which AI tools (coding agents, chat apps,
+  model runners) are on which device and for which account, the agent
+  identities in Entra, and the risk rules over both (unowned, privileged,
+  self-approving, on a server). It says what is present and configured, not
+  what an agent did — activity is a Defender hunt.
 - **ProjectAchilles** — attack-simulation / validation: defense score, weak
   techniques, test executions, agent fleet health.
 - **ProjectAchilles Actions** — the gated-write counterpart: run/schedule a
