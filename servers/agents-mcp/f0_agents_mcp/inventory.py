@@ -11,7 +11,7 @@ from types import MappingProxyType
 from typing import Any
 
 from .collect import read_agent_table, read_entra, read_process_signals
-from .records import AgentRecord
+from .records import AgentRecord, is_local_platform
 
 READS = ("agent_table", "process_signals", "principals", "agent_identities", "roles",
          "app_permissions", "owners", "sponsors", "grants", "agent_users", "sign_ins")
@@ -73,9 +73,10 @@ def _add_reach(cloud: AgentRecord, items: str) -> AgentRecord:
 def merge_agent_table(endpoint: list[AgentRecord], cloud: list[AgentRecord]) -> list[AgentRecord]:
     """Fold the agent table's rows into one record per agent.
 
-    A row with a device is an endpoint agent. A row without one whose
+    A row with a device, or one whose ``Platform`` marks it as a local agent
+    (its device name may be missing), is an endpoint agent. Any other row whose
     ``entra_agent_id`` is a collected cloud agent's id is merged into that agent.
-    Any other row is a cloud agent known to Defender only, with status "unknown".
+    What is left is a cloud agent known to Defender only, with status "unknown".
     """
     cloud_by_id = {c.agent_id.lower(): i for i, c in enumerate(cloud) if c.agent_id}
     merged = list(cloud)
@@ -83,7 +84,7 @@ def merge_agent_table(endpoint: list[AgentRecord], cloud: list[AgentRecord]) -> 
     defender_only: list[AgentRecord] = []
     for row in endpoint:
         at = cloud_by_id.get(row.entra_agent_id.lower()) if row.entra_agent_id else None
-        if row.device:
+        if row.device or is_local_platform(row.platform):
             # Stays an endpoint record (the endpoint rules need its device and
             # auto-approve flag); the notes say the two records are one agent.
             if at is not None:

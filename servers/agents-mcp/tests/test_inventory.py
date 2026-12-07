@@ -5,7 +5,8 @@ import json
 import re
 from datetime import UTC, datetime
 
-from f0_agents_mcp import inventory
+import pytest
+from f0_agents_mcp import inventory, tools
 from f0_agents_mcp.records import AgentRecord, parse_defender_agents
 from f0_sectools_core.auth.graph import GraphError
 
@@ -52,6 +53,41 @@ def test_agent_table_row_with_a_device_stays_an_endpoint_agent():
     [row] = parse_defender_agents([_row(RawAgentInfo=raw, EntraAgentId=ID_A)])
     out = inventory.merge_agent_table([row], [_cloud()])
     assert [r.agent_id for r in out] == ["row-1", ID_A]
+
+
+def test_cloud_row_named_like_a_coding_tool_is_never_an_endpoint_agent():
+    # "copilot" in the name is a coding-tool keyword; the row has no device and its
+    # Platform is a cloud agent platform, so the name must not decide.
+    [row] = parse_defender_agents([_row(Name="Sales Copilot helper", EntraAgentId="")])
+    [only] = inventory.merge_agent_table([row], [])
+    assert only.kind == "cloud_agent" and only.device_type == "Cloud"
+
+
+@pytest.mark.parametrize("platform", ["LocalAgents", "localagents", " LocalAgents "])
+def test_local_agent_row_without_a_device_name_stays_an_endpoint_agent(platform):
+    # Defender marks the row as a local agent; a missing deviceName must not turn a
+    # tool on a device into a cloud agent that the cloud rules then judge.
+    raw = {"localAgentMetadata": {"upn": "bob@example.test", "autoApprove": "true"}}
+    [row] = parse_defender_agents([_row(Name="Claude Code", Platform=platform,
+                                        RawAgentInfo=raw, EntraAgentId="")])
+    out = inventory.merge_agent_table([row], [_cloud()])
+    assert [r.agent_id for r in out] == ["row-1", ID_A]
+    local = out[0]
+    assert local.source == "defender_agents" and local.kind == "coding_agent"
+    assert local.device == "" and local.device_type != "Cloud"
+    assert local.auto_approve == "true"
+
+
+def test_local_agent_row_without_a_device_name_is_listed_with_the_endpoint_agents():
+    raw = {"localAgentMetadata": {"upn": "bob@example.test", "autoApprove": "true"}}
+    rows = parse_defender_agents([_row(Name="Claude Code", Platform="LocalAgents",
+                                       RawAgentInfo=raw, EntraAgentId="")])
+    snap = inventory.Snapshot(tuple(inventory.merge_agent_table(rows, [])),
+                              frozenset({"agent_table"}), (), NOW.isoformat())
+    [f] = tools.list_endpoint_agents(snap, NOW, risk="auto_approve")
+    ev = {e.key: e.value for e in f.evidence}
+    assert ev["device"] == "unknown" and ev["agent_kind"] == "coding_agent"
+    assert "No agents" in tools.list_cloud_agents(snap, NOW)[0].title
 
 
 def test_device_row_with_entra_id_stays_endpoint_and_both_records_point_at_each_other():

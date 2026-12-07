@@ -145,6 +145,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   permission) with its id and null names. It was dropped, so an agent whose only
   sponsor was a group read as unowned. It now reads as `group (name not readable)`.
 - **`f0-agents-mcp`: `Qwen Code` is a coding agent**, not kind `other`.
+- **`f0-agents-mcp`: a local agent with no device name stays an endpoint agent.**
+  A row of Defender's agent table counted as an endpoint agent only when it carried
+  a device name; without one it was listed as a cloud agent "known to Defender only"
+  and judged by the cloud rules. A row whose `Platform` is `LocalAgents` is now an
+  endpoint agent either way, with `device=unknown`. Cloud rows are unchanged.
+  Checked with seeded rows only, not yet against a live tenant.
 - **ProjectAchilles `get_weak_techniques` dropped the worst technique.** A
   score of exactly 0 was sorted as 100, so the least-covered technique left the
   "lowest-scoring" list. A technique with no score at all is now shown as
