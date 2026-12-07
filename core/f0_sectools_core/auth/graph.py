@@ -18,6 +18,19 @@ from .config import PlatformConfig
 
 TOKEN_REFRESH_MARGIN_S = 300
 MAX_RETRIES = 3
+BATCH_SIZE = 20  # Microsoft Graph's limit for one JSON batch
+
+
+def _retry_after(headers: Any) -> float:
+    """Seconds from a batch item's ``Retry-After`` header (any case); 1 when absent or bad."""
+    if isinstance(headers, dict):
+        for name, value in headers.items():
+            if str(name).lower() == "retry-after":
+                try:
+                    return max(0.0, float(value))
+                except (TypeError, ValueError):
+                    return 1.0
+    return 1.0
 
 
 def odata_quote(value: str) -> str:
@@ -113,6 +126,67 @@ class GraphClient:
 
     async def post(self, path: str, json_body: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", path, json_body=json_body)
+
+    async def batch_get(
+        self, urls: list[str], *, concurrency: int = 4
+    ) -> list[tuple[int, dict[str, Any]]]:
+        """GET many relative resource URLs through ``POST /$batch``, 20 to a call.
+
+        Returns one ``(status, body)`` per url, in the order of ``urls``. An item the
+        response does not mention is ``(0, {})``. An item answered 429 is sent again
+        in a new batch after the longest ``Retry-After`` asked, up to ``MAX_RETRIES``
+        rounds; after that it is returned as 429. When the ``POST`` of one batch raises
+        ``GraphError``, every item of that batch is ``(e.status, {})`` and the other
+        batches go on; that batch is not retried here (``_request`` already retried a
+        429). Any other exception (a transport error, a bug) propagates.
+        """
+        results: dict[int, tuple[int, dict[str, Any]]] = {}
+        pending = list(range(len(urls)))
+        gate = asyncio.Semaphore(max(1, concurrency))
+
+        async def one_batch(chunk: list[int]) -> dict[int, tuple[int, dict[str, Any]]]:
+            body = {"requests": [
+                {"id": str(n), "method": "GET", "url": urls[i]} for n, i in enumerate(chunk)]}
+            async with gate:
+                try:
+                    resp = await self.post("/$batch", body)
+                except GraphError as e:
+                    call_failed.update(chunk)
+                    return {i: (e.status, {}) for i in chunk}
+            out: dict[int, tuple[int, dict[str, Any]]] = {}
+            for item in resp.get("responses") or []:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    n = int(item["id"])
+                    status = int(item["status"])
+                except (KeyError, ValueError, TypeError):
+                    continue
+                if not 0 <= n < len(chunk):  # a negative id would index from the end
+                    continue
+                i = chunk[n]
+                payload = item.get("body")
+                headers = item.get("headers")
+                retry = _retry_after(headers) if status == 429 else 0.0
+                out[i] = (status, payload if isinstance(payload, dict) else {})
+                if status == 429:
+                    throttled[i] = retry
+            return out
+
+        throttled: dict[int, float] = {}
+        call_failed: set[int] = set()  # a 429 here already used up _request's retries
+        for attempt in range(MAX_RETRIES + 1):
+            if not pending:
+                break
+            throttled.clear()
+            chunks = [pending[k:k + BATCH_SIZE] for k in range(0, len(pending), BATCH_SIZE)]
+            for part in await asyncio.gather(*(one_batch(c) for c in chunks)):
+                results.update(part)
+            pending = [i for i in pending
+                       if i not in call_failed and results.get(i, (0, {}))[0] == 429]
+            if pending and attempt < MAX_RETRIES:
+                await asyncio.sleep(max(throttled.get(i, 1.0) for i in pending))
+        return [results.get(i, (0, {})) for i in range(len(urls))]
 
     async def get_all(
         self, path: str, params: dict[str, Any] | None = None

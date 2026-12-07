@@ -60,6 +60,12 @@ _LIST_OF = {
     **{k: ("list_endpoint_agents", r) for r, k in _ENDPOINT_RULE.items()},
 }
 _SUBSET = ("unowned_with_reach", "auto_approve_on_server")
+# subset rule -> the plain title of its parent
+_SUBSET_OF = {"unowned_with_reach": "Unowned agent",
+              "auto_approve_on_server": "Self-approving agent"}
+# parent rule -> (its subset rule, evidence key for the subset count, title phrase)
+_SUBSET_KEY_OF = {"unowned": ("unowned_with_reach", "with_reach", "with reach"),
+                  "auto_approve": ("auto_approve_on_server", "on_server", "on a server")}
 _UNOWNED = ("unowned_with_reach", "unowned")
 # risk value of a list -> the subset rule whose members must come first in it
 _PARENT_OF = {"unowned": "unowned_with_reach", "auto_approve": "auto_approve_on_server"}
@@ -409,8 +415,18 @@ def _rule_finding(rule: Rule, snap: Snapshot, now: datetime) -> Finding | None:
     lowered = sum(1 for v in variants if v.title != rule.title)
     tool, risk = _LIST_OF[rule.key]
     evidence = [("count", str(count)), ("list_call", f'{tool}(risk="{risk}")')]
+    sub = 0
+    sub_short = ""
     if rule.key in _SUBSET:
+        evidence.append(("subset_of", _SUBSET_OF[rule.key]))
         evidence.append(("members", "the first rows of that list; they sort first by severity"))
+    if rule.key in _SUBSET_KEY_OF:
+        sub_rule, sub_key, _ = _SUBSET_KEY_OF[rule.key]
+        sub = len(_members(snap, sub_rule, now))
+        # The subset list can be short while its parent is complete; the value says so.
+        if any(r.key == sub_rule for r in incomplete(snap.coverage)):
+            sub_short = "at least "
+        evidence.insert(2, (sub_key, f"{sub_short}{sub}"))
     if rule.key in _UNOWNED:
         evidence.append(("owner_unknown", str(lowered)))
     if rule.key == "on_server":
@@ -423,8 +439,12 @@ def _rule_finding(rule: Rule, snap: Snapshot, now: datetime) -> Finding | None:
     severity = max((v.severity for v in variants), key=_SEV.index)
     title = variants[0].title if lowered == count else rule.title
     atleast = "at least " if short else ""
+    if sub and rule.key in _SUBSET_KEY_OF:
+        count_text = f"{atleast}{count}, {sub_short}{sub} of them {_SUBSET_KEY_OF[rule.key][2]}"
+    else:
+        count_text = f"{atleast}{count}"
     return _finding(
-        snap, f"{title}: {atleast}{count}", kind=FindingType.risk, severity=severity,
+        snap, f"{title}: {count_text}", kind=FindingType.risk, severity=severity,
         evidence=evidence, action=RecommendedAction(summary=rule.action))
 
 

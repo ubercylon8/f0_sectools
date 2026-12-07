@@ -12,7 +12,6 @@ import pytest
 from f0_agents_mcp import inventory, rules, tools
 from f0_agents_mcp.inventory import READS, Snapshot, SnapshotCache, merge_agent_table
 from f0_agents_mcp.records import AgentRecord, _safe_name, parse_defender_agents
-from f0_sectools_core.auth.graph import GraphError
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 ALL = frozenset(READS)
@@ -40,11 +39,18 @@ class _Fake:
         return []
 
     async def get(self, path, params=None):
-        if path.endswith("/owners"):
-            if self.owner_fail and self.owner_fail in path:
-                raise GraphError(self.status, "transient seeded-body")
-            return {"value": [{"userPrincipalName": "owner@example.test"}]}
         return {"value": []}
+
+    async def batch_get(self, urls, *, concurrency=4):
+        out = []
+        for u in urls:
+            if "/owners" not in u:
+                out.append((200, {"value": []}))
+            elif self.owner_fail and self.owner_fail in u:
+                out.append((self.status, {}))
+            else:
+                out.append((200, {"value": [{"userPrincipalName": "owner@example.test"}]}))
+        return out
 
 
 def _cloud_count(snap: Snapshot) -> int:

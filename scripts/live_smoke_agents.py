@@ -28,9 +28,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from f0_agents_mcp import tools
-from f0_agents_mcp.collect import AGENT_IDENTITY_PATH
+from f0_agents_mcp.collect import AGENT_IDENTITY_PATH, _people
 from f0_agents_mcp.inventory import READS, Snapshot, collect_snapshot
-from f0_agents_mcp.records import _as_obj
+from f0_agents_mcp.records import _as_obj, is_deleted_row, parse_defender_rows
 from f0_sectools_core.auth.config import PlatformConfig
 from f0_sectools_core.auth.env import load_platform_env
 from f0_sectools_core.auth.graph import GraphClient
@@ -45,13 +45,17 @@ HUNTING_PATH = "/security/runHuntingQuery"
 class Shapes:
     """What one collection saw on the wire, kept only by this script.
 
-    ``agent_rows`` are the raw ``AgentsInfo`` rows and ``identities`` the raw
-    agent-identity list; the package never keeps raw rows (the Snapshot holds
-    records only), so the script captures them in its own client wrapper.
+    ``agent_rows`` are the raw ``AgentsInfo`` rows, ``identities`` the raw
+    agent-identity list, and ``owner_results`` / ``sponsor_results`` the raw
+    (status, body) of each owners / sponsors batch item; the package never keeps
+    raw rows (the Snapshot holds records only), so the script captures them in its own
+    client wrapper.
     """
 
     agent_rows: list[Any] = field(default_factory=list)
     identities: list[Any] = field(default_factory=list)
+    owner_results: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
+    sponsor_results: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     graph_calls: int = 0
     hunting_calls: int = 0
     seconds: float = 0.0
@@ -72,6 +76,17 @@ class _Recording:
     async def get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         result: dict[str, Any] = await self._gc.get(path, params=params)
         return result
+
+    async def batch_get(
+        self, urls: list[str], *, concurrency: int = 4
+    ) -> list[tuple[int, dict[str, Any]]]:
+        results: list[tuple[int, dict[str, Any]]] = await self._gc.batch_get(
+            urls, concurrency=concurrency)
+        if urls and "/owners?" in urls[0]:
+            self._shapes.owner_results = list(results)
+        elif urls and "/sponsors?" in urls[0]:
+            self._shapes.sponsor_results = list(results)
+        return results
 
     async def get_all(self, path: str, params: dict[str, Any] | None = None) -> list[Any]:
         items: list[Any] = await self._gc.get_all(path, params=params)
@@ -126,6 +141,21 @@ def _shape_of(value: Any) -> str:
     return type(value).__name__
 
 
+def _has_people(item: tuple[int, dict[str, Any]]) -> bool:
+    status, body = item
+    return status == 200 and bool(_people(body))
+
+
+def _nameless(item: tuple[int, dict[str, Any]]) -> int:
+    """Objects in one answer that carry an id but neither name field."""
+    status, body = item
+    if status != 200:
+        return 0
+    return sum(1 for o in body.get("value") or []
+               if isinstance(o, dict) and not (o.get("userPrincipalName") or o.get("displayName"))
+               and o.get("id"))
+
+
 def format_shapes(snap: Snapshot, shapes: Shapes) -> str:
     """Counts and product vocabulary only: every line is safe to paste anywhere."""
     recs = snap.records
@@ -138,6 +168,7 @@ def format_shapes(snap: Snapshot, shapes: Shapes) -> str:
     mcp_shapes = Counter(
         _shape_of(i.get("mcpServers")) if isinstance(i, dict) else "no RawAgentInfo"
         for i in raw_info)
+    unreadable = parse_defender_rows(shapes.agent_rows)[1] - (len(shapes.agent_rows) - len(rows))
     ids = [r.agent_id for r in recs]
     sign_in = Counter("not read" if not r.last_sign_in else
                       "never" if r.last_sign_in == "never" else "dated" for r in entra)
@@ -154,6 +185,8 @@ def format_shapes(snap: Snapshot, shapes: Shapes) -> str:
                                              if r.source != "entra")),
         f"Agent table rows: {len(shapes.agent_rows)} ({len(shapes.agent_rows) - len(rows)} "
         "not an object)",
+        f"  left out as deleted: {sum(1 for r in rows if is_deleted_row(r))}; "
+        f"unreadable: {unreadable}",
         f"  with Name: {sum(1 for r in rows if r.get('Name'))}, "
         f"with AgentName: {sum(1 for r in rows if r.get('AgentName'))}",
         f"  with EntraAgentId: {len(with_entra)}; equal to a collected object id: "
@@ -166,6 +199,11 @@ def format_shapes(snap: Snapshot, shapes: Shapes) -> str:
         "Entra last_sign_in: " + _counts(sign_in),
         f"Agent identities listed: {len(shapes.identities)}; carrying an appId: "
         f"{sum(1 for i in shapes.identities if isinstance(i, dict) and i.get('appId'))}",
+        f"Owners: {sum(1 for i in shapes.owner_results if _has_people(i))} of "
+        f"{len(shapes.owner_results)} agent(s) have at least one; "
+        f"{sum(_nameless(i) for i in shapes.owner_results)} owner object(s) with no readable name",
+        f"Sponsors: {sum(1 for i in shapes.sponsor_results if _has_people(i))} of "
+        f"{len(shapes.sponsor_results)} agent identit(ies) have at least one",
     ]
     return "\n".join(lines)
 

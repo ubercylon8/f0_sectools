@@ -185,6 +185,9 @@ async def test_c2_a_503_on_one_read_is_not_a_missing_permission():
         async def get(self, path, params=None):
             return {"value": []}
 
+        async def batch_get(self, urls, *, concurrency=4):
+            return [(200, {"value": []}) for _ in urls]
+
     snap = await inventory.collect_snapshot(Fake(), now=NOW)
     assert snap.causes["grants"] == "error:503"
     assert "seeded-body-text" not in json.dumps(list(snap.notes))
@@ -209,6 +212,9 @@ async def test_c2_a_base_read_failure_marks_the_rest_not_attempted():
             raise GraphError(403, "denied seeded-body")
 
         async def get(self, path, params=None):
+            raise GraphError(403, "denied seeded-body")
+
+        async def batch_get(self, urls, *, concurrency=4):
             raise GraphError(403, "denied seeded-body")
 
     snap = await inventory.collect_snapshot(Fake(), now=NOW)
@@ -264,7 +270,7 @@ def test_i2_agent_identities_unread_makes_every_cloud_rule_at_least():
     s = _snap(_cloud(1, reach="role:Global Administrator"), coverage=cov)
     titles = _titles(tools.get_agent_summary(s, NOW))
     assert "Agent can take over the tenant: at least 1" in titles
-    assert "Unowned agent: at least 1" in titles
+    assert any(t.startswith("Unowned agent: at least 1") for t in titles)
 
 
 def test_i2_on_server_is_at_least_without_process_signals():
@@ -367,7 +373,9 @@ def test_minor7_created_date_note_is_not_rendered():
 
 
 def test_minor9_owner_without_a_name_is_not_an_owner_and_owner_is_capped():
-    assert collect._people({"value": [{"id": "x"}]}) == []
+    # An object with neither name nor id is not an owner. One with an id and no name
+    # is (see test_collect: Graph hides names the app may not read).
+    assert collect._people({"value": [{"displayName": None}, {}]}) == []
     many = [f"person-{i}@x.example" for i in range(40)]
     from f0_agents_mcp.records import accountable_party
     owner = accountable_party(many, [])

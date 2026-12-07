@@ -1,7 +1,11 @@
 """Offline tests for the agent collectors (fake Graph clients, no live platform)."""
 from __future__ import annotations
 
-from f0_agents_mcp import collect
+from datetime import UTC, datetime
+
+import pytest
+from f0_agents_mcp import collect, tools
+from f0_agents_mcp.inventory import Snapshot
 from f0_sectools_core.auth.graph import GraphError
 
 MS_TENANT = "f8cdef31-a31e-4b4a-93e4-5f571e91255a"
@@ -15,6 +19,9 @@ class _DeniedClient:
         raise GraphError(403, "Insufficient privileges")
 
     async def get_all(self, path, params=None):
+        raise GraphError(403, "Insufficient privileges")
+
+    async def batch_get(self, urls, *, concurrency=4):
         raise GraphError(403, "Insufficient privileges")
 
 
@@ -69,9 +76,12 @@ class _EntraFake:
 
     async def get(self, path, params=None):
         self._check(path)
-        if path.endswith("/sponsors"):
-            return {"value": [{"userPrincipalName": "sponsor@corp.local"}]}
         return {"value": []}
+
+    async def batch_get(self, urls, *, concurrency=4):
+        self._check(urls[0])
+        return [(200, {"value": [{"userPrincipalName": "sponsor@corp.local"}]}
+                 if "/sponsors" in u else {"value": []}) for u in urls]
 
 
 async def test_collect_entra_agents_merges_agent_identities_with_tagged_principals():
@@ -151,3 +161,159 @@ async def test_sign_in_read_denied_leaves_last_sign_in_empty_and_out_of_coverage
     assert _agent(records).last_sign_in == ""
     assert "sign_ins" not in coverage and "AuditLog.Read.All" in note
     assert {"principals", "roles", "app_permissions", "owners"} <= coverage
+
+
+# --- owners and sponsors are read in one batch ---------------------------------
+
+TEMPLATE = "/servicePrincipals/{id}/owners"
+SELECT = "?$select=id,userPrincipalName,displayName"
+
+
+class _BatchFake:
+    def __init__(self, answer):
+        self.answer, self.calls = answer, []
+
+    async def batch_get(self, urls, *, concurrency=4):
+        self.calls.append(list(urls))
+        return [self.answer(u) for u in urls]
+
+
+async def test_related_people_makes_one_batch_call_with_the_select():
+    ids = [f"sp-{i}" for i in range(45)]
+    fake = _BatchFake(lambda u: (200, {"value": [{"userPrincipalName": "o@corp.local"}]}))
+    found, failed = await collect._related_people(fake, ids, TEMPLATE)
+    assert fake.calls == [[TEMPLATE.format(id=i) + SELECT for i in ids]]
+    assert failed == {} and found["sp-44"] == ["o@corp.local"]
+
+
+async def test_related_people_one_failed_item_does_not_lose_the_others():
+    def answer(u):
+        if "sp-1/" in u:
+            return 403, {}
+        if "sp-2/" in u:
+            return 500, {}
+        return 200, {"value": [{"displayName": "Some Person"}]}
+
+    found, failed = await collect._related_people(
+        _BatchFake(answer), ["sp-0", "sp-1", "sp-2"], TEMPLATE)
+    assert failed == {"sp-1": "denied", "sp-2": "error:500"}
+    assert found == {"sp-0": ["Some Person"]}
+
+
+async def test_related_people_raises_with_the_most_frequent_cause_when_all_fail():
+    def answer(u):
+        return (403, {}) if "sp-0/" in u else (500, {})
+
+    with pytest.raises(collect.PeopleReadFailed) as err:
+        await collect._related_people(_BatchFake(answer), ["sp-0", "sp-1", "sp-2"], TEMPLATE)
+    assert err.value.cause == "error:500"
+
+
+def test_people_counts_a_named_user_and_a_nameless_object_with_an_id():
+    user = {"id": "u1", "userPrincipalName": "a@corp.local", "displayName": "A"}
+    group = {"id": "g1", "@odata.type": "#microsoft.graph.group",
+             "userPrincipalName": None, "displayName": None}
+    bare = {"id": "x1"}
+    assert collect._people({"value": [user, group, bare, {}, "text", {"id": ""}]}) == [
+        "a@corp.local", "group (name not readable)", "owner (name not readable)"]
+
+
+class _OnlyGroupSponsor(_EntraFake):
+    async def batch_get(self, urls, *, concurrency=4):
+        group = {"id": "g1", "@odata.type": "#microsoft.graph.group",
+                 "displayName": None, "userPrincipalName": None}
+        return [(200, {"value": [group]} if "/sponsors" in u else {"value": []}) for u in urls]
+
+
+async def test_an_agent_whose_only_sponsor_is_a_nameless_group_is_not_unowned():
+    got = await collect.read_entra(_OnlyGroupSponsor())
+    agent = next(r for r in got.records if r.agent_id == "sp-agent")
+    assert agent.owner != "unowned"
+    assert "group (name not readable)" in agent.owner
+
+
+async def test_related_people_a_200_without_a_value_list_is_a_failed_item():
+    def answer(u):
+        if "sp-0/" in u:
+            return 200, {}
+        if "sp-1/" in u:
+            return 200, {"value": None}
+        if "sp-2/" in u:
+            return 200, {"value": []}
+        return 200, {"value": [{"displayName": "Some Person"}]}
+
+    found, failed = await collect._related_people(
+        _BatchFake(answer), ["sp-0", "sp-1", "sp-2", "sp-3"], TEMPLATE)
+    assert failed == {"sp-0": "error:BadBody", "sp-1": "error:BadBody"}
+    assert "sp-0" not in found and "sp-1" not in found
+    assert found["sp-2"] == [] and found["sp-3"] == ["Some Person"]
+
+
+class _OwnersFake(_EntraFake):
+    """Owner answers come from ``owner_answer(url)``; ``extra`` adds tagged agents so
+    the owners read spans more than one batch."""
+
+    def __init__(self, owner_answer=None, raises=None, extra=0):
+        super().__init__()
+        self.owner_answer, self.raises, self.extra = owner_answer, raises, extra
+
+    async def get_all(self, path, params=None):
+        rows = await super().get_all(path, params)
+        if path == "/servicePrincipals":
+            rows = rows + [{"id": f"sp-x{i:02d}", "appId": f"app-x{i:02d}",
+                            "displayName": f"Bot {i}", "tags": ["power-virtual-agents-1"],
+                            "accountEnabled": True} for i in range(self.extra)]
+        return rows
+
+    async def batch_get(self, urls, *, concurrency=4):
+        if self.raises and "/owners" in urls[0]:
+            raise self.raises
+        out = []
+        for u in urls:
+            if "/owners" in u and self.owner_answer:
+                out.append(self.owner_answer(u))
+            else:
+                out.append((200, {"value": []}))
+        return out
+
+
+def _owned(u):
+    return 200, {"value": [{"userPrincipalName": "o@corp.local"}]}
+
+
+async def test_every_owners_item_failing_leaves_the_read_unread_and_owners_unknown():
+    got = await collect.read_entra(_OwnersFake(lambda u: (503, {})))
+    assert "owners" not in got.coverage
+    assert got.causes["owners"] == "error:503"
+    assert "principals" in got.coverage
+    assert got.records and all(r.owner == "unknown" for r in got.records)
+
+    snap = Snapshot(tuple(got.records), got.coverage, tuple(got.notes),
+                    "2026-12-06T12:00:00+00:00", causes=got.causes)
+    titles = [f.title for f in tools.get_agent_summary(
+        snap, datetime(2026, 12, 6, 12, 0, tzinfo=UTC))]
+    assert any(t.startswith("Unowned agent: not evaluated") for t in titles)
+    assert any(t.startswith("Unowned agent with reach: not evaluated") for t in titles)
+
+
+async def test_one_failed_owners_batch_costs_only_its_agents():
+    # 22 extra tagged agents plus the base ones: the sorted ids span two batches.
+    def answer(u):
+        return (503, {}) if u.split("/")[2] < "sp-x10" else _owned(u)
+
+    got = await collect.read_entra(_OwnersFake(answer, extra=22))
+    assert "owners" in got.coverage
+    by_id = {r.agent_id: r for r in got.records}
+    failed_ids = [i for i in by_id if i < "sp-x10"]
+    assert failed_ids and all(by_id[i].owner == "unknown" for i in failed_ids)
+    ok = [r for i, r in by_id.items() if i >= "sp-x10"]
+    assert ok and all(r.owner != "unknown" for r in ok)
+    assert any(n.startswith("entra owners:") and "call(s) failed" in n and "error:503" in n
+               for n in got.notes)
+
+
+async def test_a_non_graph_exception_from_batch_get_is_reported_by_class_name():
+    got = await collect.read_entra(_OwnersFake(raises=RuntimeError("boom")))
+    assert "owners" not in got.coverage
+    assert got.causes["owners"] == "error:RuntimeError"
+    assert all(r.owner == "unknown" for r in got.records)

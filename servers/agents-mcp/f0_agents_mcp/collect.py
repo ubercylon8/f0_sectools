@@ -7,7 +7,6 @@ hold an exception's message or a response body: those can carry secrets.
 """
 from __future__ import annotations
 
-import asyncio
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -140,13 +139,24 @@ async def collect_process_signals(gc: Any, days: int = 7) -> tuple[list[AgentRec
 
 
 def _people(page: dict[str, Any]) -> list[str]:
-    """Owner or sponsor names. An object with neither name field is not a person."""
+    """Owner or sponsor names.
+
+    Graph returns an object the app may not read in full (a group, without a
+    group-read permission) with its ``id`` and ``@odata.type`` but null names.
+    Dropping it would call an owned agent unowned, the unsafe direction, so an
+    object with an id and no name counts as ``<type> (name not readable)``.
+    Anything with neither a name nor an id is not counted.
+    """
     out = []
     for o in page.get("value") or []:
-        if isinstance(o, dict):
-            name = o.get("userPrincipalName") or o.get("displayName")
-            if name:
-                out.append(str(name))
+        if not isinstance(o, dict):
+            continue
+        name = o.get("userPrincipalName") or o.get("displayName")
+        if name:
+            out.append(str(name))
+        elif o.get("id"):
+            kind = str(o.get("@odata.type") or "").rsplit(".", 1)[-1].lower() or "owner"
+            out.append(f"{kind} (name not readable)")
     return out
 
 
@@ -161,31 +171,25 @@ class PeopleReadFailed(Exception):
 async def _related_people(
     gc: Any, ids: list[str], template: str
 ) -> tuple[dict[str, list[str]], dict[str, str]]:
-    """One small call per agent, a few at a time, for owners or sponsors.
+    """Owners or sponsors of every id, read in Graph JSON batches of 20.
 
     Returns (people by id, cause by id for each call that failed). One failed
-    call costs only that agent's answer. When there were calls and every one
+    item costs only that agent's answer. When there were calls and every one
     failed, raises ``PeopleReadFailed`` with the most frequent cause, so the
-    read as a whole is reported unread.
+    read as a whole is reported unread. A failure of the batch call itself
+    propagates to the caller's ``optional``.
     """
-    gate = asyncio.Semaphore(6)
-
-    async def one(sid: str) -> tuple[str, list[str] | None, str]:
-        try:
-            async with gate:
-                page = await gc.get(template.format(id=sid),
-                                    params={"$select": "userPrincipalName,displayName"})
-            return sid, _people(page), ""
-        except Exception as e:  # noqa: BLE001 — one call degrades to "unknown"
-            return sid, None, cause_of(e)
-
+    urls = [template.format(id=sid) + "?$select=id,userPrincipalName,displayName"
+            for sid in ids]
     found: dict[str, list[str]] = {}
     failed: dict[str, str] = {}
-    for sid, people, cause in await asyncio.gather(*(one(s) for s in ids)):
-        if people is None:
-            failed[sid] = cause
+    for sid, (status, body) in zip(ids, await gc.batch_get(urls) if urls else [], strict=True):
+        if status == 200 and isinstance(body.get("value"), list):
+            found[sid] = _people(body)
+        elif status == 200:  # a body that listed nothing is not "no owners"
+            failed[sid] = "error:BadBody"
         else:
-            found[sid] = people
+            failed[sid] = "denied" if status == 403 else f"error:{status}"
     if failed and not found:
         raise PeopleReadFailed(Counter(failed.values()).most_common(1)[0][0])
     return found, failed
