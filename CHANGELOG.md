@@ -19,7 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   risk read, `IdentityRiskEvent.Read.All` for detections, and a directory read
   (`Directory.Read.All`, already required, or `User.Read.All`) for the existence check;
   without the last two it says what it could not read.
-- **`f0-agents-mcp`, a tenth server (built, not yet live-validated)** — a read-only
+- **`f0-agents-mcp`, a tenth server (live-validated)** — a read-only
   inventory of the AI agents a tenant shows: `get_agent_summary` (counts and the
   risk rules that fire), `list_endpoint_agents` (AI tools found on devices),
   `list_cloud_agents` (agent identities and agent-tagged service principals) and
@@ -64,6 +64,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Scenarios that only use `attribution:` are sent and scored exactly as before.
 
 ### Changed
+- Docs: the user guide, the architecture pages and the setup pages now cover
+  `f0-agents-mcp` (workflow, FAQ and troubleshooting entries, diagrams, `.env`
+  lists).
+- **`f0-agents-mcp` reads owners and sponsors in batches** — one Graph JSON batch
+  carries 20 of the per-agent reads, so the owner and sponsor reads cost about a
+  tenth as many Graph calls as agents, where they cost two calls per agent.
+  `GraphClient.batch_get` in core does the batching: results in request
+  order, an item answered 429 is sent again after the longest `Retry-After`, and a
+  failed item costs only that agent's answer. A batch call that fails costs only
+  its own 20 agents' answers (owner unknown), and when every call fails the read
+  is reported as not read. The batched reads have contract tests; they have not
+  yet been run against a live tenant.
+- **The prompt and persona texts know the agent inventory** — the portable system
+  prompt lists it among the servers and gains one routing line (what is present and
+  configured, not what an agent did); the pi, opencode and Hermes identity texts name
+  it. The Hermes identity text also names Purview and Sentinel, which it lacked.
+- **`get_agent_summary` says which count is part of which** — `Unowned agent: 12,
+  5 of them with reach` and `Self-approving agent: 4, 1 of them on a server`. The
+  parent finding carries the subset number as evidence (`with_reach`, `on_server`)
+  and the subset finding names its parent (`subset_of`). Before, both lines pointed
+  at the same list call and a reader could not tell whether to add them.
 - **Three skills read the answer from the Entra tools** — `triage-incident-cross-platform`
   asks `get_user_risk` about the incident's account and reports its answers as
   different things ("not currently flagged" only for "No active risk"); `review-privileged-access`
@@ -119,6 +140,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   evidence of `get_incident`.
 
 ### Fixed
+- **`f0-agents-mcp`: an owner or sponsor the app may not read in full still counts**
+  — Graph returns such an object (for example a group, without a group-read
+  permission) with its id and null names. It was dropped, so an agent whose only
+  sponsor was a group read as unowned. It now reads as `group (name not readable)`.
+- **`f0-agents-mcp`: `Qwen Code` is a coding agent**, not kind `other`.
 - **ProjectAchilles `get_weak_techniques` dropped the worst technique.** A
   score of exactly 0 was sorted as 100, so the least-covered technique left the
   "lowest-scoring" list. A technique with no score at all is now shown as

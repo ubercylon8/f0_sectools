@@ -338,6 +338,29 @@ dns_web, office, identity, incident, and custom families, then cross-checks
 with `get_detection_coverage` — ingesting data with no analytics rules is
 collection, not detection.
 
+## Review the AI agents in the tenant (security engineer / CISO)
+
+> **Prompt:** "Which AI agents do we have, and which are a risk?"
+
+The `review-agent-inventory` skill starts with `get_agent_summary`: counts by
+kind and source, then one finding per risk rule with its count and the list call
+that shows its members. Every number in the answer comes from the summary, never
+from counting list rows. It then reads the members of each high rule that has
+any: `list_cloud_agents` with `risk` for unowned or privileged cloud agents,
+`list_endpoint_agents` with `risk` for agents that approve their own actions.
+`get_agent` is for the one agent whose full reach the answer must spell out.
+
+A good answer gives the counts as the summary states them (a title such as
+`Unowned agent: 12, 5 of them with reach` means 5 of the 12, never 17),
+names the highest-severity members, says "can" for reach and never "did", and
+says "not evaluated" for any rule whose input could not be read. It is an
+inventory: it shows what is present and configured, not what an agent did.
+
+> **Prompt:** "Which servers run a coding agent that approves its own actions?"
+
+The skill answers with `list_endpoint_agents` with `risk` `auto_approve`;
+servers sort first. Only devices onboarded to Defender appear.
+
 ## Cross-platform incident triage (SOC analyst / threat hunter)
 
 > **Prompt:** "Triage this Defender incident and give me the full picture."

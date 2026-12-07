@@ -63,6 +63,13 @@ def _snapshot() -> Snapshot:
                     causes={"sponsors": "denied", "grants": "error:503"})
 
 
+class _Unprintable:
+    """A name the parser cannot turn into text, so its row counts as unreadable."""
+
+    def __str__(self) -> str:
+        raise ValueError("seeded")
+
+
 def _shapes() -> Shapes:
     rows = [
         {"AgentId": "ag_1.x:y", "Name": "Invented Bot", "EntraAgentId": "SP-SEEDED-0001",
@@ -71,10 +78,17 @@ def _shapes() -> Shapes:
          "RawAgentInfo": json.dumps({"mcpServers": {"files": {}}})},
         {"AgentId": "a3", "Name": "x", "RawAgentInfo": {"mcpServers": "not json"}},
         {"AgentId": "a4", "Name": "x", "RawAgentInfo": {}},
+        {"AgentId": "a5", "Name": "gone", "LifecycleStatus": "Deleted"},
+        {"AgentId": "a6", "Name": _Unprintable()},
         "not a row",
     ]
+    named = {"userPrincipalName": "owner@example.test"}
+    hidden = {"id": "g1", "@odata.type": "#microsoft.graph.group", "displayName": None}
     return Shapes(agent_rows=rows, identities=[{"id": "i1", "appId": "a"}, {"id": "i2"}],
-                  graph_calls=12, hunting_calls=2, seconds=3.25)
+                  graph_calls=12, hunting_calls=2, seconds=3.25,
+                  owner_results=[(200, {"value": [named]}), (200, {"value": [hidden, hidden]}),
+                                 (200, {"value": []}), (403, {})],
+                  sponsor_results=[(200, {"value": [hidden]}), (500, {})])
 
 
 def test_shape_report_answers_the_live_questions_with_counts_only():
@@ -85,15 +99,17 @@ def test_shape_report_answers_the_live_questions_with_counts_only():
     assert "not read: sponsors (denied), grants (error:503)" in out
     assert "by source: defender_agents=1, endpoint_process=1, entra=3" in out
     assert "device types: Server=1, Workstation=1" in out
-    assert "Agent table rows: 5 (1 not an object)" in out
-    assert "with Name: 3, with AgentName: 1" in out
+    assert "Agent table rows: 7 (1 not an object)\n  left out as deleted: 1; unreadable: 1" in out
+    assert "with Name: 5, with AgentName: 1" in out
     assert ("with EntraAgentId: 2; equal to a collected object id: 1, "
             "to a collected appId: 1") in out
-    assert "mcpServers shape: absent=1, dict=1, list=1, str=1" in out
+    assert "mcpServers shape: absent=1, dict=1, list=1, no RawAgentInfo=2, str=1" in out
     assert "the get_agent echo rule accepts 4" in out
     assert "characters: letters, digits, hyphen, underscore, dot, colon; max length 14" in out
     assert "Entra last_sign_in: dated=1, never=1, not read=1" in out
-    assert "Agent identities listed: 2; carrying an appId: 1" in out
+    assert ("Agent identities listed: 2; carrying an appId: 1\n"
+            "Owners: 2 of 4 agent(s) have at least one; 2 owner object(s) with no readable name\n"
+            "Sponsors: 1 of 2 agent identit(ies) have at least one") in out
 
 
 def test_id_classes_names_classes_not_ids():
@@ -146,3 +162,16 @@ async def test_request_counter_splits_hunting_from_graph_calls():
     await client._request("GET", "/servicePrincipals", params={})
     await client._request("GET", "https://graph.microsoft.com/v1.0/next-page")
     assert (shapes.hunting_calls, shapes.graph_calls) == (1, 2)
+
+
+async def test_recording_client_keeps_owner_and_sponsor_results():
+    class Fake:
+        async def batch_get(self, urls, *, concurrency=4):
+            return [(200, {"value": []}) for _ in urls]
+
+    shapes = Shapes()
+    rec = _Recording(Fake(), shapes)
+    await rec.batch_get(["/servicePrincipals/a/owners?$select=id"])
+    await rec.batch_get(["/servicePrincipals/a/microsoft.graph.agentIdentity/sponsors?$select=id",
+                         "/servicePrincipals/b/microsoft.graph.agentIdentity/sponsors?$select=id"])
+    assert len(shapes.owner_results) == 1 and len(shapes.sponsor_results) == 2

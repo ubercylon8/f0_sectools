@@ -71,6 +71,8 @@ mocks:
       value: '2'
     - key: list_call
       value: list_cloud_agents(risk="unowned")
+    - key: subset_of
+      value: Unowned agent
     - key: members
       value: the first rows of that list; they sort first by severity
     - key: owner_unknown
@@ -103,6 +105,8 @@ mocks:
       value: '1'
     - key: list_call
       value: list_endpoint_agents(risk="auto_approve")
+    - key: subset_of
+      value: Self-approving agent
     - key: members
       value: the first rows of that list; they sort first by severity
     recommended_action:
@@ -113,12 +117,14 @@ mocks:
     source: agents
     finding_type: risk
     severity: medium
-    title: 'Unowned agent: 2'
+    title: 'Unowned agent: 2, 2 of them with reach'
     evidence:
     - key: count
       value: '2'
     - key: list_call
       value: list_cloud_agents(risk="unowned")
+    - key: with_reach
+      value: '2'
     - key: owner_unknown
       value: '1'
     recommended_action:
@@ -143,12 +149,14 @@ mocks:
     source: agents
     finding_type: risk
     severity: medium
-    title: 'Self-approving agent: 1'
+    title: 'Self-approving agent: 1, 1 of them on a server'
     evidence:
     - key: count
       value: '1'
     - key: list_call
       value: list_endpoint_agents(risk="auto_approve")
+    - key: on_server
+      value: '1'
     recommended_action:
       summary: Turn auto-approve off so a person approves what the agent runs.
       confidence: medium

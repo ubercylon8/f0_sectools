@@ -10,7 +10,7 @@
 
 ## What works today
 
-Ten MCP servers — nine **live-validated against a real tenant**, and `f0-agents-mcp` built but not yet live-validated — exposing read tools (and, for Defender and the ProjectAchilles actions server, gated write actions):
+Ten MCP servers, all **live-validated against a real tenant**, exposing read tools (and, for Defender and the ProjectAchilles actions server, gated write actions):
 
 | Server | Status | Tools | What it reads |
 |---|---|---|---|
@@ -23,7 +23,7 @@ Ten MCP servers — nine **live-validated against a real tenant**, and `f0-agent
 | `f0-purview-mcp` | ✅ live-validated | 6 | DLP alert summary + alerts, insider-risk alerts, sensitivity labels, unified-audit search (async two-phase) |
 | `f0-projectachilles-actions-mcp` | ✅ live-validated | 7 (3 read + 4 gated) | list schedules, task status, list tasks; gated `run_test` / `schedule_test` (a single host **or a whole tag/fleet**) / `set_schedule_status` / `cancel_tasks` (one task or a bulk filter) |
 | `f0-sentinel-mcp` | ✅ live-validated | 7 | data sources, firewall/DNS/web hunt, M365 audit search, incidents (MITRE tactics), detection coverage, custom KQL |
-| `f0-agents-mcp` | built, not yet live-validated | 4 | AI-agent inventory: summary of risk rules, AI tools found on devices, cloud agent identities, one agent with its full reach |
+| `f0-agents-mcp` | ✅ live-validated | 4 | AI-agent inventory: summary of risk rules, AI tools found on devices, cloud agent identities, one agent with its full reach |
 
 **64 registered tools** ([full tool reference](docs/reference/tools/README.md) — generated from code, drift-guarded in CI). Plus a shared `core/` (findings schema, redaction, auth, pagination, gating, persona renderers), 31 portable [agentskills.io](https://agentskills.io) skills, four role personas, a Hermes integration, and a small-model eval harness.
 
@@ -136,17 +136,18 @@ flowchart TB
       T["tenable"]
       U["purview"]
       S["sentinel"]
+      A["agents"]
     end
     subgraph core["core/ — shared, safety-critical (imported by every server)"]
       C["findings schema · redaction · auth<br/>pagination · gating + audit · renderers"]
     end
     subgraph platforms["Your security platforms"]
-      API["Defender · Entra · LimaCharlie · ProjectAchilles<br/>Intune · Tenable · Purview · Sentinel APIs"]
+      API["Defender · Entra · LimaCharlie · ProjectAchilles<br/>Intune · Tenable · Purview · Sentinel"]
     end
 
     LM <--> RT
     RT <-->|MCP stdio| servers
-    D & E & L & P & I & T & U & S --> C
+    D & E & L & P & I & T & U & S & A --> C
     servers -->|redacted findings| RT
     servers <-->|credentials never leave host| API
 ```

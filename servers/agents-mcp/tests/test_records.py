@@ -59,6 +59,18 @@ def test_classify_product_groups_known_products():
     assert inv.classify_product("Something New") == "other"
 
 
+def test_classify_product_covers_the_names_a_live_run_showed():
+    coding = ["Qwen Code", "Claude Code", "Codex CLI", "VSCode Codex Extension",
+              "VSCode Claude Code Extension", "VSCode GitHub Copilot Extension",
+              "Antigravity Desktop", "OpenCode"]
+    chat = ["Claude Desktop", "ChatGPT Classic", "Perplexity Desktop"]
+    runner = ["Ollama Desktop", "LM Studio", "VS Code Windows AI Studio Extension",
+              "VS Code AI Foundry Extension"]
+    for kind, names in (("coding_agent", coding), ("chat_app", chat), ("model_runner", runner)):
+        for name in names:
+            assert inv.classify_product(name) == kind, name
+
+
 def test_parse_defender_agents_maps_the_live_shape():
     [rec] = inv.parse_defender_agents([_defender_row()])
     assert rec.source == "defender_agents"

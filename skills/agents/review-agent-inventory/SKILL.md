@@ -46,6 +46,9 @@ What the values mean:
   server, nobody is watching those runs.
 - **owner** is the person responsible; a sponsor counts as an owner for the unowned
   rules. `unowned` means no owner and no sponsor were found.
+- **"N of them"** in a summary title (`Unowned agent: 12, 5 of them with reach`)
+  means the second number is part of the first. Report 12 unowned agents, 5 of
+  which have reach. Never add the two.
 - **reach** is what an agent could do (directory roles, application permissions,
   delegated grants), not what it did. Say "can", not "did". The tool servers an
   agent is connected to are shown too, but they do not make an agent "with reach".

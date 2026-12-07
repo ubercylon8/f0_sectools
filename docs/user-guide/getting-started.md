@@ -42,6 +42,11 @@ cp servers/defender-mcp/.env.defender.example .env.defender   # fill in values
 cp servers/entra-mcp/.env.entra.example       .env.entra      # fill in values
 ```
 
+Every other server works the same way: copy its template from
+`servers/<platform>-mcp/` (for example
+`servers/agents-mcp/.env.agents.example` to `.env.agents` for the AI-agent
+inventory). You only need the ones you run.
+
 The `.env.*.example` files document the exact Microsoft Graph **application
 permissions** each server needs (read-only, admin consent). A missing permission
 or license doesn't crash anything — the tool returns a `posture` finding telling

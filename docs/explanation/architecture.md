@@ -40,17 +40,18 @@ flowchart TB
       T["tenable"]
       U["purview"]
       N["sentinel"]
+      A["agents"]
     end
     subgraph core["core/ — shared, safety-critical (imported by every server)"]
       C["findings schema · redaction · auth<br/>pagination · gating + audit · renderers"]
     end
     subgraph platforms["Your security platforms"]
-      API["Defender · Entra · LimaCharlie · ProjectAchilles<br/>Intune · Tenable · Purview · Sentinel APIs"]
+      API["Defender · Entra · LimaCharlie · ProjectAchilles<br/>Intune · Tenable · Purview · Sentinel"]
     end
 
     LM <--> RT
     RT <-->|MCP stdio| servers
-    D & E & L & P & I & T & U & N --> C
+    D & E & L & P & I & T & U & N & A --> C
     servers -->|redacted findings| RT
     servers <-->|credentials never leave host| API
 ```
@@ -101,7 +102,7 @@ Three things to notice:
 
 ```mermaid
 flowchart LR
-    subgraph servers["servers/ (9 thin adapters)"]
+    subgraph servers["servers/ (10 thin adapters)"]
       direction TB
       S1["defender-mcp"]
       S2["entra-mcp"]
@@ -112,6 +113,7 @@ flowchart LR
       S7["tenable-mcp"]
       S8["purview-mcp"]
       S9["sentinel-mcp"]
+      S10["agents-mcp"]
     end
     subgraph core["core/f0_sectools_core"]
       direction TB
@@ -127,7 +129,7 @@ flowchart LR
     EV["evals/ — callability harness"]
     SC["scripts/ — smoke tests, confirm_action.py"]
 
-    S1 & S2 & S3 & S4 & S5 & S6 & S7 & S8 & S9 --> core
+    S1 & S2 & S3 & S4 & S5 & S6 & S7 & S8 & S9 & S10 --> core
     EV -.imports tool registries.-> servers
     SC -.operator side of gating.-> GATE
 ```
@@ -170,14 +172,15 @@ servers/<platform>-mcp/
 ```
 
 Three auth models are proven without any `core/` change: Microsoft Graph OAuth
-client-credentials (Defender, Entra, Intune, Purview), a synchronous vendor SDK
+client-credentials (Defender, Entra, Intune, Purview, Agents), a synchronous vendor SDK
 (LimaCharlie), and a static Bearer REST key (ProjectAchilles, Tenable's
 `X-ApiKeys`).
 
 ## Layers above the servers
 
-- **Skills** (`skills/`) — 25 portable [agentskills.io](https://agentskills.io)
-  playbooks that orchestrate the tools (triage an incident, review posture,
+- **Skills** (`skills/`) — portable [agentskills.io](https://agentskills.io)
+  playbooks (the [generated catalog](../reference/skills.md) lists them) that
+  orchestrate the tools (triage an incident, review posture,
   close the offensive↔defensive loop). One set, no per-runtime forks.
 - **Personas** — four role lenses (CISO, threat hunter, detection engineer,
   security engineer) shaping which tools/skills the agent favours and how it

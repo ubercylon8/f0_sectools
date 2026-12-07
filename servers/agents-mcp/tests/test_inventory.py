@@ -116,6 +116,10 @@ class _Fake:
         self._check(path)
         return {"value": []}
 
+    async def batch_get(self, urls, *, concurrency=4):
+        self._check(urls[0])
+        return [(200, {"value": []}) for _ in urls]
+
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 

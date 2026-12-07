@@ -43,12 +43,40 @@ cloud model, which is the privacy point. See
 
 ## Which platforms are supported today?
 
-Nine live-validated servers (plus one built, not yet live-validated: the AI-agent inventory): Microsoft Defender XDR, Entra ID, LimaCharlie,
+Ten live-validated servers: Microsoft Defender XDR, Entra ID, LimaCharlie,
 ProjectAchilles (read + gated actions), Intune, Tenable VM, Microsoft
-Purview, and Microsoft Sentinel — [tool reference](../reference/tools/README.md).
+Purview, Microsoft Sentinel, and the AI-agent inventory (Defender + Entra) — [tool reference](../reference/tools/README.md).
 Planned (Wazuh, Elastic, Splunk, CrowdStrike, SentinelOne, Sophos, MISP,
 TheHive, OpenCTI): see the roadmap table in [CLAUDE.md](../../CLAUDE.md#platform-integrations);
 contributions follow the recipe in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+## Can I see which hosts run Claude Code, Codex or Copilot?
+
+Yes. The endpoint half of the agent inventory (`list_endpoint_agents`) lists the
+AI tools Defender discovers on devices. Each row gives the product and version,
+the account that runs it, the device and whether it is a server or a
+workstation, whether the tool approves its own actions, the names of the MCP
+tool servers it has configured, and when it was last seen. Only devices
+onboarded to Defender appear. It needs the `ThreatHunting.Read.All` application
+permission.
+
+## Does the agent inventory show what an agent did?
+
+No. It shows presence and configuration: which tools are there and which tool
+servers they are set up to use. It does not show which tools were called, which
+commands ran or which files were touched. Activity is a hunting question; use
+the hunt tools on the Defender server.
+
+## What does the agent inventory not show?
+
+- Devices that are not onboarded to Defender.
+- An application that acts as an agent but is not tagged as one in Entra.
+- Agents outside Microsoft, unless they sign in through an Entra identity tagged
+  as an agent.
+- AI used in a browser.
+- An agent that runs with a person's own credentials or an API key: it looks
+  like that person.
+- What an agent did (see above).
 
 ## Why only ~6 tools per platform when the vendor API has hundreds?
 

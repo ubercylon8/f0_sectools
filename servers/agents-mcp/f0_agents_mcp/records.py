@@ -25,7 +25,7 @@ _AGENT_TAG_MARKERS = (
 # "Claude Desktop").
 _KIND_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("coding_agent", ("copilot", "claude code", "codex", "cline", "antigravity",
-                      "gemini code", "opencode", "cursor", "aider")),
+                      "gemini code", "qwen code", "opencode", "cursor", "aider")),
     ("model_runner", ("ollama", "lm studio", "ai studio", "ai foundry", "ai toolkit")),
     ("chat_app", ("desktop", "chatgpt", "perplexity", "claude")),
     ("automation", ("n8n", "agent framework", "mcp server", "local chat ui")),
@@ -138,9 +138,14 @@ def _flag(value: Any) -> str:
     return low if low in ("true", "false") else "unknown"
 
 
+def is_deleted_row(row: dict[str, Any]) -> bool:
+    """True for an agent-table row the table marks as deleted (the case is ignored)."""
+    return str(row.get("LifecycleStatus") or "").lower() == "deleted"
+
+
 def _defender_row(row: dict[str, Any]) -> AgentRecord | None:
     """One agent-table row as a record; None for a deleted agent."""
-    if str(row.get("LifecycleStatus") or "").lower() == "deleted":
+    if is_deleted_row(row):
         return None
     raw = _as_obj(row.get("RawAgentInfo")) or {}
     raw = raw if isinstance(raw, dict) else {}

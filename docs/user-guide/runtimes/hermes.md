@@ -44,6 +44,7 @@ Hermes profiles let you install f0_sectools in one command. The recommended path
    cp servers/tenable-mcp/.env.tenable.example .env.tenable
    cp servers/purview-mcp/.env.purview.example .env.purview
    cp servers/sentinel-mcp/.env.sentinel.example .env.sentinel
+   cp servers/agents-mcp/.env.agents.example .env.agents
    ```
    No credentials are stored in Hermes — the MCP servers load them from these files at the repo root.
 

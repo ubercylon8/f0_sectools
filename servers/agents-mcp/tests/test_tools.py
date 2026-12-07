@@ -303,3 +303,96 @@ def test_empty_snapshot_says_no_agents_found_not_nothing():
     assert "process signals" in _ev(first, "read")
     complete = tools.get_agent_summary(_snap(), NOW)[0]
     assert complete.title == "No agents found" and re.search("none", _ev(complete, "not_read"))
+
+
+def _risk(out, title_start):
+    return next(x for x in out if x.title.startswith(title_start))
+
+
+def _keys(f):
+    return [e.key for e in f.evidence]
+
+
+def test_unowned_title_and_evidence_say_the_reach_count_is_part_of_it():
+    snap = _snap(*(_cloud(i, owner="unowned") for i in range(3)),
+                 *(_cloud(i, owner="unowned", reach=ADMIN) for i in range(3, 5)))
+    out = tools.get_agent_summary(snap, NOW)
+    parent = _risk(out, "Unowned agent:")
+    assert parent.title == "Unowned agent: 5, 2 of them with reach"
+    assert _ev(parent, "with_reach") == "2" and _ev(parent, "count") == "5"
+    assert _ev(_risk(out, "Unowned agent with reach"), "subset_of") == "Unowned agent"
+
+
+def test_self_approving_title_and_evidence_say_the_server_count_is_part_of_it():
+    snap = _snap(*(_endpoint(i, auto_approve="true") for i in range(3)),
+                 _endpoint(3, auto_approve="true", device_type="Server"))
+    out = tools.get_agent_summary(snap, NOW)
+    parent = _risk(out, "Self-approving agent:")
+    assert parent.title == "Self-approving agent: 4, 1 of them on a server"
+    assert _ev(parent, "on_server") == "1" and _ev(parent, "count") == "4"
+    assert _ev(_risk(out, "Self-approving agent on a server"),
+               "subset_of") == "Self-approving agent"
+
+
+def test_parent_title_is_unchanged_when_no_member_is_in_the_subset():
+    snap = _snap(*(_cloud(i, owner="unowned") for i in range(3)))
+    parent = _risk(tools.get_agent_summary(snap, NOW), "Unowned agent:")
+    assert parent.title == "Unowned agent: 3" and _ev(parent, "with_reach") == "0"
+    snap = _snap(_endpoint(1, auto_approve="true"))
+    parent = _risk(tools.get_agent_summary(snap, NOW), "Self-approving agent:")
+    assert parent.title == "Self-approving agent: 1" and _ev(parent, "on_server") == "0"
+
+
+def test_parent_title_says_at_least_for_a_short_subset_list():
+    snap = _snap(_cloud(1, owner="unowned"), _cloud(2, owner="unowned", reach=ADMIN),
+                 coverage=ALL - {"grants"})
+    parent = _risk(tools.get_agent_summary(snap, NOW), "Unowned agent:")
+    assert parent.title == "Unowned agent: 2, at least 1 of them with reach"
+    assert _ev(parent, "with_reach") == "at least 1"
+
+
+def test_owner_unknown_title_still_names_the_subset():
+    snap = _snap(_cloud(1, owner="unowned", reach=ADMIN), _cloud(2, owner="unowned"),
+                 coverage=ALL - {"sponsors"})
+    parent = _risk(tools.get_agent_summary(snap, NOW), "Unowned agent (owner unknown)")
+    assert parent.title == "Unowned agent (owner unknown): 2, 1 of them with reach"
+
+
+def test_evidence_order_puts_the_new_pair_right_after_list_call():
+    snap = _snap(_cloud(1, owner="unowned", reach=ADMIN),
+                 _endpoint(2, auto_approve="true", device_type="Server"))
+    out = tools.get_agent_summary(snap, NOW)
+    assert _keys(_risk(out, "Unowned agent:"))[:3] == ["count", "list_call", "with_reach"]
+    assert _keys(_risk(out, "Self-approving agent:"))[:3] == ["count", "list_call", "on_server"]
+    assert _keys(_risk(out, "Unowned agent with reach"))[:4] == [
+        "count", "list_call", "subset_of", "members"]
+    assert _keys(_risk(out, "Self-approving agent on a server"))[:4] == [
+        "count", "list_call", "subset_of", "members"]
+
+
+def test_zero_reach_members_with_reach_reads_missing_is_at_least_zero():
+    snap = _snap(_cloud(1, owner="unowned"), _cloud(2, owner="unowned"),
+                 coverage=ALL - {"grants"})
+    parent = _risk(tools.get_agent_summary(snap, NOW), "Unowned agent:")
+    assert parent.title == "Unowned agent: 2" and _ev(parent, "with_reach") == "at least 0"
+
+
+def test_pair_values_are_plain_numbers_when_every_read_succeeded():
+    # test_unowned_title_and_evidence_... and test_self_approving_title_and_evidence_...
+    # pin "2" and "1" the same way; this adds the zero case with full coverage.
+    out = tools.get_agent_summary(_snap(_cloud(1, owner="unowned"),
+                                        _endpoint(2, auto_approve="true")), NOW)
+    assert _ev(_risk(out, "Unowned agent:"), "with_reach") == "0"
+    assert _ev(_risk(out, "Self-approving agent:"), "on_server") == "0"
+
+
+def test_none_found_findings_still_carry_the_pair():
+    # Without the identity read both cloud rules are short; with no cloud agents they find none.
+    snap = _snap(_endpoint(1), coverage=ALL - {"agent_identities"})
+    out = tools.get_agent_summary(snap, NOW)
+    parent = _risk(out, "Unowned agent: none found")
+    assert _ev(parent, "with_reach") == "at least 0"
+    assert _keys(parent)[:3] == ["count", "list_call", "with_reach"]
+    subset = _risk(out, "Unowned agent with reach: none found")
+    assert _ev(subset, "subset_of") == "Unowned agent"
+    # The endpoint rules have no partial reads, so their "none found" finding cannot occur.
