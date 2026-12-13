@@ -1,13 +1,13 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
     "python_full_version == '3.14.*'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten'",
-    "(python_full_version < '3.13' and sys_platform != 'emscripten') or (python_full_version < '3.12' and sys_platform == 'emscripten')",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version < '3.12' or (python_full_version == '3.12.*' and sys_platform != 'emscripten')",
 ]
 
 [manifest]
@@ -943,8 +943,8 @@ name = "httpcore2"
 version = "2.18.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "python_full_version < '3.12' or python_full_version >= '3.14' or sys_platform != 'emscripten'" },
-    { name = "truststore", marker = "python_full_version < '3.12' or python_full_version >= '3.14' or sys_platform != 'emscripten'" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/05/38/48d4836fd8711f0ab56f33a4018dcd1a3bea4ba783780c8750f4c2ecbd62/httpcore2-2.18.0.tar.gz", hash = "sha256:b1214ec379c7f96d8c7c587fb4d7fe13489c399899705c2f2d99a1a1051d3e18", size = 72522, upload-time = "2026-12-04T11:08:49.627Z" }
 wheels = [
@@ -1167,7 +1167,7 @@ wheels = [
 
 [[package]]
 name = "limacharlie"
-version = "5.16.0"
+version = "5.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -1183,9 +1183,9 @@ dependencies = [
     { name = "termcolor" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/59/8f/0b6202b61864c844b396e160fcbf99d4ed622c4d9532089d7219263dd516/limacharlie-5.16.0.tar.gz", hash = "sha256:26f684f3a1fac54f4f241b6ef338b9aa31420cfdda7a1660ba66b7172fdf16ff", size = 1273506, upload-time = "2026-12-02T16:18:09.655Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a0/52/d2ae7f23d4ac86ac254b597aae25ece87cd50349918813b6e27dca3d185c/limacharlie-5.17.0.tar.gz", hash = "sha256:1a7226bc435eda213f8e24c1cf0b6ef9bdba5b749e91a5d2852379d7a395e466", size = 1300019, upload-time = "2026-12-06T16:09:40.947Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6d/9e/ff5dc1c1093e43f835f2baf39d078e13e47a2e61b4bb673ba8c561a0e1c1/limacharlie-5.16.0-py3-none-any.whl", hash = "sha256:567b7d421df8613ef13d719fb82b06938f730056e4c8d223701929f5b0538075", size = 700836, upload-time = "2026-12-02T16:18:07.828Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/7c/edcdb7245c15fb0bb3152307b797f9ca930f55a5a70901c755fc8c5371ec/limacharlie-5.17.0-py3-none-any.whl", hash = "sha256:1b81d6ff4a32dfa1f4503774d5d4797e1bb4b576d5df521ea744491d1122e19b", size = 714831, upload-time = "2026-12-06T16:09:38.974Z" },
 ]
 
 [[package]]
