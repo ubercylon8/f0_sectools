@@ -1,8 +1,9 @@
 # Design: an opt-in boundary for running the tools behind a cloud model
 
-**Status:** draft, awaiting the operator's approval. Nothing is built. A builder
-read it against the code on 2026-12-19; the answers to that builder's questions
-are in the text and listed as calls 9 to 14.
+**Status:** approved by the operator on 2026-12-19, with the guarantees scoped
+to the MCP tool surface (call 9) and calls 1 to 14 standing as written. Nothing
+is built. A builder read it against the code the same day; the answers to that
+builder's questions are in the text and listed as calls 9 to 14.
 **Date:** 2026-12-19
 **Asked for as:** a "frontier model mode" the operator can switch on in
 exceptional situations.
@@ -286,8 +287,8 @@ Answers to the builder's questions:
 
 9. **The guarantees are scoped to the MCP tool surface,** with the three small
    additions listed under "What the mode covers". Covering the scripts would
-   about double the work and still not bind a model with a shell. *This one is
-   put to the operator directly.*
+   about double the work and still not bind a model with a shell. Confirmed by
+   the operator on 2026-12-19.
 10. **A gated tool refuses on the first call,** before any platform read.
 11. **"None in any server" means no safety logic in a server.** The five gated
     call sites and the ten `main()` functions change to call core.
