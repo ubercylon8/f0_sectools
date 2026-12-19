@@ -98,7 +98,7 @@ Used by skills: [`review-privileged-access`](../../../skills/entra/privileged-ac
 
 ## `list_sign_ins`
 
-Entra sign-in log, newest first: who signed in, from which address and country, to which application, and whether it succeeded. Filter by `user` (sign-in name or object id) or `ip_address`. The first finding is a summary with counts. Use for one account's or one address's sign-in history; use list_risk_detections for what Identity Protection flagged.
+Entra sign-in log, newest first: who signed in, from which address and country, to which application, and whether it succeeded. Filter by `user` (sign-in name or object id) or `ip_address`. The first finding is a summary with counts. Use for one account's or one address's sign-in history; use list_risk_detections for what Identity Protection flagged. Cloud sign-ins only: for logons on a device, use the Defender hunt tool.
 
 | Parameter | Type | Default |
 |---|---|---|
