@@ -182,7 +182,10 @@ def _present(value: Any) -> bool:
     """A condition field is set: a non-empty list or string, or an object with anything set."""
     if isinstance(value, dict):
         return any(_present(v) for v in value.values())
-    if isinstance(value, (list, str)):
+    if isinstance(value, str):
+        # Graph spells "nothing set" as the string "none" on some fields (transferMethods).
+        return value.strip().lower() not in ("", "none")
+    if isinstance(value, list):
         return bool(value)
     return value is not None and value is not False
 
@@ -640,12 +643,24 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
         try:
             record = await _risk_record_by_id(gc, found_id)
         except GraphError as e:
-            finding = map_graph_error(
-                e, "entra", "IdentityRiskyUser.Read.All", "Entra risky users"
-            )
-            if finding:
-                return [finding]
-            raise
+            # Keep what is known: the user exists and the by-name read found no record.
+            # The same permission had just worked for that read, so a 403 here is not
+            # reported as that permission missing.
+            how = "was not permitted" if e.status == 403 else "failed"
+            return [
+                _posture(
+                    f"No risk record found for {_shown(name)} by sign-in name; "
+                    f"the re-check by object id {how}",
+                    [
+                        Evidence(key="risk_state", value="none"),
+                        Evidence(
+                            key="risk_recheck",
+                            value="not permitted" if e.status == 403 else "failed",
+                        ),
+                    ],
+                    Entity(kind=EntityKind.user, id=found_id, name=name),
+                )
+            ]
         if record is not None:
             return await _record_answer(gc, record, name, found_id)
     return [

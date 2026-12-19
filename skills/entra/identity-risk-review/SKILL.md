@@ -19,7 +19,7 @@ now", "any impossible-travel sign-ins", "review our identity risk". Uses the
 ## Tools
 
 Base tool names (runtime may prefix — see the Entra server README):
-`list_risky_users`, `list_risk_detections`. Read-only.
+`list_risky_users`, `list_risk_detections`, `get_user_risk`. Read-only.
 
 ## Procedure
 
@@ -60,5 +60,5 @@ Base tool names (runtime may prefix — see the Entra server README):
 
 ## Verification
 
-Every named user and detection traces to a `list_risky_users` /
-`list_risk_detections` finding. Counts match the tool output.
+Every named user and detection traces to a `list_risky_users`,
+`list_risk_detections` or `get_user_risk` finding. Counts match the tool output.

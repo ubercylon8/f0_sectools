@@ -1373,3 +1373,51 @@ async def test_at_risk_answer_says_when_the_detections_were_not_read():
             findings = await get_user_risk(gc, "ada@corp.example")
     assert "detections were not read" in findings[0].recommended_action.summary
     assert "password reset" in findings[0].recommended_action.summary
+
+
+# --- identity depth, task 1: follow-ups ---------------------------------------
+
+async def _risk_with_a_failing_recheck(status: int):
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": [
+            {"id": UID, "userPrincipalName": "ada@corp.example"}]}))
+        router.get(RISKY + "/" + UID).mock(
+            return_value=httpx.Response(status, json={"error": {"message": "x"}},
+                                        headers={"Retry-After": "0"})
+        )
+        async with GraphClient(CFG) as gc:
+            return await get_user_risk(gc, "ADA@corp.example")
+
+
+@pytest.mark.asyncio
+async def test_user_risk_keeps_its_answer_when_the_recheck_is_denied():
+    findings = await _risk_with_a_failing_recheck(403)
+    assert len(findings) == 1
+    f = findings[0]
+    assert f.title == (
+        "No risk record found for ada@corp.example by sign-in name; "
+        "the re-check by object id was not permitted"
+    )
+    assert _ev(f)["risk_state"] == "none" and _ev(f)["risk_recheck"] == "not permitted"
+    assert f.entity.id == UID and f.entity.name == "ada@corp.example"
+    # the read of that permission had just worked: it must not be named as missing
+    assert "IdentityRiskyUser" not in f.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_user_risk_keeps_its_answer_when_the_recheck_fails():
+    findings = await _risk_with_a_failing_recheck(500)
+    f = findings[0]
+    assert f.title.endswith("the re-check by object id failed")
+    assert _ev(f)["risk_recheck"] == "failed"
+    assert not f.title.startswith("No active risk")
+
+
+def test_present_treats_none_string_as_absent():
+    from f0_entra_mcp.tools import _present
+
+    assert not _present("none") and not _present("None") and not _present(" none ")
+    assert not _present({"transferMethods": "none"})
+    assert _present("all") and _present(["None"]) and _present({"transferMethods": "deviceCodeFlow"})

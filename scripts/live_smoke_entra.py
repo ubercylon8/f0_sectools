@@ -41,8 +41,13 @@ async def main() -> None:
     user = sys.argv[1] if len(sys.argv) > 1 else ""
     async with GraphClient(cfg) as gc:
         if not user:
+            try:
+                risky = await tools.list_risky_users(gc, limit=1)
+            except Exception as e:  # noqa: BLE001 - a smoke script reports and goes on
+                print(f"list_risky_users raised {type(e).__name__}; no default user")
+                risky = []
             first = next(
-                (f.entity.name or f.entity.id for f in await tools.list_risky_users(gc, limit=1)
+                (f.entity.name or f.entity.id for f in risky
                  if f.entity and (f.entity.name or f.entity.id)),
                 "",
             )
