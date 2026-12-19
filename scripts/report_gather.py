@@ -224,14 +224,21 @@ async def _entra_conditional_access(window_hours: int) -> list[Finding]:
     load_platform_env("entra")
     cfg = PlatformConfig.from_env("ENTRA")
     async with GraphClient(cfg) as gc:
-        # list_conditional_access_policies has no limit param (it pages unbounded),
-        # so bound it here — the report is a human-facing document and every other
-        # group is capped.
-        rows = [f for f in await tools.list_conditional_access_policies(gc) if is_row(f)]
+        # The tool returns one page (at most 100 rows) led by a summary that counts every
+        # policy. The report shows ten; its "of N" is the summary's count, so a tenant
+        # with more policies than one page still reads its true total.
+        result = await tools.list_conditional_access_policies(gc, limit=100)
+        rows = [f for f in result if is_row(f)]
+        total = len(rows)
+        for f in result:
+            if not is_row(f):
+                counted = next((e.value for e in f.evidence if e.key == "policies_total"), "")
+                if counted.isdigit():
+                    total = max(total, int(counted))
         kept = rows[:10]
-        if len(rows) > len(kept):
+        if total > len(kept):
             # Say so: the tile reads 10/15, not a silent 10.
-            kept.append(more_available_finding("entra", shown=len(kept), total=len(rows)))
+            kept.append(more_available_finding("entra", shown=len(kept), total=total))
         return kept
 
 

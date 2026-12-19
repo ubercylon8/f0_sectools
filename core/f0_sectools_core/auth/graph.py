@@ -188,6 +188,25 @@ class GraphClient:
                 await asyncio.sleep(max(throttled.get(i, 1.0) for i in pending))
         return [results.get(i, (0, {})) for i in range(len(urls))]
 
+    async def get_up_to(
+        self, path: str, params: dict[str, Any] | None = None, *, cap: int
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Read pages until `cap` records are held; never more than `cap` are returned.
+
+        The second value is True when the platform had more than was returned: a next
+        link was left unfollowed, or a page brought more than the cap. A caller that
+        gets True must not present a count of the records as a total.
+        """
+        items: list[dict[str, Any]] = []
+        page = await self._request("GET", path, params=params)
+        items.extend(page.get("value", []))
+        next_link = page.get("@odata.nextLink")
+        while next_link and len(items) < cap:
+            page = await self._request("GET", next_link)
+            items.extend(page.get("value", []))
+            next_link = page.get("@odata.nextLink")
+        return items[:cap], bool(next_link) or len(items) > cap
+
     async def get_all(
         self, path: str, params: dict[str, Any] | None = None
     ) -> list[dict[str, Any]]:

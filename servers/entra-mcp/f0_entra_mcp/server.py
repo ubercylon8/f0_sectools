@@ -73,16 +73,16 @@ async def list_risk_detections(
 
 @mcp.tool()
 @guarded_tool("entra")
-async def list_conditional_access_policies() -> list[dict[str, Any]]:
+async def list_conditional_access_policies(limit: int = 25) -> list[dict[str, Any]]:
     """List Conditional Access policies, flagging disabled and report-only ones.
 
     The first finding is a summary with counts by state and the number of enabled policies
     that require MFA for all users and that block legacy authentication; each policy carries
-    its grant controls and scope.
+    its grant controls and scope. Returns one bounded page.
     """
     cfg = PlatformConfig.from_env("ENTRA")
     async with GraphClient(cfg) as gc:
-        return _render(await tools.list_conditional_access_policies(gc))
+        return _render(await tools.list_conditional_access_policies(gc, limit))
 
 
 @mcp.tool()
@@ -91,7 +91,7 @@ async def list_privileged_role_assignments(limit: int = 25) -> list[dict[str, An
     """List directory role assignments, highlighting critical privileged roles.
 
     Critical roles first; returns one bounded page with a "more available" note.
-    The first finding is a summary with the counts from every assignment (ask it "how many").
+    The first finding is a summary with the counts from every assignment.
     """
     cfg = PlatformConfig.from_env("ENTRA")
     async with GraphClient(cfg) as gc:

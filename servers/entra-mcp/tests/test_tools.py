@@ -1422,3 +1422,50 @@ def test_present_treats_none_string_as_absent():
     assert not _present({"transferMethods": "none"})
     assert _present("all") and _present(["None"])
     assert _present({"transferMethods": "deviceCodeFlow"})
+
+
+# --- identity depth, task 2: conditional access returns a page -----------------
+
+async def _ca_limited(policies, **kw):
+    with respx.mock as router:
+        _token(router)
+        router.get(CA).mock(return_value=httpx.Response(200, json={"value": policies}))
+        async with GraphClient(CFG) as gc:
+            return await list_conditional_access_policies(gc, **kw)
+
+
+@pytest.mark.asyncio
+async def test_conditional_access_returns_a_bounded_page_and_a_note():
+    from f0_sectools_core.paging import is_row
+
+    findings = await _ca_limited([_policy(name=f"P{i}") for i in range(30)])
+    assert _ev(findings[0])["part"] == "summary"
+    assert len([f for f in findings if is_row(f)]) == 25
+    note = findings[-1]
+    assert _ev(note)["part"] == "note"
+    assert _ev(note)["shown"] == "25" and _ev(note)["total"] == "30"
+
+
+@pytest.mark.asyncio
+async def test_conditional_access_summary_counts_every_policy():
+    policies = [_policy(name=f"P{i}") for i in range(28)]
+    policies += [_policy(name="Off1", state="disabled"), _policy(name="Off2", state="disabled")]
+    findings = await _ca_limited(policies, limit=5)
+    head = _ev(findings[0])
+    assert head["policies_total"] == "30" and head["disabled"] == "2"  # both beyond the page
+    assert len(findings) == 1 + 5 + 1
+
+
+@pytest.mark.asyncio
+async def test_conditional_access_under_the_limit_has_no_note():
+    findings = await _ca_limited([_policy(name=f"P{i}") for i in range(3)])
+    assert len(findings) == 4 and all(_ev(f).get("part") != "note" for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_server_conditional_access_takes_a_limit():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    props = tools["list_conditional_access_policies"].input_schema["properties"]
+    assert props["limit"]["type"] == "integer" and props["limit"]["default"] == 25

@@ -50,9 +50,11 @@ List Conditional Access policies, flagging disabled and report-only ones.
 
 The first finding is a summary with counts by state and the number of enabled policies
 that require MFA for all users and that block legacy authentication; each policy carries
-its grant controls and scope.
+its grant controls and scope. Returns one bounded page.
 
-*No parameters.*
+| Parameter | Type | Default |
+|---|---|---|
+| `limit` | `integer` | `25` |
 
 Used by skills: [`audit-conditional-access`](../../../skills/entra/conditional-access-audit/SKILL.md)
 
@@ -61,7 +63,7 @@ Used by skills: [`audit-conditional-access`](../../../skills/entra/conditional-a
 List directory role assignments, highlighting critical privileged roles.
 
 Critical roles first; returns one bounded page with a "more available" note.
-The first finding is a summary with the counts from every assignment (ask it "how many").
+The first finding is a summary with the counts from every assignment.
 
 | Parameter | Type | Default |
 |---|---|---|

@@ -260,7 +260,8 @@ def _ca_summary(counts: dict[str, int]) -> Finding:
     )
 
 
-async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
+async def list_conditional_access_policies(gc: GraphClient, limit: int = 25) -> list[Finding]:
+    limit = clamp_limit(limit)
     try:
         raw = await gc.get_all("/identity/conditionalAccess/policies")
     except GraphError as e:
@@ -313,7 +314,13 @@ async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
                 recommended_action=RecommendedAction(summary=note),
             )
         )
-    return [_ca_summary(counts), *out]
+    # The summary counts every policy; the rows are one bounded page (a large tenant's
+    # full set is tens of thousands of tokens), with a note carrying the real total.
+    rows = out[:limit]
+    result = [_ca_summary(counts), *rows]
+    if len(out) > limit:
+        result.append(more_available_finding("entra", shown=len(rows), total=len(out)))
+    return result
 
 
 
