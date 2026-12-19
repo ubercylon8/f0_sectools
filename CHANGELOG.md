@@ -22,7 +22,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - **`list_directory_changes`** — who changed what in the directory: role
     assignments, application credentials and consents, user and group changes, policy
     edits. Filters by `category`, `actor` and `target`. A fixed list of sensitive
-    operations sorts first across the whole scan and is raised to `medium`. A user
+    operations sorts first across the whole scan and is raised to `medium`: role
+    additions and removals, application credentials, consents and owners, policy
+    and conditional access changes, domain and federation settings, security-info
+    changes made for someone else, password resets and account disabling. Two more
+    are raised only in part: an application update that changes redirect URIs, and
+    an addition to a group that can hold a directory role. `category="policy"`
+    covers conditional access edits and leaves out access-review and terms-of-use
+    traffic. A user
     `actor` is matched by the tool over the records it read, and the summary says so:
     the platform accepts a filter on the initiating user and does not apply it. Any
     other `actor` is read as an application's name, and the summary says that too.

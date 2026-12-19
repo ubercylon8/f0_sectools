@@ -129,7 +129,14 @@ already holds. `Reports.Read.All` is not needed.
    with the usual backstop.
 4. **`category="roles"`** is `RoleManagement`, plus `ResourceManagement` entries
    logged by PIM. **`category="policy"`** is `Policy` entries logged by the core
-   directory, not Access Reviews.
+   directory, not Access Reviews. *(Changed 2026-12-19, after the review and
+   Microsoft's activity reference: conditional access edits are logged by their
+   own service, so the tool now keeps every `Policy` entry except those logged by
+   Access Reviews and Terms of use.)*
+   *(Changed 2026-12-19, live check: the platform's name filters for an
+   application actor and for a target match the exact spelling, case included;
+   see call 3. They are tried first and, when they keep nothing, the window is
+   read again without them and matched by the tool.)*
 5. **`get_mfa_registration` takes every count from one report,**
    `userRegistrationDetails` with `$count`, so the counts and the listed accounts
    cannot disagree. `usersRegisteredByFeature` is not used. "Administrator" is

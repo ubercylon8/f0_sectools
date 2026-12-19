@@ -1760,8 +1760,11 @@ def _exact_names(flt: str, records: list) -> list:
     return [r for r in records if keep(r)]
 
 
+ROLE_GROUP_ID = "55555555-6666-7777-8888-999999999999"
+
+
 async def _changes(records=(), more=False, status=200, users_status=200, platform=None,
-                   **kw):
+                   groups_status=200, **kw):
     from f0_entra_mcp.tools import list_directory_changes
 
     with respx.mock as router:
@@ -1780,6 +1783,12 @@ async def _changes(records=(), more=False, status=200, users_status=200, platfor
             return httpx.Response(200, json=body)
 
         router.get(AUDITS).mock(side_effect=audits)
+        # Groups that can hold a directory role, read to weigh "Add member to group".
+        router.get(GRAPH + "/groups").mock(return_value=httpx.Response(
+            groups_status,
+            json={"value": [{"id": ROLE_GROUP_ID}]} if groups_status == 200
+            else {"error": {"message": "x"}},
+            headers={"Retry-After": "0"}))
         _users_lookup(router, users_status)
         async with GraphClient(CFG) as gc:
             findings = await list_directory_changes(gc, **kw)
@@ -1828,15 +1837,6 @@ async def test_changes_roles_keeps_pim_resource_management_only():
     assert [_ev(f)["operation"] for f in _rows(findings)] == [
         "Add member to role", "Add member to role completed (PIM activation)"]
     assert _ev(findings[0])["changes_read"] == "2"
-
-
-@pytest.mark.asyncio
-async def test_changes_policy_drops_access_review_traffic():
-    findings, _ = await _changes(category="policy", records=[
-        _change("Update policy", "Policy"),
-        _change("Create access review", "Policy", service="Access Reviews"),
-    ])
-    assert [_ev(f)["operation"] for f in _rows(findings)] == ["Update policy"]
 
 
 @pytest.mark.asyncio
@@ -2673,3 +2673,118 @@ async def test_conditional_access_page_puts_disabled_then_report_only_first():
     assert [r.entity.name for r in _rows(findings)[:3]] == ["Off", "Report", "E0"]
     hint = findings[-1].recommended_action.summary
     assert "severity_min" not in hint and "limit" in hint
+
+
+# --- the sensitive-operation list, as the operator set it (2026-12-19) ----------------
+
+def test_sensitive_operations_are_the_operators_list():
+    from f0_entra_mcp.tools import _SENSITIVE_OPERATIONS
+
+    assert _SENSITIVE_OPERATIONS == {
+        "add member to role", "add eligible member to role",
+        "add member to role in pim completed (permanent)",
+        "remove member from role", "remove eligible member from role",
+        "remove member from role in pim completed (permanent)",
+        "add service principal credentials",
+        "update application - certificates and secrets management",
+        "consent to application", "add delegated permission grant",
+        "add app role assignment to service principal",
+        "add owner to application", "add owner to service principal",
+        "add policy", "update policy", "delete policy",
+        "add conditional access policy", "update conditional access policy",
+        "delete conditional access policy",
+        "add unverified domain", "set domain authentication",
+        "set federation settings on domain",
+        "admin registered security info", "admin updated security info",
+        "user deleted security info",
+        "reset user password", "disable account",
+        "update device local administrator password",
+    }
+
+
+@pytest.mark.parametrize("operation,category", [
+    ("Remove member from role", "RoleManagement"),
+    ("Remove eligible member from role", "RoleManagement"),
+    ("Remove member from role in PIM completed (permanent)", "RoleManagement"),
+    ("Add unverified domain", "DirectoryManagement"),
+    ("Set domain authentication", "DirectoryManagement"),
+    ("Set federation settings on domain", "DirectoryManagement"),
+    ("Add Conditional Access policy", "Policy"),
+    ("Update Conditional Access policy", "Policy"),
+    ("Delete Conditional Access policy", "Policy"),
+])
+@pytest.mark.asyncio
+async def test_changes_operations_the_operator_added_are_sensitive(operation, category):
+    findings, _ = await _changes(records=[_change(operation, category)])
+    assert _rows(findings)[0].severity.value == "medium"
+    assert _listed(findings[0], "sensitive") == {operation: "1"}
+
+
+@pytest.mark.asyncio
+async def test_changes_a_user_changing_their_own_password_is_not_sensitive():
+    findings, _ = await _changes(records=[_change("Change user password")])
+    assert _rows(findings)[0].severity.value == "info"
+    assert _ev(findings[0])["sensitive_total"] == "0"
+
+
+def _app_update(*props):
+    return _change("Update application", "ApplicationManagement", targets=[
+        _target("Payroll App", None, "Application", "app-1",
+                props=[(p, "[]", "[x]") for p in props])])
+
+
+@pytest.mark.asyncio
+async def test_changes_application_update_is_sensitive_only_when_redirect_uris_change():
+    findings, _ = await _changes(records=[
+        _app_update("DisplayName"), _app_update("Included Updated Properties", "appaddress")])
+    rows = _rows(findings)
+    assert [r.severity.value for r in rows] == ["medium", "info"]
+    assert _ev(rows[0])["changed_2"].startswith("appaddress: ")
+    assert _listed(findings[0], "sensitive") == {"Update application (redirect URIs)": "1"}
+    assert _ev(findings[0])["sensitive_total"] == "1"
+
+
+def _group_add(group_id, name="Some Group"):
+    return _change("Add member to group", "GroupManagement", targets=[
+        _target(), _target(name, None, "Group", group_id)])
+
+
+@pytest.mark.asyncio
+async def test_changes_group_add_is_sensitive_only_for_a_role_assignable_group():
+    findings, calls = await _changes(records=[
+        _group_add(GROUP_ID), _group_add(ROLE_GROUP_ID.upper(), "Tier 0 Admins")])
+    rows = _rows(findings)
+    assert [(r.severity.value, r.entity is not None) for r in rows] == [
+        ("medium", True), ("info", True)]
+    assert _listed(findings[0], "sensitive") == {
+        "Add member to group (role-assignable)": "1"}
+    groups = [p for path, p in calls if path.endswith("/groups")]
+    assert len(groups) == 1 and groups[0]["$filter"] == "isAssignableToRole eq true"
+    assert "role_assignable_groups" not in _ev(findings[0])
+
+
+@pytest.mark.parametrize("status", [403, 400, 500])
+@pytest.mark.asyncio
+async def test_changes_group_list_not_read_is_said_and_no_group_add_is_raised(status):
+    findings, _ = await _changes(groups_status=status, records=[_group_add(ROLE_GROUP_ID)])
+    assert _rows(findings)[0].severity.value == "info"
+    assert _ev(findings[0])["sensitive_total"] == "0"
+    assert _ev(findings[0])["role_assignable_groups"] == "not read"
+
+
+@pytest.mark.asyncio
+async def test_changes_without_a_group_add_do_not_read_the_groups():
+    _, calls = await _changes(records=[_change()])
+    assert not [path for path, _ in calls if path.endswith("/groups")]
+
+
+@pytest.mark.asyncio
+async def test_changes_policy_category_keeps_conditional_access_and_drops_reviews_and_terms():
+    findings, _ = await _changes(category="policy", records=[
+        _change("Update Conditional Access policy", "Policy", service="Conditional Access"),
+        _change("Update policy", "Policy"),
+        _change("Create access review", "Policy", service="Access Reviews"),
+        _change("Accept Terms Of Use", "Policy", service="Terms Of Use"),
+    ])
+    assert sorted(_ev(r)["operation"] for r in _rows(findings)) == [
+        "Update Conditional Access policy", "Update policy"]

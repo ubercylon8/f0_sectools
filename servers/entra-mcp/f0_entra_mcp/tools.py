@@ -1017,12 +1017,17 @@ _TARGET_KINDS = {
     "policy": EntityKind.policy,
     "device": EntityKind.device,
 }
-# Operations that matter most in an intrusion, as _op_key() writes them.
-# DRAFT: for the operator's review before merge.
+# Operations that matter most in an intrusion, as _op_key() writes them: the names are
+# the platform's own (Microsoft's audit-activity reference). Set with the operator,
+# 2026-12-19. "Change user password" is left out on purpose: it is a user changing
+# their own password, and it would swamp the count.
 _SENSITIVE_OPERATIONS = frozenset({
     "add member to role",
     "add eligible member to role",
     "add member to role in pim completed (permanent)",
+    "remove member from role",
+    "remove eligible member from role",
+    "remove member from role in pim completed (permanent)",
     "add service principal credentials",
     "update application - certificates and secrets management",
     "consent to application",
@@ -1033,14 +1038,26 @@ _SENSITIVE_OPERATIONS = frozenset({
     "add policy",
     "update policy",
     "delete policy",
+    "add conditional access policy",
+    "update conditional access policy",
+    "delete conditional access policy",
+    "add unverified domain",
+    "set domain authentication",
+    "set federation settings on domain",
     "admin registered security info",
     "admin updated security info",
     "user deleted security info",
     "reset user password",
-    "change user password",
     "disable account",
     "update device local administrator password",
 })
+# Two more are sensitive only in part, and are counted under their own line:
+# "Update application" when its redirect URIs change (the log names that property
+# AppAddress), and "Add member to group" when the group can hold a directory role.
+_REDIRECT_URIS = "Update application (redirect URIs)"
+_ROLE_GROUP_ADD = "Add member to group (role-assignable)"
+# Services that log under the Policy category without changing a policy.
+_NOT_POLICY_CHANGES = frozenset({"access reviews", "terms of use"})
 
 
 def _op_key(operation: object) -> str:
@@ -1067,7 +1084,9 @@ def _in_category(category: str, record: dict[str, Any]) -> bool:
     if category == "roles" and found == "ResourceManagement":
         return service == "PIM"  # role activations; the rest is Azure resource traffic
     if category == "policy":
-        return service == "Core Directory"  # not Access Reviews
+        # Conditional access edits are logged by their own service, so name what to
+        # drop: reviews and terms-of-use acceptances are traffic, not policy changes.
+        return service.casefold() not in _NOT_POLICY_CHANGES
     return True
 
 
@@ -1117,7 +1136,40 @@ def _cut(value: object, size: int = 200) -> str:
     return str("" if value is None else value)[:size]
 
 
-def _change_finding(record: dict[str, Any]) -> Finding:
+async def _role_assignable_groups(gc: GraphClient) -> set[str] | None:
+    """Object ids of the groups that can hold a directory role; None when not read."""
+    try:
+        groups = await gc.get_all(
+            "/groups",
+            params={"$filter": "isAssignableToRole eq true", "$select": "id", "$top": 999},
+        )
+    except GraphError:
+        return None
+    return {str(g.get("id") or "").casefold() for g in groups} - {""}
+
+
+def _sensitive_label(record: dict[str, Any], role_groups: set[str] | None) -> str | None:
+    """The summary line a record counts under when it is a sensitive operation."""
+    written = " ".join(str(record.get("activityDisplayName") or "").split())
+    key = _op_key(written)
+    if key in _SENSITIVE_OPERATIONS:
+        return written
+    targets = _targets(record)
+    if key == "update application" and any(
+        str(m.get("displayName") or "").casefold() == "appaddress"
+        for t in targets
+        for m in (t.get("modifiedProperties") or [])
+        if isinstance(m, dict)
+    ):
+        return _REDIRECT_URIS
+    if key == "add member to group" and role_groups and any(
+        str(t.get("id") or "").casefold() in role_groups for t in targets
+    ):
+        return _ROLE_GROUP_ADD
+    return None
+
+
+def _change_finding(record: dict[str, Any], sensitive: bool) -> Finding:
     operation = " ".join(str(record.get("activityDisplayName") or "change").split())
     actor, address = _change_actor(record)
     targets = _targets(record)
@@ -1146,7 +1198,6 @@ def _change_finding(record: dict[str, Any]) -> Finding:
         ))
     if len(changed) > 3:
         evidence.append(Evidence(key="changes_omitted", value=str(len(changed) - 3)))
-    sensitive = _op_key(operation) in _SENSITIVE_OPERATIONS
     return Finding(
         source="entra",
         finding_type=FindingType.hunt_result,
@@ -1274,17 +1325,23 @@ async def list_directory_changes(
         ))
     if target and (target_scanned_only or names_scanned_only):
         notes.append(Evidence(key="target_match", value="scanned records only"))
-    kept.sort(key=lambda r: str(r.get("activityDateTime") or ""), reverse=True)
-    kept.sort(key=lambda r: _op_key(r.get("activityDisplayName")) not in _SENSITIVE_OPERATIONS)
+    role_groups: set[str] | None = set()
+    if any(_op_key(r.get("activityDisplayName")) == "add member to group" for r in kept):
+        role_groups = await _role_assignable_groups(gc)
+        if role_groups is None:
+            notes.append(Evidence(key="role_assignable_groups", value=_NOT_READ))
+    labelled = [(r, _sensitive_label(r, role_groups)) for r in kept]
+    labelled.sort(key=lambda rl: str(rl[0].get("activityDateTime") or ""), reverse=True)
+    labelled.sort(key=lambda rl: rl[1] is None)
+    kept = [r for r, _ in labelled]
 
     sensitive: Counter[str] = Counter()
     shown_as: dict[str, str] = {}  # the operation as the platform writes it
-    for r in kept:
-        written = " ".join(str(r.get("activityDisplayName") or "").split())
-        key = _op_key(written)
-        if key in _SENSITIVE_OPERATIONS:
+    for _, label in labelled:
+        if label:
+            key = _op_key(label)
             sensitive[key] += 1
-            shown_as.setdefault(key, written)
+            shown_as.setdefault(key, label)
     categories = Counter(str(r.get("category") or "unknown") for r in kept)
     read = _counted(len(kept), more)
     sensitive_total = _counted(sum(sensitive.values()), more)
@@ -1340,7 +1397,7 @@ async def list_directory_changes(
         evidence,
         cut_hint if more else "Sensitive operations are listed first, then newest first.",
     )
-    rows = [_change_finding(r) for r in kept[:limit]]
+    rows = [_change_finding(r, label is not None) for r, label in labelled[:limit]]
     out = [head, *rows]
     if len(kept) > len(rows) or more:
         out.append(

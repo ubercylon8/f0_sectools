@@ -1150,7 +1150,7 @@ mocks:
     source: entra
     finding_type: posture
     severity: info
-    title: 'Directory changes: 41 in the last 24 hours, 31 sensitive'
+    title: 'Directory changes: 41 in the last 24 hours, 37 sensitive'
     entity:
       kind: tenant
       id: entra
@@ -1168,9 +1168,11 @@ mocks:
     - key: distinct_actors
       value: '4'
     - key: sensitive_total
-      value: '31'
+      value: '37'
     - key: sensitive_1
       value: 'Add member to role: 31'
+    - key: sensitive_2
+      value: 'Remove member from role: 6'
     - key: category_1
       value: 'RoleManagement: 37'
     - key: category_2
@@ -1530,6 +1532,72 @@ mocks:
     source: entra
     finding_type: hunt_result
     severity: medium
+    title: Remove member from role by adm.costa@corp.example
+    entity:
+      kind: user
+      id: 517a4590-5f78-5f98-a624-eb5bb686bbe0
+      name: h.torres@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T01:15:00Z'
+    - key: operation
+      value: Remove member from role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.costa@corp.example
+    - key: actor_address
+      value: 192.0.2.10
+    - key: target
+      value: h.torres@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName: "Global Administrator" -> '
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T01:15:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Remove member from role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: 3c1b2365-30ce-5460-ade3-66111ba973a0
+      name: g.sato@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T00:52:00Z'
+    - key: operation
+      value: Remove member from role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: g.sato@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName: "Exchange Administrator" -> '
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T00:52:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
     title: Add member to role by adm.eze@corp.example
     entity:
       kind: user
@@ -1878,6 +1946,72 @@ mocks:
     source: entra
     finding_type: hunt_result
     severity: medium
+    title: Remove member from role by adm.costa@corp.example
+    entity:
+      kind: user
+      id: f76ef2f8-e57b-5524-bb8c-4dba2b062b4f
+      name: j.bergstrom@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T18:21:00Z'
+    - key: operation
+      value: Remove member from role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.costa@corp.example
+    - key: actor_address
+      value: 192.0.2.10
+    - key: target
+      value: j.bergstrom@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName: "Global Administrator" -> '
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T18:21:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Remove member from role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: f2230637-6bc1-5f86-8193-16f6ce20fca5
+      name: h.almeida@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T17:58:00Z'
+    - key: operation
+      value: Remove member from role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: h.almeida@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName: "Exchange Administrator" -> '
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T17:58:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
     title: Add member to role by Provisioning Service
     entity:
       kind: user
@@ -1907,146 +2041,6 @@ mocks:
         around this time look normal.'
       confidence: medium
     observed_at: '2026-12-17T14:54:00Z'
-  - schema_version: '1.0'
-    source: entra
-    finding_type: hunt_result
-    severity: medium
-    title: Add member to role by adm.haddad@corp.example
-    entity:
-      kind: user
-      id: 26791873-fc58-5a0f-bd13-1812e6723dbe
-      name: v.rossi@corp.example
-    evidence:
-    - key: time
-      value: '2026-12-17T14:31:00Z'
-    - key: operation
-      value: Add member to role
-    - key: category
-      value: RoleManagement
-    - key: result
-      value: success
-    - key: actor
-      value: adm.haddad@corp.example
-    - key: actor_address
-      value: 192.0.2.12
-    - key: target
-      value: v.rossi@corp.example
-    - key: target_type
-      value: User
-    - key: changed_1
-      value: 'Role.DisplayName:  -> "Application Administrator"'
-    - key: changed_2
-      value: 'Role.TemplateId:  -> "12c4bd60-a587-5bab-b46d-c14e9d895814"'
-    recommended_action:
-      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
-        around this time look normal.'
-      confidence: medium
-    observed_at: '2026-12-17T14:31:00Z'
-  - schema_version: '1.0'
-    source: entra
-    finding_type: hunt_result
-    severity: medium
-    title: Add member to role by adm.eze@corp.example
-    entity:
-      kind: user
-      id: 73bb7cd3-ffd1-5dcf-89ab-fca66f9e6217
-      name: t.quintero@corp.example
-    evidence:
-    - key: time
-      value: '2026-12-17T14:08:00Z'
-    - key: operation
-      value: Add member to role
-    - key: category
-      value: RoleManagement
-    - key: result
-      value: success
-    - key: actor
-      value: adm.eze@corp.example
-    - key: actor_address
-      value: 192.0.2.11
-    - key: target
-      value: t.quintero@corp.example
-    - key: target_type
-      value: User
-    - key: changed_1
-      value: 'Role.DisplayName:  -> "Security Reader"'
-    - key: changed_2
-      value: 'Role.TemplateId:  -> "a252356b-9847-5959-99ff-9d78f75bb77e"'
-    recommended_action:
-      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
-        around this time look normal.'
-      confidence: medium
-    observed_at: '2026-12-17T14:08:00Z'
-  - schema_version: '1.0'
-    source: entra
-    finding_type: hunt_result
-    severity: medium
-    title: Add member to role by adm.costa@corp.example
-    entity:
-      kind: user
-      id: 9c8df18d-dfde-5423-8435-6651708c4930
-      name: s.petrov@corp.example
-    evidence:
-    - key: time
-      value: '2026-12-17T13:45:00Z'
-    - key: operation
-      value: Add member to role
-    - key: category
-      value: RoleManagement
-    - key: result
-      value: success
-    - key: actor
-      value: adm.costa@corp.example
-    - key: actor_address
-      value: 192.0.2.10
-    - key: target
-      value: s.petrov@corp.example
-    - key: target_type
-      value: User
-    - key: changed_1
-      value: 'Role.DisplayName:  -> "Global Administrator"'
-    - key: changed_2
-      value: 'Role.TemplateId:  -> "c77109d3-eb10-5f18-a6e4-25ebbb3bb765"'
-    recommended_action:
-      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
-        around this time look normal.'
-      confidence: medium
-    observed_at: '2026-12-17T13:45:00Z'
-  - schema_version: '1.0'
-    source: entra
-    finding_type: hunt_result
-    severity: medium
-    title: Add member to role by adm.haddad@corp.example
-    entity:
-      kind: user
-      id: cbc02a19-a4be-55f6-94b0-fa571c7b29d6
-      name: r.oyelaran@corp.example
-    evidence:
-    - key: time
-      value: '2026-12-17T13:22:00Z'
-    - key: operation
-      value: Add member to role
-    - key: category
-      value: RoleManagement
-    - key: result
-      value: success
-    - key: actor
-      value: adm.haddad@corp.example
-    - key: actor_address
-      value: 192.0.2.12
-    - key: target
-      value: r.oyelaran@corp.example
-    - key: target_type
-      value: User
-    - key: changed_1
-      value: 'Role.DisplayName:  -> "Exchange Administrator"'
-    - key: changed_2
-      value: 'Role.TemplateId:  -> "8a025cda-aa6f-59a9-a935-e482f52a9b07"'
-    recommended_action:
-      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
-        around this time look normal.'
-      confidence: medium
-    observed_at: '2026-12-17T13:22:00Z'
   - schema_version: '1.0'
     source: entra
     finding_type: posture
