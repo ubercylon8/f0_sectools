@@ -2,7 +2,7 @@
 
 # `f0-entra` tool reference
 
-Module `f0_entra_mcp.server` · **5 tools** (all read-only) · [server README](../../../servers/entra-mcp/README.md)
+Module `f0_entra_mcp.server` · **6 tools** (all read-only) · [server README](../../../servers/entra-mcp/README.md)
 
 ## `list_risky_users`
 
@@ -70,3 +70,12 @@ The first finding is a summary with the counts from every assignment.
 | `limit` | `integer` | `25` |
 
 Used by skills: [`review-privileged-access`](../../../skills/entra/privileged-access-review/SKILL.md)
+
+## `get_mfa_registration`
+
+MFA coverage across the tenant: how many users and how many administrators are able to use MFA, which methods are registered, and the accounts that are not able to (`scope`: administrators only, or all users). The first finding is the summary with the counts.
+
+| Parameter | Type | Default |
+|---|---|---|
+| `scope` | `"admins"` \| `"all"` | `"admins"` |
+| `limit` | `integer` | `25` |

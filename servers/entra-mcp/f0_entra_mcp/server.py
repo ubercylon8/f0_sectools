@@ -98,6 +98,17 @@ async def list_privileged_role_assignments(limit: int = 25) -> list[dict[str, An
         return _render(await tools.list_privileged_role_assignments(gc, limit))
 
 
+@mcp.tool()
+@guarded_tool("entra")
+async def get_mfa_registration(
+    scope: Literal["admins", "all"] = "admins", limit: int = 25
+) -> list[dict[str, Any]]:
+    """MFA coverage across the tenant: how many users and how many administrators are able to use MFA, which methods are registered, and the accounts that are not able to (`scope`: administrators only, or all users). The first finding is the summary with the counts."""  # noqa: E501
+    cfg = PlatformConfig.from_env("ENTRA")
+    async with GraphClient(cfg) as gc:
+        return _render(await tools.get_mfa_registration(gc, scope, limit))
+
+
 def main() -> None:
     announce_boundary("entra")
     mcp.run()

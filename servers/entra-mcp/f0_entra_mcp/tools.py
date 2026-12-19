@@ -677,3 +677,188 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
             Entity(kind=EntityKind.user, id=found_id, name=name),
         )
     ]
+
+
+# --- MFA registration ---------------------------------------------------------
+#
+# Every count comes from one report, userRegistrationDetails with $count, so the counts
+# and the listed accounts cannot disagree (the tenant-wide feature report gives different
+# totals and cannot count administrators). Guests are counted apart: their MFA usually
+# lives in their home tenant, so they would swamp the "cannot use MFA" figure.
+
+_NOT_READ = "not read"
+_MFA_DETAILS = "/reports/authenticationMethods/userRegistrationDetails"
+_MFA_METHODS = (
+    "/reports/authenticationMethods/"
+    "usersRegisteredByMethod(includedUserTypes='all',includedUserRoles='all')"
+)
+_ADMINS_NOT_CAPABLE = "isAdmin eq true and isMfaCapable eq false"
+_MEMBERS_NOT_CAPABLE = "userType eq 'member' and isMfaCapable eq false"
+_MFA_COUNTS = (
+    ("members_total", "userType eq 'member'"),
+    ("members_mfa_capable", "userType eq 'member' and isMfaCapable eq true"),
+    ("members_not_mfa_capable", _MEMBERS_NOT_CAPABLE),
+    ("members_mfa_registered", "userType eq 'member' and isMfaRegistered eq true"),
+    ("admins_total", "isAdmin eq true"),
+    ("admins_not_mfa_capable", _ADMINS_NOT_CAPABLE),
+    ("guests_total", "userType eq 'guest'"),
+    ("guests_not_mfa_capable", "userType eq 'guest' and isMfaCapable eq false"),
+)
+_MFA_SCOPES = ("admins", "all")
+
+
+async def _mfa_count(gc: GraphClient, flt: str) -> str:
+    """The platform's own count for a filter; "not read" when the page carries none.
+
+    The page asked for is one record. Its length is never the answer.
+    """
+    page = await gc.get(_MFA_DETAILS, params={"$count": "true", "$top": 1, "$filter": flt})
+    n = page.get("@odata.count")
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        return _NOT_READ
+    return str(n)
+
+
+async def _mfa_method_evidence(gc: GraphClient) -> list[Evidence]:
+    try:
+        report = await gc.get(_MFA_METHODS)
+    except GraphError:
+        return [Evidence(key="method_counts_source", value=_NOT_READ)]
+    out: list[Evidence] = []
+    for m in report.get("userRegistrationMethodCounts") or []:
+        name = re.sub(r"[^A-Za-z0-9]+", "_", str(m.get("authenticationMethod") or ""))
+        n = m.get("userCount")
+        if name and isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            out.append(Evidence(key=f"method_{name}", value=str(n)))
+    out.append(
+        Evidence(key="method_counts_source", value="separate report; its totals can differ")
+    )
+    return out
+
+
+def _mfa_row(u: dict[str, Any]) -> Finding:
+    name = u.get("userPrincipalName") or u.get("id") or "unknown"
+    admin = u.get("isAdmin") is True
+    methods = [str(m) for m in (u.get("methodsRegistered") or []) if m]
+    return Finding(
+        source="entra",
+        finding_type=FindingType.misconfig,
+        severity=Severity.high if admin else Severity.medium,
+        title=f"{'Administrator cannot' if admin else 'Cannot'} use MFA: {name}",
+        entity=Entity(
+            kind=EntityKind.user, id=str(u.get("id", "")), name=u.get("userPrincipalName")
+        ),
+        evidence=[
+            Evidence(key="is_admin", value="true" if admin else "false"),
+            Evidence(
+                key="mfa_registered",
+                value="true" if u.get("isMfaRegistered") is True else "false",
+            ),
+            Evidence(key="methods", value=", ".join(methods) or "none"),
+            Evidence(key="user_type", value=str(u.get("userType") or "unknown")),
+            Evidence(key="last_updated", value=str(u.get("lastUpdatedDateTime") or "")),
+        ],
+        recommended_action=RecommendedAction(
+            summary="Have the account register a strong method (authenticator app, passkey "
+            "or security key), then confirm a conditional access policy requires it."
+        ),
+        observed_at=u.get("lastUpdatedDateTime"),
+    )
+
+
+async def _mfa_rows(gc: GraphClient, scope: str, limit: int) -> list[Finding]:
+    """Accounts that cannot use MFA: administrators, then (scope "all") other members.
+
+    Each record is checked again here, so a filter the platform did not honour cannot
+    list a capable account, a guest or the same account twice.
+    """
+    reads = [(_ADMINS_NOT_CAPABLE, True)]
+    if scope == "all":
+        reads.append((f"{_MEMBERS_NOT_CAPABLE} and isAdmin eq false", False))
+    rows: list[Finding] = []
+    seen: set[str] = set()
+    for flt, admins in reads:
+        room = limit - len(rows)
+        if room <= 0:
+            break
+        page = await gc.get(
+            _MFA_DETAILS,
+            params={"$filter": flt, "$orderby": "userPrincipalName", "$top": room},
+        )
+        for u in page.get("value", []):
+            key = str(u.get("id") or u.get("userPrincipalName") or "")
+            if u.get("isMfaCapable") is not False or key in seen:
+                continue
+            if admins != (u.get("isAdmin") is True):
+                continue
+            if not admins and str(u.get("userType", "")).lower() != "member":
+                continue
+            seen.add(key)
+            rows.append(_mfa_row(u))
+            if len(rows) >= limit:
+                break
+    return rows
+
+
+def _mfa_title(counts: dict[str, str]) -> str:
+    def pair(done: str, total: str, text: str, missing: str) -> str:
+        if _NOT_READ in (counts[done], counts[total]):
+            return missing
+        return text.format(counts[done], counts[total])
+
+    members = pair("members_mfa_capable", "members_total",
+                   "{} of {} members can use MFA", "member counts not read")
+    admins = pair("admins_not_mfa_capable", "admins_total",
+                  "{} of {} administrators cannot", "administrator counts not read")
+    return f"MFA coverage: {members}; {admins}"
+
+
+async def get_mfa_registration(
+    gc: GraphClient, scope: str = "admins", limit: int = 25
+) -> list[Finding]:
+    limit = clamp_limit(limit)
+    if scope not in _MFA_SCOPES:
+        scope = "admins"
+    counts: dict[str, str] = {}
+    for key, flt in _MFA_COUNTS:
+        try:
+            counts[key] = await _mfa_count(gc, flt)
+        except GraphError as e:
+            if e.status == 403:
+                denied = map_graph_error(
+                    e, "entra", "AuditLog.Read.All", "MFA registration report"
+                )
+                if denied:
+                    return [denied]
+            counts[key] = _NOT_READ
+    evidence = [Evidence(key=k, value=v) for k, v in counts.items()]
+    evidence += await _mfa_method_evidence(gc)
+    evidence.append(Evidence(key="not_counted", value="disabled accounts"))
+    listed = True
+    try:
+        rows = await _mfa_rows(gc, scope, limit)
+    except GraphError:
+        # The counts stand; say the list was not read, so no rows is not read as "none".
+        rows, listed = [], False
+        evidence.append(Evidence(key="accounts_listed", value=_NOT_READ))
+    head = summary_finding(
+        "entra",
+        _mfa_title(counts),
+        evidence,
+        "\"Can use MFA\" is the platform's MFA-capable measure: a strong method is "
+        "registered and the account is allowed to use it. Guests are counted apart and "
+        "never listed; their MFA usually lives in their home tenant. The method counts "
+        "come from a separate report. Disabled accounts are not in any count.",
+    )
+    out = [head, *rows]
+    total = counts["admins_not_mfa_capable" if scope == "admins" else "members_not_mfa_capable"]
+    if listed and total.isdigit() and int(total) > len(rows):
+        out.append(
+            more_available_finding(
+                "entra",
+                shown=len(rows),
+                total=int(total),
+                hint="Raise limit (max 100) to list more accounts.",
+            )
+        )
+    return out

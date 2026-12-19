@@ -62,11 +62,15 @@ async def main() -> None:
                 "list_privileged_role_assignments",
                 tools.list_privileged_role_assignments(gc, limit=25),
             ),
+            ("get_mfa_registration", tools.get_mfa_registration(gc, "all", limit=5)),
         ]:
             try:
                 _show(label, await coro)
             except Exception as e:  # noqa: BLE001 — smoke test: report and continue
-                print(f"\n=== {label}: ERROR ===\n{type(e).__name__}: {e}")
+                # Not the message: the platform's error text can repeat a filter value
+                # (a real sign-in name) back.
+                status = getattr(e, "status", "")
+                print(f"\n=== {label}: ERROR ===\n{type(e).__name__} {status}".rstrip())
 
 
 if __name__ == "__main__":

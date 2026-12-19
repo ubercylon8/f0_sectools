@@ -45,3 +45,13 @@
 
 - prompt: "Show recent risk detections across the tenant."
   expect_tool: list_risk_detections
+
+- prompt: "How many of our administrators are not able to use MFA?"
+  expect_tool: get_mfa_registration
+
+- prompt: "What is our MFA coverage across the tenant, and which methods are people using?"
+  expect_tool: get_mfa_registration
+
+- prompt: "List every user, not only administrators, who cannot use MFA."
+  expect_tool: get_mfa_registration
+  expect_args: { scope: "all" }

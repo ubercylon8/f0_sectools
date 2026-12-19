@@ -1469,3 +1469,226 @@ async def test_server_conditional_access_takes_a_limit():
     tools = {t.name: t for t in await server.mcp.list_tools()}
     props = tools["list_conditional_access_policies"].input_schema["properties"]
     assert props["limit"]["type"] == "integer" and props["limit"]["default"] == 25
+
+
+# --- identity depth, task 3: get_mfa_registration ------------------------------
+
+MFA = GRAPH + "/reports/authenticationMethods/userRegistrationDetails"
+MFA_METHODS = r".*/reports/authenticationMethods/usersRegisteredByMethod.*"
+ADMINS_NOT = "isAdmin eq true and isMfaCapable eq false"
+MEMBERS_NOT = "userType eq 'member' and isMfaCapable eq false"
+OTHERS_NOT = "userType eq 'member' and isMfaCapable eq false and isAdmin eq false"
+MFA_COUNTS = {
+    "userType eq 'member'": 120,
+    "userType eq 'member' and isMfaCapable eq true": 90,
+    MEMBERS_NOT: 30,
+    "userType eq 'member' and isMfaRegistered eq true": 95,
+    "isAdmin eq true": 8,
+    ADMINS_NOT: 2,
+    "userType eq 'guest'": 400,
+    "userType eq 'guest' and isMfaCapable eq false": 390,
+}
+MFA_METHOD_MIX = [
+    {"authenticationMethod": "microsoftAuthenticatorPush", "userCount": 80},
+    {"authenticationMethod": "mobilePhone", "userCount": 12},
+    {"authenticationMethod": "fido2SecurityKey", "userCount": 0},
+]
+
+
+def _mfa_user(name, admin=False, capable=False, registered=False, methods=(),
+              user_type="member"):
+    return {"id": f"id-{name}", "userPrincipalName": f"{name}@corp.example",
+            "userType": user_type, "isAdmin": admin, "isMfaCapable": capable,
+            "isMfaRegistered": registered, "methodsRegistered": list(methods),
+            "lastUpdatedDateTime": "2026-12-01T00:00:00Z"}
+
+
+def _mfa_router(router, counts=None, rows=None, no_count=(), methods_status=200,
+                details_status=200, rows_status=200):
+    """Mock both MFA reports. `rows` maps a row filter to the accounts it returns."""
+    counts = MFA_COUNTS if counts is None else counts
+    rows = rows or {}
+
+    def details(request):
+        p = dict(request.url.params)
+        flt = p.get("$filter", "")
+        if details_status != 200:
+            return httpx.Response(details_status, json={"error": {"message": "x"}},
+                                  headers={"Retry-After": "0"})
+        if p.get("$count") == "true":
+            if flt in no_count:
+                return httpx.Response(200, json={"value": [_mfa_user("someone")]})
+            return httpx.Response(200, json={"@odata.count": counts[flt], "value": []})
+        if rows_status != 200:
+            return httpx.Response(rows_status, json={"error": {"message": "x"}},
+                                  headers={"Retry-After": "0"})
+        return httpx.Response(200, json={"value": rows.get(flt, [])[: int(p["$top"])]})
+
+    router.get(MFA).mock(side_effect=details)
+    router.get(url__regex=MFA_METHODS).mock(return_value=httpx.Response(
+        methods_status,
+        json={"userRegistrationMethodCounts": MFA_METHOD_MIX} if methods_status == 200
+        else {"error": {"message": "x"}},
+        headers={"Retry-After": "0"},
+    ))
+
+
+async def _mfa(scope="admins", limit=25, **kw):
+    from f0_entra_mcp.tools import get_mfa_registration
+
+    with respx.mock as router:
+        _token(router)
+        _mfa_router(router, **kw)
+        async with GraphClient(CFG) as gc:
+            findings = await get_mfa_registration(gc, scope, limit)
+        return findings, _requested(router)
+
+
+@pytest.mark.asyncio
+async def test_mfa_summary_counts_come_from_odata_count():
+    findings, calls = await _mfa()
+    head = findings[0]
+    ev = _ev(head)
+    assert ev["part"] == "summary"
+    assert head.title == (
+        "MFA coverage: 90 of 120 members can use MFA; 2 of 8 administrators cannot"
+    )
+    assert [e.key for e in head.evidence] == [
+        "part", "members_total", "members_mfa_capable", "members_not_mfa_capable",
+        "members_mfa_registered", "admins_total", "admins_not_mfa_capable",
+        "guests_total", "guests_not_mfa_capable",
+        "method_microsoftAuthenticatorPush", "method_mobilePhone",
+        "method_counts_source", "not_counted",
+    ]
+    assert ev["members_not_mfa_capable"] == "30" and ev["members_mfa_registered"] == "95"
+    assert ev["guests_total"] == "400" and ev["guests_not_mfa_capable"] == "390"
+    assert ev["method_mobilePhone"] == "12"
+    assert ev["method_counts_source"] == "separate report; its totals can differ"
+    assert ev["not_counted"] == "disabled accounts"
+    counting = [p for path, p in calls if p.get("$count") == "true"]
+    assert len(counting) == 8 and all(p["$top"] == "1" for p in counting)
+
+
+@pytest.mark.asyncio
+async def test_mfa_missing_count_reads_not_read():
+    # The page comes back with a row and no count: one row is not "1 member".
+    findings, _ = await _mfa(no_count=("userType eq 'member'",))
+    ev = _ev(findings[0])
+    assert ev["members_total"] == "not read"
+    assert ev["members_mfa_capable"] == "90"
+    assert findings[0].title == (
+        "MFA coverage: member counts not read; 2 of 8 administrators cannot"
+    )
+
+
+@pytest.mark.asyncio
+async def test_mfa_admin_rows_are_high_and_members_medium():
+    findings, _ = await _mfa("all", rows={
+        ADMINS_NOT: [_mfa_user("root", admin=True, registered=True, methods=["email"])],
+        OTHERS_NOT: [_mfa_user("zed")],
+    })
+    admin, member = findings[1], findings[2]
+    assert admin.title == "Administrator cannot use MFA: root@corp.example"
+    assert admin.severity.value == "high" and admin.finding_type.value == "misconfig"
+    assert admin.entity.kind.value == "user" and admin.entity.id == "id-root"
+    assert admin.entity.name == "root@corp.example"
+    assert _ev(admin) == {"is_admin": "true", "mfa_registered": "true", "methods": "email",
+                          "user_type": "member", "last_updated": "2026-12-01T00:00:00Z"}
+    assert member.title == "Cannot use MFA: zed@corp.example"
+    assert member.severity.value == "medium"
+    assert _ev(member)["methods"] == "none" and _ev(member)["is_admin"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_mfa_scope_all_lists_admins_first_and_no_guests():
+    findings, calls = await _mfa("all", limit=4, rows={
+        ADMINS_NOT: [_mfa_user("root", admin=True)],
+        # a guest and a repeat of the administrator: a filter that was not honoured
+        OTHERS_NOT: [_mfa_user("visitor", user_type="guest"),
+                     _mfa_user("root", admin=True), _mfa_user("zed")],
+    })
+    from f0_sectools_core.paging import is_row
+
+    assert [f.entity.name for f in findings if is_row(f)] == [
+        "root@corp.example", "zed@corp.example"]
+    listing = [p for _, p in calls if p.get("$count") != "true" and "$filter" in p]
+    assert [p["$filter"] for p in listing] == [ADMINS_NOT, OTHERS_NOT]
+    assert [p["$top"] for p in listing] == ["4", "3"]  # the second read fills the page
+    assert all(p["$orderby"] == "userPrincipalName" for p in listing)
+
+
+@pytest.mark.asyncio
+async def test_mfa_row_failing_the_recheck_is_dropped():
+    findings, _ = await _mfa(rows={ADMINS_NOT: [
+        _mfa_user("capable", admin=True, capable=True), _mfa_user("root", admin=True)]})
+    from f0_sectools_core.paging import is_row
+
+    assert [f.entity.name for f in findings if is_row(f)] == ["root@corp.example"]
+
+
+@pytest.mark.asyncio
+async def test_mfa_note_total_is_the_platform_count():
+    counts = {**MFA_COUNTS, ADMINS_NOT: 40}
+    findings, _ = await _mfa(counts=counts, limit=25, rows={
+        ADMINS_NOT: [_mfa_user(f"a{i:02d}", admin=True) for i in range(40)]})
+    note = _ev(findings[-1])
+    assert note["part"] == "note" and note["shown"] == "25" and note["total"] == "40"
+    assert "hostname" not in findings[-1].recommended_action.summary
+    # scope "all" measures against every member who cannot
+    counts = {**MFA_COUNTS, MEMBERS_NOT: 30}
+    findings, _ = await _mfa("all", counts=counts, limit=5, rows={
+        OTHERS_NOT: [_mfa_user(f"m{i:02d}") for i in range(30)]})
+    assert _ev(findings[-1])["shown"] == "5" and _ev(findings[-1])["total"] == "30"
+
+
+@pytest.mark.asyncio
+async def test_mfa_no_note_when_everything_is_shown():
+    findings, _ = await _mfa(rows={
+        ADMINS_NOT: [_mfa_user("root", admin=True), _mfa_user("su", admin=True)]})
+    assert len(findings) == 3 and all(_ev(f).get("part") != "note" for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_mfa_method_report_failure_leaves_counts_intact():
+    findings, _ = await _mfa(methods_status=500)
+    ev = _ev(findings[0])
+    assert ev["members_total"] == "120" and ev["admins_not_mfa_capable"] == "2"
+    assert ev["method_counts_source"] == "not read"
+    assert not [k for k in ev if k.startswith("method_") and k != "method_counts_source"]
+
+
+@pytest.mark.asyncio
+async def test_mfa_row_read_failure_keeps_the_summary():
+    findings, _ = await _mfa(rows_status=500)
+    assert len(findings) == 1
+    ev = _ev(findings[0])
+    assert ev["members_total"] == "120" and ev["accounts_listed"] == "not read"
+
+
+@pytest.mark.asyncio
+async def test_mfa_permission_missing_names_the_permission():
+    findings, calls = await _mfa(details_status=403)
+    assert len(findings) == 1 and "AuditLog.Read.All" in findings[0].title
+    assert len(calls) == 1  # nothing else is asked once the report is refused
+
+
+@pytest.mark.asyncio
+async def test_mfa_invalid_scope_falls_back_to_admins():
+    findings, calls = await _mfa("everyone", rows={
+        ADMINS_NOT: [_mfa_user("root", admin=True)], OTHERS_NOT: [_mfa_user("zed")]})
+    listing = [p["$filter"] for _, p in calls if p.get("$count") != "true" and "$filter" in p]
+    assert listing == [ADMINS_NOT]
+    from f0_sectools_core.paging import is_row
+
+    assert [f.entity.name for f in findings if is_row(f)] == ["root@corp.example"]
+
+
+@pytest.mark.asyncio
+async def test_server_registers_get_mfa_registration():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    props = tools["get_mfa_registration"].input_schema["properties"]
+    assert props["scope"]["enum"] == ["admins", "all"] and props["scope"]["default"] == "admins"
+    assert props["limit"]["default"] == 25
+    assert set(props) == {"scope", "limit"}
