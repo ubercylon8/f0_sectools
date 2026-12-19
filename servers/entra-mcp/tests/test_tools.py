@@ -1923,7 +1923,11 @@ async def test_changes_scan_at_the_cap_reads_at_least():
     findings, _ = await _changes(records=records, more=True)
     head = findings[0]
     assert _ev(head)["changes_read"] == "at least 1000" and _ev(head)["scan_complete"] == "no"
-    assert head.title == "Directory changes: at least 1000 in the last 24 hours, 0 sensitive"
+    assert head.title == (
+        "Directory changes: at least 1000 in the last 24 hours, at least 0 sensitive")
+    assert _ev(head)["failed"] == "at least 0" and _ev(head)["distinct_actors"] == "at least 1"
+    assert _ev(head)["sensitive_total"] == "at least 0"
+    assert _ev(head)["category_user_management"] == "at least 1000"
     note = findings[-1]
     assert _ev(note)["part"] == "note" and "total" not in _ev(note)
     assert "at least 1000" in note.recommended_action.summary
@@ -2034,3 +2038,302 @@ async def test_server_registers_list_directory_changes():
     assert props["actor"]["default"] == "" and props["target"]["default"] == ""
     assert props["hours_back"]["default"] == 24 and props["limit"]["default"] == 25
     assert set(props) == {"category", "actor", "target", "hours_back", "limit"}
+
+
+# --- identity depth, task 5: list_sign_ins --------------------------------------
+
+SIGNINS = "https://graph.microsoft.com/beta/auditLogs/signIns"
+INTERACTIVE = "signInEventTypes/any(t: t eq 'interactiveUser')"
+
+
+def _sign_in(when="2026-12-18T10:00:00Z", upn="ada@corp.example", uid=UID,
+             address="203.0.113.7", code=0, reason="", country="PT", city="Lisbon",
+             client="Browser", risk="none", auth="multiFactorAuthentication",
+             types=("interactiveUser",), **extra):
+    return {"createdDateTime": when, "userPrincipalName": upn, "userId": uid,
+            "appDisplayName": "Office Portal", "resourceDisplayName": "Graph API",
+            "ipAddress": address, "location": {"city": city, "countryOrRegion": country},
+            "status": {"errorCode": code, "failureReason": reason},
+            "clientAppUsed": client, "conditionalAccessStatus": "success",
+            "deviceDetail": {"isCompliant": True, "isManaged": False},
+            "riskLevelDuringSignIn": risk, "authenticationRequirement": auth,
+            "signInEventTypes": list(types), **extra}
+
+
+async def _sign_ins(records=(), more=False, status=200, users_status=200, **kw):
+    from f0_entra_mcp.tools import list_sign_ins
+
+    with respx.mock as router:
+        _token(router)
+        body: dict = {"value": list(records)}
+        if more:
+            body["@odata.nextLink"] = SIGNINS + "?$skiptoken=x"
+        router.get(SIGNINS).mock(return_value=httpx.Response(
+            status, json=body if status == 200 else {"error": {"message": "x"}},
+            headers={"Retry-After": "0"}))
+        _users_lookup(router, users_status)
+        async with GraphClient(CFG) as gc:
+            findings = await list_sign_ins(gc, **kw)
+        return findings, _requested(router)
+
+
+def _log_calls(calls):
+    return [p for path, p in calls if path.endswith("/auditLogs/signIns")]
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_name_is_resolved_and_the_log_filtered_on_user_id():
+    import re
+
+    findings, calls = await _sign_ins([_sign_in()], user=" ada@corp.example ")
+    flt = _log_calls(calls)[0]["$filter"]
+    assert re.fullmatch(
+        r"createdDateTime ge \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ and "
+        + re.escape(f"{INTERACTIVE} and userId eq '{UID}'"), flt)
+    assert "userPrincipalName" not in flt  # the log is never filtered on a name
+    assert [path for path, _ in calls][-1] == "/beta/auditLogs/signIns"
+    assert _log_calls(calls)[0]["$top"] == "1000"
+    assert len(_rows(findings)) == 1
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_upper_case_name_finds_the_account():
+    findings, calls = await _sign_ins([_sign_in()], user="ADA@CORP.EXAMPLE")
+    assert f"userId eq '{UID}'" in _log_calls(calls)[0]["$filter"]
+    assert _rows(findings)[0].entity.name == "ada@corp.example"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_object_id_needs_no_lookup():
+    findings, calls = await _sign_ins([_sign_in(uid=HEXID)], user=HEXID.upper())
+    assert HEXID != HEXID.upper()
+    assert [path for path, _ in calls] == ["/beta/auditLogs/signIns"]
+    # object ids are stored in lower case, and the log's string filters match case
+    assert f"userId eq '{HEXID}'" in _log_calls(calls)[0]["$filter"]
+    assert len(_rows(findings)) == 1
+
+
+@pytest.mark.parametrize("bad", ["ada", "CORP\\ada", "ada lovelace@corp.example"])
+@pytest.mark.asyncio
+async def test_sign_ins_account_name_makes_no_graph_call(bad):
+    findings, calls = await _sign_ins([_sign_in()], user=bad)
+    assert len(findings) == 1 and calls == []
+    assert findings[0].title == (
+        f"Cannot look up '{bad}': give a sign-in name (name@domain) or an object id")
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_unknown_user_is_one_finding():
+    findings, calls = await _sign_ins([_sign_in()], user="ghost@corp.example")
+    assert len(findings) == 1 and findings[0].title == "No Entra user ghost@corp.example"
+    assert _log_calls(calls) == []
+
+
+@pytest.mark.parametrize("status,word", [(403, "not permitted"), (500, "failed")])
+@pytest.mark.asyncio
+async def test_sign_ins_denied_lookup_does_not_read_the_log(status, word):
+    findings, calls = await _sign_ins(
+        [_sign_in()], user="ada@corp.example", users_status=status)
+    assert len(findings) == 1 and _log_calls(calls) == []
+    assert findings[0].title == (
+        "Could not resolve ada@corp.example to an account, so its sign-ins were not read")
+    assert _ev(findings[0])["user_lookup"] == word
+
+
+@pytest.mark.parametrize("bad", ["10.0.0.999", "example.com", "203.0.113.7' or 1 eq 1"])
+@pytest.mark.asyncio
+async def test_sign_ins_bad_ip_makes_no_graph_call(bad):
+    findings, calls = await _sign_ins([_sign_in()], ip_address=bad)
+    assert len(findings) == 1 and calls == []
+    assert findings[0].title == f"Cannot look up '{bad}': not an IP address"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_address_is_a_quoted_literal_and_ipv6_is_normalised():
+    _, calls = await _sign_ins(ip_address=" 203.0.113.7 ")
+    assert _log_calls(calls)[0]["$filter"].endswith(" and ipAddress eq '203.0.113.7'")
+    findings, calls = await _sign_ins(
+        [_sign_in(address="2001:db8::1")], ip_address="2001:0DB8:0000:0000:0000:0000:0000:0001")
+    assert _log_calls(calls)[0]["$filter"].endswith(" and ipAddress eq '2001:db8::1'")
+    assert len(_rows(findings)) == 1
+
+
+@pytest.mark.parametrize("kind,clause", [
+    ("interactive", INTERACTIVE),
+    ("non_interactive", "signInEventTypes/any(t: t eq 'nonInteractiveUser')"),
+    ("service", INTERACTIVE),  # not a kind: the default
+])
+@pytest.mark.asyncio
+async def test_sign_ins_kind_clause_is_always_sent(kind, clause):
+    _, calls = await _sign_ins(kind=kind)
+    assert f" and {clause}" in _log_calls(calls)[0]["$filter"]
+
+
+@pytest.mark.parametrize("outcome,clause", [
+    ("failed", " and status/errorCode ne 0"), ("succeeded", " and status/errorCode eq 0"),
+    ("all", None), ("blocked", None)])
+@pytest.mark.asyncio
+async def test_sign_ins_outcome_clauses(outcome, clause):
+    _, calls = await _sign_ins(outcome=outcome)
+    flt = _log_calls(calls)[0]["$filter"]
+    assert flt.endswith(clause) if clause else "errorCode" not in flt
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_row_failing_a_recheck_is_dropped():
+    findings, _ = await _sign_ins(
+        [
+            _sign_in(when="2026-12-18T10:00:00Z", code=50126, reason="Bad password"),
+            _sign_in(upn="bob@corp.example", uid=BOB_ID, code=50126),  # another account
+            _sign_in(address="198.51.100.9", code=50126),  # another address
+            _sign_in(types=("nonInteractiveUser",), code=50126),  # the other kind
+            _sign_in(code=0),  # succeeded, and only failures were asked for
+        ],
+        user="ada@corp.example", ip_address="203.0.113.7", outcome="failed",
+    )
+    assert len(_rows(findings)) == 1
+    head = _ev(findings[0])
+    assert head["sign_ins_read"] == "1" and head["failed"] == "1"
+    assert head["not_matching_dropped"] == "4"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_summary_counts():
+    findings, _ = await _sign_ins([
+        _sign_in(when="2026-12-18T12:00:00Z"),
+        _sign_in(when="2026-12-18T11:00:00Z", code=50126, reason="Bad password",
+                 address="198.51.100.9", country="BR", risk="high",
+                 auth="singleFactorAuthentication", client="IMAP4"),
+        _sign_in(when="2026-12-18T10:00:00Z", upn="bob@corp.example", uid=BOB_ID,
+                 risk="hidden", client="Mobile Apps and Desktop clients"),
+    ])
+    head = findings[0]
+    assert head.title == "Sign-ins: 3 interactive in the last 24 hours, 1 failed"
+    assert [(e.key, e.value) for e in head.evidence] == [
+        ("part", "summary"), ("sign_ins_read", "3"), ("scan_complete", "yes"),
+        ("window_hours", "24"), ("kind", "interactive"),
+        ("not_counted", "non-interactive sign-ins"), ("failed", "1"), ("succeeded", "2"),
+        ("distinct_users", "2"), ("distinct_addresses", "2"), ("distinct_countries", "2"),
+        ("risky", "1"), ("mfa_required", "2"), ("legacy_client", "1"),
+    ]
+    rows = _rows(findings)
+    assert [_ev(r)["time"] for r in rows] == [
+        "2026-12-18T12:00:00Z", "2026-12-18T11:00:00Z", "2026-12-18T10:00:00Z"]
+    assert rows[0].title == "Sign-in succeeded: ada@corp.example from PT"
+    assert rows[0].finding_type.value == "hunt_result"
+    assert rows[0].entity.kind.value == "user" and rows[0].entity.id == UID
+    assert _ev(rows[0]) == {
+        "time": "2026-12-18T12:00:00Z", "application": "Office Portal",
+        "resource": "Graph API", "address": "203.0.113.7", "city": "Lisbon",
+        "country": "PT", "outcome": "succeeded", "client": "Browser",
+        "conditional_access": "success", "device_compliant": "true",
+        "device_managed": "false", "risk_level": "none",
+        "authentication_requirement": "multiFactorAuthentication"}
+    assert rows[1].title == "Sign-in failed: ada@corp.example from BR"
+    assert _ev(rows[1])["error_code"] == "50126"
+    assert _ev(rows[1])["failure_reason"] == "Bad password"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_rows_are_newest_first_and_cut_with_a_note():
+    records = [_sign_in(when=f"2026-12-18T10:{i:02d}:00Z") for i in range(30)]
+    findings, _ = await _sign_ins(records, limit=5)
+    assert [_ev(r)["time"][14:16] for r in _rows(findings)] == ["29", "28", "27", "26", "25"]
+    note = _ev(findings[-1])
+    assert note["part"] == "note" and note["shown"] == "5" and note["total"] == "30"
+    assert "hostname" not in findings[-1].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_scan_at_the_cap_reads_at_least():
+    records = [_sign_in(when=f"2026-12-18T{i // 60:02d}:{i % 60:02d}:00Z") for i in range(1000)]
+    findings, _ = await _sign_ins(records, more=True)
+    head = findings[0]
+    assert _ev(head)["sign_ins_read"] == "at least 1000" and _ev(head)["scan_complete"] == "no"
+    assert head.title == (
+        "Sign-ins: at least 1000 interactive in the last 24 hours, at least 0 failed")
+    assert _ev(head)["failed"] == "at least 0" and _ev(head)["succeeded"] == "at least 1000"
+    assert _ev(head)["distinct_users"] == "at least 1"
+    note = findings[-1]
+    assert _ev(note)["part"] == "note" and "total" not in _ev(note)
+    assert "at least 1000" in note.recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_zero_records_wording():
+    findings, _ = await _sign_ins(user="ada@corp.example", kind="non_interactive",
+                                  hours_back=72)
+    assert len(findings) == 1 and _ev(findings[0])["part"] == "summary"
+    assert findings[0].title == (
+        "No non-interactive sign-ins found for ada@corp.example in the last 72 hours. "
+        "This does not show the account is unused.")
+    assert _ev(findings[0])["not_counted"] == "interactive sign-ins"
+    findings, _ = await _sign_ins(ip_address="203.0.113.7", outcome="failed")
+    assert findings[0].title == (
+        "No failed interactive sign-ins found from 203.0.113.7 in the last 24 hours.")
+    findings, _ = await _sign_ins()
+    assert findings[0].title == "No interactive sign-ins found in the last 24 hours."
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_severity_follows_platform_risk_only():
+    findings, _ = await _sign_ins([
+        _sign_in(when="2026-12-18T12:00:00Z", risk="high"),
+        _sign_in(when="2026-12-18T11:00:00Z", risk="medium"),
+        _sign_in(when="2026-12-18T10:00:00Z", risk="hidden"),
+        # a failure from an unusual place with no platform risk stays info
+        _sign_in(when="2026-12-18T09:00:00Z", code=50126, country="KP", risk="none"),
+        _sign_in(when="2026-12-18T08:00:00Z", riskLevelDuringSignIn=None),
+    ])
+    assert [r.severity.value for r in _rows(findings)] == [
+        "high", "medium", "info", "info", "info"]
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_missing_fields_do_not_break_a_row():
+    record = {"createdDateTime": "2026-12-18T10:00:00Z", "userId": UID,
+              "signInEventTypes": ["interactiveUser"], "status": {"errorCode": 0},
+              "location": None, "deviceDetail": None}
+    findings, _ = await _sign_ins([record])
+    row = _rows(findings)[0]
+    assert row.title == f"Sign-in succeeded: {UID} from unknown location"
+    assert _ev(row)["country"] == "unknown" and _ev(row)["device_compliant"] == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_select_lists_only_used_fields():
+    _, calls = await _sign_ins()
+    assert set(_log_calls(calls)[0]["$select"].split(",")) == {
+        "createdDateTime", "userPrincipalName", "userId", "appDisplayName",
+        "resourceDisplayName", "ipAddress", "location", "status", "clientAppUsed",
+        "conditionalAccessStatus", "deviceDetail", "riskLevelDuringSignIn",
+        "authenticationRequirement", "signInEventTypes"}
+
+
+@pytest.mark.parametrize("given,shown", [(100000, "720"), (0, "1"), ("abc", "24")])
+@pytest.mark.asyncio
+async def test_sign_ins_window_is_clamped(given, shown):
+    findings, _ = await _sign_ins(hours_back=given)
+    assert _ev(findings[0])["window_hours"] == shown
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_permission_missing():
+    findings, _ = await _sign_ins(status=403)
+    assert len(findings) == 1 and "AuditLog.Read.All" in findings[0].title
+    assert "Entra ID P1" in findings[0].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_server_registers_list_sign_ins():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    assert len(tools) == 8
+    props = tools["list_sign_ins"].input_schema["properties"]
+    assert props["outcome"]["enum"] == ["all", "failed", "succeeded"]
+    assert props["kind"]["enum"] == ["interactive", "non_interactive"]
+    assert props["outcome"]["default"] == "all" and props["kind"]["default"] == "interactive"
+    assert props["user"]["default"] == "" and props["ip_address"]["default"] == ""
+    assert props["hours_back"]["default"] == 24 and props["limit"]["default"] == 25
+    assert set(props) == {"user", "ip_address", "outcome", "kind", "hours_back", "limit"}

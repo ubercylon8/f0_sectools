@@ -126,6 +126,24 @@ async def list_directory_changes(
         )
 
 
+@mcp.tool()
+@guarded_tool("entra")
+async def list_sign_ins(
+    user: str = "",
+    ip_address: str = "",
+    outcome: Literal["all", "failed", "succeeded"] = "all",
+    kind: Literal["interactive", "non_interactive"] = "interactive",
+    hours_back: float = 24,
+    limit: int = 25,
+) -> list[dict[str, Any]]:
+    """Entra sign-in log, newest first: who signed in, from which address and country, to which application, and whether it succeeded. Filter by `user` (sign-in name or object id) or `ip_address`. The first finding is a summary with counts. Use for one account's or one address's sign-in history; use list_risk_detections for what Identity Protection flagged."""  # noqa: E501
+    cfg = PlatformConfig.from_env("ENTRA")
+    async with GraphClient(cfg) as gc:
+        return _render(
+            await tools.list_sign_ins(gc, user, ip_address, outcome, kind, hours_back, limit)
+        )
+
+
 def main() -> None:
     announce_boundary("entra")
     mcp.run()

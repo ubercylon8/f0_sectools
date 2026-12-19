@@ -70,3 +70,19 @@
 - prompt: "Has anyone changed the application named Payroll Connector recently? New secrets, owners, consents?"
   expect_tool: list_directory_changes
   expect_args: { target: "Payroll Connector" }
+
+- prompt: "Show the sign-in history for ada.lovelace@corp.example over the last day."
+  expect_tool: list_sign_ins
+  expect_args: { user: "ada.lovelace@corp.example" }
+
+- prompt: "Which accounts signed in from the address 203.0.113.50 recently?"
+  expect_tool: list_sign_ins
+  expect_args: { ip_address: "203.0.113.50" }
+
+- prompt: "List the failed sign-ins to our tenant in the last 24 hours."
+  expect_tool: list_sign_ins
+  expect_args: { outcome: "failed" }
+
+- prompt: "Show bob.stone@corp.example's non-interactive sign-ins, the background token refreshes, for today."
+  expect_tool: list_sign_ins
+  expect_args: { user: "bob.stone@corp.example", kind: "non_interactive" }

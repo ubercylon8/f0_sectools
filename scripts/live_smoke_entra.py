@@ -63,6 +63,19 @@ async def main() -> None:
                 tools.list_privileged_role_assignments(gc, limit=25),
             ),
             ("get_mfa_registration", tools.get_mfa_registration(gc, "all", limit=5)),
+            ("list_sign_ins", tools.list_sign_ins(gc, limit=5)),
+            (
+                "list_sign_ins failed",
+                tools.list_sign_ins(gc, outcome="failed", hours_back=168, limit=5),
+            ),
+            (
+                "list_sign_ins user",
+                tools.list_sign_ins(gc, user=user, hours_back=168, limit=5),
+            ),
+            (
+                "list_sign_ins non-interactive",
+                tools.list_sign_ins(gc, kind="non_interactive", limit=5),
+            ),
             (
                 "list_directory_changes",
                 tools.list_directory_changes(gc, hours_back=168, limit=5),

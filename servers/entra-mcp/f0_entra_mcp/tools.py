@@ -6,6 +6,7 @@ still produces actionable guidance instead of failing.
 """
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -888,6 +889,11 @@ def _since_iso(hours: float) -> str:
     return (datetime.now(UTC) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _counted(n: int, cut: bool) -> str:
+    """A count over the records read: a minimum when the scan stopped at the cap."""
+    return f"at least {n}" if cut else str(n)
+
+
 def _filter_value(value: object) -> str:
     return str(value or "").strip()[:_FILTER_VALUE_MAX]
 
@@ -1220,24 +1226,25 @@ async def list_directory_changes(
         if key in _SENSITIVE_OPERATIONS
     )
     categories = Counter(str(r.get("category") or "unknown") for r in kept)
-    read = f"at least {len(kept)}" if more else str(len(kept))
+    read = _counted(len(kept), more)
+    sensitive_total = _counted(sum(sensitive.values()), more)
+    failed = sum(str(r.get("result") or "").lower() in ("failure", "timeout") for r in kept)
     evidence = [
         Evidence(key="changes_read", value=read),
         Evidence(key="scan_complete", value="no" if more else "yes"),
         Evidence(key="window_hours", value=f"{hours:g}"),
+        Evidence(key="failed", value=_counted(failed, more)),
         Evidence(
-            key="failed",
-            value=str(sum(str(r.get("result") or "").lower() in ("failure", "timeout")
-                          for r in kept)),
+            key="distinct_actors",
+            value=_counted(len({_change_actor(r)[0] for r in kept}), more),
         ),
-        Evidence(key="distinct_actors", value=str(len({_change_actor(r)[0] for r in kept}))),
-        Evidence(key="sensitive_total", value=str(sum(sensitive.values()))),
+        Evidence(key="sensitive_total", value=sensitive_total),
         *(
-            Evidence(key=f"sensitive_{_slug(name)}", value=str(n))
+            Evidence(key=f"sensitive_{_slug(name)}", value=_counted(n, more))
             for name, n in sorted(sensitive.items(), key=lambda kv: (-kv[1], kv[0]))
         ),
         *(
-            Evidence(key=f"category_{_snake(name)}", value=str(n))
+            Evidence(key=f"category_{_snake(name)}", value=_counted(n, more))
             for name, n in sorted(categories.items(), key=lambda kv: (-kv[1], kv[0]))
         ),
         *notes,
@@ -1256,8 +1263,7 @@ async def list_directory_changes(
         return [summary_finding("entra", title, evidence, cut_hint if more else "")]
     head = summary_finding(
         "entra",
-        f"Directory changes: {read} in the last {hours:g} hours, "
-        f"{sum(sensitive.values())} sensitive",
+        f"Directory changes: {read} in the last {hours:g} hours, {sensitive_total} sensitive",
         evidence,
         cut_hint if more else "Sensitive operations are listed first, then newest first.",
     )
@@ -1274,6 +1280,309 @@ async def list_directory_changes(
                     "Narrow hours_back or add a category, actor or target."
                     if more
                     else "Raise limit (max 100), or narrow by category, actor or target."
+                ),
+            )
+        )
+    return out
+
+
+# --- sign-ins -------------------------------------------------------------------
+#
+# Beta: v1.0 returns interactive sign-ins only and cannot say whether MFA was required.
+# The log's filter on a sign-in name is case-sensitive (a differently-cased name returns
+# nothing, status 200), so a name is resolved to an object id and the log is only ever
+# filtered on userId.
+
+_SIGN_INS = "https://graph.microsoft.com/beta/auditLogs/signIns"
+_SIGN_IN_FIELDS = (
+    "createdDateTime", "userPrincipalName", "userId", "appDisplayName",
+    "resourceDisplayName", "ipAddress", "location", "status", "clientAppUsed",
+    "conditionalAccessStatus", "deviceDetail", "riskLevelDuringSignIn",
+    "authenticationRequirement", "signInEventTypes",
+)
+_SIGN_IN_KINDS = {"interactive": "interactiveUser", "non_interactive": "nonInteractiveUser"}
+_KIND_TEXT = {"interactive": "interactive", "non_interactive": "non-interactive"}
+_MODERN_CLIENTS = frozenset({"browser", "mobile apps and desktop clients"})
+_NO_RISK = frozenset({"", "none", "hidden"})
+
+
+def _canonical_ip(value: object) -> str | None:
+    try:
+        return str(ipaddress.ip_address(str(value or "").strip()))
+    except ValueError:
+        return None
+
+
+def _error_code(record: dict[str, Any]) -> int | None:
+    code = (record.get("status") or {}).get("errorCode")
+    return code if isinstance(code, int) and not isinstance(code, bool) else None
+
+
+def _sign_in_matches(
+    record: dict[str, Any], event_type: str, user_id: str, address: str, outcome: str
+) -> bool:
+    """Every clause sent to the platform, checked again on the record."""
+    if event_type not in (record.get("signInEventTypes") or []):
+        return False
+    if user_id and str(record.get("userId") or "").casefold() != user_id.casefold():
+        return False
+    if address and _canonical_ip(record.get("ipAddress")) != address:
+        return False
+    code = _error_code(record)
+    if outcome == "failed":
+        return code is not None and code != 0
+    if outcome == "succeeded":
+        return code == 0
+    return True
+
+
+def _tri(value: object) -> str:
+    return "true" if value is True else "false" if value is False else "unknown"
+
+
+def _or_unknown(value: object) -> str:
+    return str(value or "unknown")
+
+
+def _sign_in_finding(record: dict[str, Any]) -> Finding:
+    name = str(record.get("userPrincipalName") or record.get("userId") or "unknown user")
+    location = record.get("location") or {}
+    device = record.get("deviceDetail") or {}
+    country = str(location.get("countryOrRegion") or "")
+    code = _error_code(record)
+    outcome = "unknown" if code is None else "succeeded" if code == 0 else "failed"
+    risk = str(record.get("riskLevelDuringSignIn") or "none")
+    evidence = [
+        Evidence(key="time", value=str(record.get("createdDateTime") or "")),
+        Evidence(key="application", value=_or_unknown(record.get("appDisplayName"))),
+        Evidence(key="resource", value=_or_unknown(record.get("resourceDisplayName"))),
+        Evidence(key="address", value=_or_unknown(record.get("ipAddress"))),
+        Evidence(key="city", value=_or_unknown(location.get("city"))),
+        Evidence(key="country", value=country or "unknown"),
+        Evidence(key="outcome", value=outcome),
+    ]
+    if outcome == "failed":
+        evidence.append(Evidence(key="error_code", value=str(code)))
+        reason = (record.get("status") or {}).get("failureReason")
+        if reason:
+            evidence.append(Evidence(key="failure_reason", value=_cut(reason)))
+    evidence += [
+        Evidence(key="client", value=_or_unknown(record.get("clientAppUsed"))),
+        Evidence(
+            key="conditional_access", value=_or_unknown(record.get("conditionalAccessStatus"))
+        ),
+        Evidence(key="device_compliant", value=_tri(device.get("isCompliant"))),
+        Evidence(key="device_managed", value=_tri(device.get("isManaged"))),
+        Evidence(key="risk_level", value=risk),
+        Evidence(
+            key="authentication_requirement",
+            value=_or_unknown(record.get("authenticationRequirement")),
+        ),
+    ]
+    return Finding(
+        source="entra",
+        finding_type=FindingType.hunt_result,
+        # The platform's own risk level for this sign-in, and nothing else: not the
+        # outcome, not the country.
+        severity=_risk(risk),
+        title=f"Sign-in {outcome}: {_shown(name)} from {country or 'unknown location'}",
+        entity=Entity(
+            kind=EntityKind.user,
+            id=str(record.get("userId") or ""),
+            name=record.get("userPrincipalName"),
+        ),
+        evidence=evidence,
+        observed_at=record.get("createdDateTime"),
+    )
+
+
+async def list_sign_ins(
+    gc: GraphClient,
+    user: str = "",
+    ip_address: str = "",
+    outcome: str = "all",
+    kind: str = "interactive",
+    hours_back: float = 24,
+    limit: int = 25,
+) -> list[Finding]:
+    limit = clamp_limit(limit)
+    hours = _window_hours(hours_back)
+    if kind not in _SIGN_IN_KINDS:
+        kind = "interactive"
+    if outcome not in ("failed", "succeeded"):
+        outcome = "all"
+    user = str(user or "").strip()
+    typed_address = str(ip_address or "").strip()
+
+    # Validate before any call: a value that cannot be looked up costs nothing.
+    if user and not _names_a_user(user):
+        return [
+            _posture(
+                f"Cannot look up '{_shown(user)}': give a sign-in name (name@domain) "
+                "or an object id",
+                [],
+            )
+        ]
+    address = ""
+    if typed_address:
+        canonical = _canonical_ip(typed_address)
+        if canonical is None:
+            return [_posture(f"Cannot look up '{_shown(typed_address)}': not an IP address", [])]
+        address = canonical
+
+    user_id, user_label = "", ""
+    if user and _GUID.fullmatch(user):
+        # Object ids are stored in lower case and the log's string filters match case.
+        user_id = user_label = user.lower()
+    elif user:
+        ref = await _resolve_user(gc, user)
+        if ref.outcome == "not found":
+            return [_no_such_user(user)]
+        if ref.outcome != "found" or not ref.id:
+            # Never fall back to filtering the log on the name: that filter is
+            # case-sensitive and would read as "no sign-ins".
+            return [
+                _posture(
+                    f"Could not resolve {_shown(user)} to an account, so its sign-ins "
+                    "were not read",
+                    [Evidence(
+                        key="user_lookup",
+                        value=ref.outcome if ref.outcome != "found" else "failed",
+                    )],
+                    Entity(kind=EntityKind.user, id="", name=user),
+                )
+            ]
+        user_id, user_label = ref.id, ref.name or user
+
+    event_type = _SIGN_IN_KINDS[kind]
+    clauses = [
+        f"createdDateTime ge {_since_iso(hours)}",
+        f"signInEventTypes/any(t: t eq {odata_quote(event_type)})",
+    ]
+    if user_id:
+        clauses.append(f"userId eq {odata_quote(user_id)}")
+    if address:
+        clauses.append(f"ipAddress eq {odata_quote(address)}")
+    if outcome != "all":
+        clauses.append(f"status/errorCode {'ne' if outcome == 'failed' else 'eq'} 0")
+
+    try:
+        scanned, more = await gc.get_up_to(
+            _SIGN_INS,
+            {
+                "$filter": " and ".join(clauses),
+                "$top": _SCAN_CAP,
+                "$select": ",".join(_SIGN_IN_FIELDS),
+            },
+            cap=_SCAN_CAP,
+        )
+    except GraphError as e:
+        finding = map_graph_error(e, "entra", "AuditLog.Read.All", "Entra sign-in log")
+        if finding is None:
+            raise
+        if e.status == 403 and finding.recommended_action:
+            action = finding.recommended_action
+            finding = finding.model_copy(update={"recommended_action": action.model_copy(
+                update={"summary": f"{action.summary} The sign-in log also needs an "
+                        "Entra ID P1 licence."}
+            )})
+        return [finding]
+
+    kept = [r for r in scanned if _sign_in_matches(r, event_type, user_id, address, outcome)]
+    kept.sort(key=lambda r: str(r.get("createdDateTime") or ""), reverse=True)
+    codes = [_error_code(r) for r in kept]
+    failed = sum(c is not None and c != 0 for c in codes)
+    countries = {str((r.get("location") or {}).get("countryOrRegion") or "") for r in kept}
+    other = "non_interactive" if kind == "interactive" else "interactive"
+    read = _counted(len(kept), more)
+
+    evidence = [
+        Evidence(key="sign_ins_read", value=read),
+        Evidence(key="scan_complete", value="no" if more else "yes"),
+        Evidence(key="window_hours", value=f"{hours:g}"),
+        Evidence(key="kind", value=kind),
+        Evidence(key="not_counted", value=f"{_KIND_TEXT[other]} sign-ins"),
+        Evidence(key="failed", value=_counted(failed, more)),
+        Evidence(key="succeeded", value=_counted(sum(c == 0 for c in codes), more)),
+        Evidence(
+            key="distinct_users",
+            value=_counted(len({
+                str(r.get("userId") or r.get("userPrincipalName") or "") for r in kept
+            }), more),
+        ),
+        Evidence(
+            key="distinct_addresses",
+            value=_counted(len({str(r.get("ipAddress") or "") for r in kept}), more),
+        ),
+        Evidence(key="distinct_countries", value=_counted(len(countries - {""}), more)),
+        Evidence(
+            key="risky",
+            value=_counted(sum(
+                str(r.get("riskLevelDuringSignIn") or "").lower() not in _NO_RISK for r in kept
+            ), more),
+        ),
+        Evidence(
+            key="mfa_required",
+            value=_counted(sum(
+                r.get("authenticationRequirement") == "multiFactorAuthentication" for r in kept
+            ), more),
+        ),
+        Evidence(
+            key="legacy_client",
+            value=_counted(sum(
+                bool(r.get("clientAppUsed"))
+                and str(r.get("clientAppUsed")).casefold() not in _MODERN_CLIENTS
+                for r in kept
+            ), more),
+        ),
+    ]
+    if len(scanned) > len(kept):
+        # The platform applies every filter sent, so this should be zero: say when not.
+        evidence.append(
+            Evidence(key="not_matching_dropped", value=str(len(scanned) - len(kept)))
+        )
+    cut_hint = (
+        f"The scan stopped at the newest {_SCAN_CAP} sign-ins of the window, so every "
+        "count is a minimum. Narrow hours_back or add a user, ip_address or outcome."
+    )
+    kind_text = _KIND_TEXT[kind]
+    if not kept:
+        what = {"failed": "failed ", "succeeded": "successful "}.get(outcome, "") + kind_text
+        where = (f" for {_shown(user_label)}" if user_label else "") + (
+            f" from {address}" if address else ""
+        )
+        title = (
+            f"No matching {what} sign-ins{where} in the newest {_SCAN_CAP} records of the "
+            f"last {hours:g} hours."
+            if more
+            else f"No {what} sign-ins found{where} in the last {hours:g} hours."
+        )
+        if user_label:
+            title += " This does not show the account is unused."
+        return [summary_finding("entra", title, evidence, cut_hint if more else "")]
+    head = summary_finding(
+        "entra",
+        f"Sign-ins: {read} {kind_text} in the last {hours:g} hours, "
+        f"{_counted(failed, more)} failed",
+        evidence,
+        cut_hint if more else (
+            f"Covers {kind_text} sign-ins only; ask again with the other kind for the "
+            "rest. Severity is the platform's own risk level for each sign-in."
+        ),
+    )
+    rows = [_sign_in_finding(r) for r in kept[:limit]]
+    out = [head, *rows]
+    if len(kept) > len(rows) or more:
+        out.append(
+            more_available_finding(
+                "entra",
+                shown=len(rows),
+                total=None if more else len(kept),
+                hint=(
+                    f"{read} sign-ins match; the scan stopped at {_SCAN_CAP} records. "
+                    "Narrow hours_back or add a user, ip_address or outcome."
+                    if more
+                    else "Raise limit (max 100), or narrow by user, ip_address or outcome."
                 ),
             )
         )

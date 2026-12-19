@@ -2,7 +2,7 @@
 
 # `f0-entra` tool reference
 
-Module `f0_entra_mcp.server` · **7 tools** (all read-only) · [server README](../../../servers/entra-mcp/README.md)
+Module `f0_entra_mcp.server` · **8 tools** (all read-only) · [server README](../../../servers/entra-mcp/README.md)
 
 ## `list_risky_users`
 
@@ -89,5 +89,18 @@ Changes made to the Entra directory itself, newest first: role assignments, appl
 | `category` | `"all"` \| `"roles"` \| `"applications"` \| `"users"` \| `"groups"` \| `"policy"` | `"all"` |
 | `actor` | `string` | `""` |
 | `target` | `string` | `""` |
+| `hours_back` | `number` | `24` |
+| `limit` | `integer` | `25` |
+
+## `list_sign_ins`
+
+Entra sign-in log, newest first: who signed in, from which address and country, to which application, and whether it succeeded. Filter by `user` (sign-in name or object id) or `ip_address`. The first finding is a summary with counts. Use for one account's or one address's sign-in history; use list_risk_detections for what Identity Protection flagged.
+
+| Parameter | Type | Default |
+|---|---|---|
+| `user` | `string` | `""` |
+| `ip_address` | `string` | `""` |
+| `outcome` | `"all"` \| `"failed"` \| `"succeeded"` | `"all"` |
+| `kind` | `"interactive"` \| `"non_interactive"` | `"interactive"` |
 | `hours_back` | `number` | `24` |
 | `limit` | `integer` | `25` |
