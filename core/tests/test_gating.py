@@ -463,6 +463,23 @@ def test_cloud_refusal_takes_precedence_over_the_disabled_message(tmp_path, monk
     assert isinstance(exc.value, GateDenied)
 
 
+@pytest.mark.parametrize("value", ["cloud", "off"])
+def test_cloud_denial_message_is_true_for_any_non_local_value(tmp_path, monkeypatch, value):
+    g = _gate(tmp_path, enabled=True)
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", value)
+    with pytest.raises(CloudBoundaryDenied) as exc:
+        g.execute(target="dev-1", actor="a", token=None, run=lambda: None)
+    assert "F0_MODEL_BOUNDARY=cloud" not in str(exc.value)
+    assert "(F0_MODEL_BOUNDARY is set to a value other than local)" in str(exc.value)
+
+
+def test_cloud_refusal_keeps_the_effective_mode_for_any_non_local_value(monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "off")
+    f = cloud_refusal("defender", "defender.isolate_host")
+    assert f is not None
+    assert [(e.key, e.value) for e in f.evidence] == [("model_boundary", "cloud")]
+
+
 @pytest.mark.asyncio
 async def test_cloud_refuses_execute_async(tmp_path, monkeypatch):
     g = _gate(tmp_path, enabled=True)
@@ -537,12 +554,50 @@ def _starts_with_cloud_check(fn):
 
 
 def _requesting_functions(path):
-    tree = ast.parse(path.read_text())
+    return _gated_functions(path.read_text())
+
+
+def _gated_functions(source):
+    """Functions that record a request or execute a gate: ``x.record_request()``,
+    ``x.execute_async()`` or ``gate.execute()``."""
+    tree = ast.parse(source)
     return [
         n for n in ast.walk(tree)
         if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
-        and _calls_attr(n, "record_request")
+        and (
+            _calls_attr(n, "record_request")
+            or _calls_attr(n, "execute_async")
+            or _calls_gate_execute(n)
+        )
     ]
+
+
+def _calls_gate_execute(node):
+    return any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "execute"
+        and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "gate"
+        for n in ast.walk(node)
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "gated"),
+    [
+        ("async def f(gate):\n    gate.record_request('t')\n", ["f"]),
+        ("async def f(gate):\n    await gate.execute_async(target='t')\n", ["f"]),
+        ("async def f(g):\n    await g.execute_async(target='t')\n", ["f"]),
+        ("def f(gate):\n    gate.execute(target='t')\n", ["f"]),
+        ("def f(org):\n    Search(org).execute('q')\n", []),
+        ("def f(cursor):\n    cursor.execute('q')\n", []),
+    ],
+    ids=["record_request", "gate.execute_async", "other.execute_async", "gate.execute",
+         "call.execute", "other.execute"],
+)
+def test_the_guard_recognises_every_way_to_reach_a_gate(source, gated):
+    assert [f.name for f in _gated_functions(source)] == gated
 
 
 @pytest.mark.parametrize("tools_file", _TOOL_FILES, ids=lambda p: p.parts[-3])

@@ -269,8 +269,8 @@ class GatedAction:
         if is_cloud():
             raise CloudBoundaryDenied(
                 f"Action '{self.name}' is refused: tool results are going to a "
-                f"hosted model (F0_MODEL_BOUNDARY=cloud), and gated writes are "
-                f"not available in that mode."
+                f"hosted model (F0_MODEL_BOUNDARY is set to a value other than "
+                f"local), and gated writes are not available in that mode."
             )
         if not self.enabled:
             raise GateDenied(

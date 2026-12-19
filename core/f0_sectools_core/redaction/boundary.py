@@ -15,6 +15,13 @@ tool body, and in the mapping code alike.
 
 Deliberately catches ``Exception`` and not ``BaseException``: cancellation and
 interrupts must keep propagating so a shutting-down server actually shuts down.
+
+Being on every return path also makes it the place for the cloud model
+boundary. When ``F0_MODEL_BOUNDARY`` is not local, the wrapper writes each
+result's line to the egress log (``core/egress``) before returning it, the
+error findings above included. A result whose line cannot be written is
+withheld: the tool returns one finding saying so, with no data in it. When the
+boundary is local, the result is returned as it is and nothing is written.
 """
 
 from __future__ import annotations
@@ -134,6 +141,9 @@ F = TypeVar("F", bound=Callable[..., Awaitable[list[dict[str, Any]]]])
 
 def guarded_tool(source: str) -> Callable[[F], F]:
     """Turn any unmapped exception into one redacted finding.
+
+    In cloud mode, also log the result (or that finding) before returning it,
+    and return ``egress_withheld_finding`` instead of a result it cannot log.
 
     ``functools.wraps`` keeps ``__name__``/``__doc__``/``__wrapped__`` intact so
     the MCP layer still derives the same tool name, description and argument

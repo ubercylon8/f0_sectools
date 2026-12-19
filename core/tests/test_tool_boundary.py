@@ -245,6 +245,51 @@ async def test_cloud_withholds_when_only_the_payload_store_fails(tmp_path, monke
     assert not (egress / "egress.log").exists()
 
 
+async def test_cloud_withholds_when_the_log_line_is_written_short(tmp_path, monkeypatch):
+    """A full disk cuts the line mid-JSON; that line does not count as logged."""
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    monkeypatch.setenv("F0_EGRESS_DIR", str(tmp_path / "e"))
+    real = os.write
+
+    def short(fd, data):
+        data = bytes(data)
+        return real(fd, data[:-1]) if len(data) > 1 else 0
+
+    @guarded_tool("defender")
+    async def tool():
+        return [{"title": "SECRET-HOST-01"}]
+
+    monkeypatch.setattr(os, "write", short)
+    result = await tool()
+    monkeypatch.setattr(os, "write", real)
+    _assert_withheld(result)
+
+
+async def test_cloud_logs_a_call_made_through_the_mcp_server(tmp_path, monkeypatch):
+    """The real path: the SDK binds the client's keyword arguments and calls the
+    wrapper beneath @mcp.tool(); exactly one line records that call."""
+    from mcp.server import MCPServer
+
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    monkeypatch.setenv("F0_EGRESS_DIR", str(tmp_path / "e"))
+    mcp = MCPServer("f0-test")
+    returned = [{"title": "fixed finding", "severity": "info"}]
+
+    @mcp.tool()
+    @guarded_tool("defender")
+    async def list_things(limit: int = 5, name: str = "") -> list[dict]:
+        """List things."""
+        return returned
+
+    result = await mcp.call_tool("list_things", {"limit": 3, "name": "web-01"})
+    assert not result.is_error
+    lines = _lines(tmp_path / "e")
+    assert len(lines) == 1
+    assert lines[0]["tool"] == "list_things"
+    assert lines[0]["args"] == {"limit": 3, "name": "web-01"}
+    assert lines[0]["sha256"] == hashlib.sha256(canonical_payload(returned)).hexdigest()
+
+
 async def test_cancellation_still_propagates_in_cloud(tmp_path, monkeypatch):
     monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
     monkeypatch.setenv("F0_EGRESS_DIR", str(tmp_path / "e"))

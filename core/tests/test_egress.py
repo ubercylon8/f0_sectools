@@ -90,6 +90,7 @@ def test_payload_stored_on_request(tmp_path, monkeypatch):
     sha = json.loads(_lines(tmp_path)[0])["sha256"]
     stored = tmp_path / "payloads" / f"{sha}.json"
     assert stored.read_bytes() == canonical_payload(findings)
+    assert stored.stat().st_mode & 0o077 == 0
 
 
 def test_payload_failure_raises_and_writes_no_line(tmp_path, monkeypatch):
@@ -107,6 +108,41 @@ def test_unwritable_log_raises(tmp_path, monkeypatch):
     monkeypatch.setenv("F0_EGRESS_DIR", str(blocker))
     with pytest.raises(OSError):
         record_egress("defender", "t", {}, [])
+
+
+def _short_writes(monkeypatch):
+    """Make every os.write land all but its last byte, as on a full disk."""
+    real = os.write
+
+    def short(fd, data):
+        data = bytes(data)
+        return real(fd, data[:-1]) if len(data) > 1 else 0
+
+    monkeypatch.setattr(os, "write", short)
+    return real
+
+
+def test_short_log_write_raises(tmp_path, monkeypatch):
+    _short_writes(monkeypatch)
+    with pytest.raises(OSError):
+        record_egress("defender", "t", {"limit": 1}, [{"a": 1}])
+
+
+def test_repeated_payload_keeps_the_stored_copy_when_the_rewrite_fails(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("F0_EGRESS_LOG_PAYLOAD", "true")
+    findings = [{"title": "same result twice"}]
+    record_egress("defender", "t", {}, findings)
+    sha = json.loads(_lines(tmp_path)[0])["sha256"]
+    stored = tmp_path / "payloads" / f"{sha}.json"
+    real = _short_writes(monkeypatch)
+    with pytest.raises(OSError):
+        record_egress("defender", "t", {}, findings)
+    monkeypatch.setattr(os, "write", real)
+    assert stored.read_bytes() == canonical_payload(findings)
+    assert [p.name for p in (tmp_path / "payloads").iterdir()] == [f"{sha}.json"]
+    assert len(_lines(tmp_path)) == 1
 
 
 def test_log_and_dir_are_private(tmp_path, monkeypatch):
@@ -141,13 +177,57 @@ def test_announce_is_silent_when_local(capsys):
     assert cap.err == "" and cap.out == ""
 
 
-def test_announce_names_the_mode_when_cloud(capsys, monkeypatch, tmp_path):
-    monkeypatch.setenv(ENV_VAR, "cloud")
-    announce_boundary("defender")
+_ANNOUNCE_TAIL = (
+    " - tool output may reach a cloud model; gated writes are refused; "
+    "every result is logged to {log}; payload copies are {payloads}\n"
+)
+
+
+def _announced(capsys):
     cap = capsys.readouterr()
     assert cap.out == ""
-    assert len(cap.err.splitlines()) == 1 and cap.err.endswith("\n")
-    for part in ("defender", "F0_MODEL_BOUNDARY=cloud", "gated writes are refused",
-                 str(tmp_path / "egress.log")):
-        assert part in cap.err
-    assert os.environ[ENV_VAR] == "cloud"
+    assert len(cap.err.splitlines()) == 1
+    return cap.err
+
+
+@pytest.mark.parametrize("value", ["cloud", " Cloud ", "CLOUD"])
+def test_announce_names_the_mode_when_cloud(capsys, monkeypatch, tmp_path, value):
+    monkeypatch.setenv(ENV_VAR, value)
+    announce_boundary("defender")
+    assert _announced(capsys) == "f0-defender: F0_MODEL_BOUNDARY=cloud" + _ANNOUNCE_TAIL.format(
+        log=tmp_path / "egress.log", payloads="off"
+    )
+    assert os.environ[ENV_VAR] == value
+
+
+@pytest.mark.parametrize("value", ["off", "false", "0", "no", "clod"])
+def test_announce_shows_a_non_cloud_value_as_typed(capsys, monkeypatch, tmp_path, value):
+    """`off` means cloud here; the line must not claim the operator typed `cloud`."""
+    monkeypatch.setenv(ENV_VAR, value)
+    announce_boundary("defender")
+    assert _announced(capsys) == (
+        f"f0-defender: F0_MODEL_BOUNDARY={value!r} is not local, so it is treated as cloud"
+        + _ANNOUNCE_TAIL.format(log=tmp_path / "egress.log", payloads="off")
+    )
+
+
+def test_announce_truncates_a_long_value(capsys, monkeypatch):
+    monkeypatch.setenv(ENV_VAR, "x" * 100)
+    announce_boundary("defender")
+    err = _announced(capsys)
+    assert f"F0_MODEL_BOUNDARY={'x' * 40!r} is not local" in err
+    assert "x" * 41 not in err
+
+
+@pytest.mark.parametrize(
+    "payload,shown",
+    [(None, "off"), ("true", "on"), ("YES", "on"), ("1", "on"), ("ture", "off"), ("", "off")],
+)
+def test_announce_says_whether_payload_copies_are_on(capsys, monkeypatch, payload, shown):
+    monkeypatch.setenv(ENV_VAR, "cloud")
+    if payload is None:
+        monkeypatch.delenv("F0_EGRESS_LOG_PAYLOAD", raising=False)
+    else:
+        monkeypatch.setenv("F0_EGRESS_LOG_PAYLOAD", payload)
+    announce_boundary("defender")
+    assert _announced(capsys).endswith(f"; payload copies are {shown}\n")

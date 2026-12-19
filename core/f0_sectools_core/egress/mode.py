@@ -20,14 +20,27 @@ def is_cloud() -> bool:
 
 
 def announce_boundary(server: str) -> None:
-    """Print one start-up line to stderr (stdout is the MCP stdio channel)."""
+    """Print one start-up line to stderr (stdout is the MCP stdio channel).
+
+    The line names the value as typed unless it is ``cloud``: ``off`` also means
+    cloud here, and a line claiming ``=cloud`` would hide that. It also says
+    whether payload copies are on, since an unrecognised value of
+    ``F0_EGRESS_LOG_PAYLOAD`` silently means off.
+    """
     if not is_cloud():
         return
-    from .log import egress_dir
+    from .log import egress_dir, payloads_enabled
 
+    raw = os.environ.get(ENV_VAR, "")
+    if raw.strip().lower() == "cloud":
+        setting = f"{ENV_VAR}=cloud"
+    else:
+        setting = f"{ENV_VAR}={raw[:40]!r} is not local, so it is treated as cloud"
     log_path = egress_dir() / "egress.log"
+    payloads = "on" if payloads_enabled() else "off"
     print(
-        f"f0-{server}: {ENV_VAR}=cloud - tool output may reach a cloud model; "
-        f"gated writes are refused; every result is logged to {log_path}",
+        f"f0-{server}: {setting} - tool output may reach a cloud model; "
+        f"gated writes are refused; every result is logged to {log_path}; "
+        f"payload copies are {payloads}",
         file=sys.stderr,
     )
