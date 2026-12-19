@@ -1,7 +1,10 @@
 """No exception may leave a tool unredacted (Critical Rules 3 and 4)."""
 import ast
 import asyncio
+import os
 import pathlib
+import subprocess
+import sys
 
 import pytest
 from f0_sectools_core.redaction.boundary import (
@@ -253,3 +256,42 @@ async def test_cancellation_still_propagates_in_cloud(tmp_path, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await tool()
     assert not (tmp_path / "e" / "egress.log").exists()
+
+
+@pytest.mark.parametrize(
+    "server", sorted(REPO.glob("servers/*/*/server.py")), ids=lambda p: p.parts[-3]
+)
+def test_every_server_main_announces_the_boundary(server):
+    """main() starts with announce_boundary("<source>"), then runs mcp.run()."""
+    tree = ast.parse(server.read_text())
+    mains = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main"]
+    assert len(mains) == 1
+    body = mains[0].body
+    first = body[0]
+    assert isinstance(first, ast.Expr) and isinstance(first.value, ast.Call)
+    call = first.value
+    assert isinstance(call.func, ast.Name) and call.func.id == "announce_boundary"
+    assert len(call.args) == 1 and not call.keywords
+    assert isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str)
+
+    def is_mcp_run(stmt):
+        return (
+            isinstance(stmt, ast.Expr)
+            and isinstance(stmt.value, ast.Call)
+            and isinstance(stmt.value.func, ast.Attribute)
+            and stmt.value.func.attr == "run"
+            and isinstance(stmt.value.func.value, ast.Name)
+            and stmt.value.func.value.id == "mcp"
+        )
+
+    assert any(is_mcp_run(s) for s in body[1:])
+
+
+def test_importing_a_server_in_cloud_prints_nothing(tmp_path):
+    env = {**os.environ, "F0_MODEL_BOUNDARY": "cloud", "F0_EGRESS_DIR": str(tmp_path)}
+    r = subprocess.run(
+        [sys.executable, "-c", "import f0_tenable_mcp.server"],
+        env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert r.returncode == 0 and r.stderr == "" and r.stdout == ""
+    assert list(tmp_path.iterdir()) == []
