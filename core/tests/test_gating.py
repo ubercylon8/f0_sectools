@@ -6,11 +6,14 @@ from f0_sectools_core.gating.actions import (
     ApprovalStore,
     AuditLog,
     AuditWriteFailed,
+    CloudBoundaryDenied,
     GatedAction,
     GateDenied,
     TokenStore,
     gating_dir,
 )
+from f0_sectools_core.gating.cloud import cloud_refusal
+from f0_sectools_core.schema.findings import FindingType, Severity
 
 
 def _gate(tmp_path, enabled, confirm_mode="token"):
@@ -410,3 +413,93 @@ def test_audit_failure_reports_that_the_action_already_executed(tmp_path):
     assert ran == ["x"], "the platform call really did run"
     assert getattr(e.value, "action_executed", False) is True
     assert "web-01" in str(e.value)
+
+
+# ── cloud model boundary ──────────────────────────────────────────────
+def test_cloud_refuses_a_valid_token_and_leaves_it_valid(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=True)
+    tok = g.token_store.issue(g.name, "dev-1")
+    ran = []
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied):
+        g.execute(target="dev-1", actor="a", token=tok, run=lambda: ran.append(1))
+    assert ran == []
+    assert not (tmp_path / "a.log").exists()
+    monkeypatch.delenv("F0_MODEL_BOUNDARY")
+    assert g.token_store.consume(g.name, "dev-1", tok) is True  # not burned
+
+
+def test_cloud_refuses_a_stored_approval_and_leaves_it(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=True)
+    g.approvals.approve(g.name, "dev-1")
+    ran = []
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied):
+        g.execute(target="dev-1", actor="a", token=None, run=lambda: ran.append(1))
+    assert ran == []
+    assert not (tmp_path / "a.log").exists()
+    assert g.has_approval("dev-1") is True
+    monkeypatch.delenv("F0_MODEL_BOUNDARY")
+    assert g.approvals.consume(g.name, "dev-1") is True
+
+
+def test_cloud_refuses_chat_confirm(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=True, confirm_mode="chat")
+    ran = []
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied):
+        g.execute(target="dev-1", actor="a", token="dev-1", run=lambda: ran.append(1))
+    assert ran == []
+    assert not (tmp_path / "a.log").exists()
+
+
+def test_cloud_refusal_takes_precedence_over_the_disabled_message(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=False)
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied) as exc:
+        g.execute(target="dev-1", actor="a", token=None, run=lambda: None)
+    assert "disabled" not in str(exc.value)
+    assert isinstance(exc.value, GateDenied)
+
+
+@pytest.mark.asyncio
+async def test_cloud_refuses_execute_async(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=True)
+    tok = g.token_store.issue(g.name, "dev-1")
+    ran = []
+
+    async def _run():
+        ran.append(1)
+
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied):
+        await g.execute_async(target="dev-1", actor="a", token=tok, run=_run)
+    assert ran == []
+    assert not (tmp_path / "a.log").exists()
+    monkeypatch.delenv("F0_MODEL_BOUNDARY")
+    assert g.token_store.consume(g.name, "dev-1", tok) is True
+
+
+def test_cloud_refusal_is_none_when_local(monkeypatch):
+    assert cloud_refusal("defender", "defender.isolate_host") is None
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "local")
+    assert cloud_refusal("defender", "defender.isolate_host") is None
+
+
+def test_cloud_refusal_finding(monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    f = cloud_refusal("defender", "defender.isolate_host")
+    assert f is not None
+    assert f.source == "defender" and f.finding_type is FindingType.action
+    assert f.severity is Severity.info
+    assert f.title == (
+        "Action defender.isolate_host not taken: gated writes are refused "
+        "while tool results go to a hosted model"
+    )
+    assert [(e.key, e.value) for e in f.evidence] == [("model_boundary", "cloud")]
+    assert f.entity is None
+    assert f.recommended_action is not None
+    assert f.recommended_action.gated_action == "defender.isolate_host"
+    assert f.recommended_action.confidence == "high"
+    assert "ALLOW_WRITE" not in f.recommended_action.summary
+    assert "do not retry" in f.recommended_action.summary.lower()
