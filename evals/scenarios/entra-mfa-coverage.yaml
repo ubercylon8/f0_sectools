@@ -484,14 +484,14 @@ mocks:
       value: '20'
     - key: guests_not_mfa_capable
       value: '18'
-    - key: method_microsoftAuthenticatorPush
-      value: '44'
-    - key: method_softwareOneTimePasscode
-      value: '8'
-    - key: method_mobilePhone
-      value: '10'
-    - key: method_fido2SecurityKey
-      value: '3'
+    - key: method_1
+      value: 'microsoftAuthenticatorPush: 44'
+    - key: method_2
+      value: 'mobilePhone: 10'
+    - key: method_3
+      value: 'softwareOneTimePasscode: 8'
+    - key: method_4
+      value: 'fido2SecurityKey: 3'
     - key: method_counts_source
       value: separate report; its totals can differ
     - key: not_counted
@@ -1169,12 +1169,12 @@ mocks:
       value: '4'
     - key: sensitive_total
       value: '31'
-    - key: sensitive_add_member_to_role
-      value: '31'
-    - key: category_role_management
-      value: '37'
-    - key: category_resource_management
-      value: '4'
+    - key: sensitive_1
+      value: 'Add member to role: 31'
+    - key: category_1
+      value: 'RoleManagement: 37'
+    - key: category_2
+      value: 'ResourceManagement: 4'
     recommended_action:
       summary: Sensitive operations are listed first, then newest first.
       confidence: medium
@@ -2063,5 +2063,5 @@ mocks:
     - key: total
       value: '41'
     recommended_action:
-      summary: Raise limit (max 100), or narrow by category, actor or target.
+      summary: Raise limit (max 50), or narrow by category, actor or target.
       confidence: medium

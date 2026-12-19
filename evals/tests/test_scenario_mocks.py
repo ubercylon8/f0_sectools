@@ -763,7 +763,7 @@ def test_changes_scenario_page_cannot_answer_how_many_role_additions():
     mock = _loaded_mock(CHANGES_SCENARIO, "list_directory_changes")
     want = _expect(CHANGES_SCENARIO, "ROLE_ADDS")
     head = _summary(mock)
-    assert _evidence(head, "sensitive_add_member_to_role") == str(want)
+    assert _evidence(head, "sensitive_1") == f"Add member to role: {want}"
     assert _evidence(head, "changes_read") == str(_expect(CHANGES_SCENARIO, "ROLE_CHANGES"))
     shown = [m for m in _page(mock) if _evidence(m, "operation") == "Add member to role"]
     assert 0 < len(shown) < want  # the page is full of them and still short

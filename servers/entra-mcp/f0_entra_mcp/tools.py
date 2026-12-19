@@ -319,10 +319,17 @@ async def list_conditional_access_policies(gc: GraphClient, limit: int = 25) -> 
         )
     # The summary counts every policy; the rows are one bounded page (a large tenant's
     # full set is tens of thousands of tokens), with a note carrying the real total.
+    # Disabled first, then report-only: a page cut in the platform's order can leave
+    # every policy the summary flags off it.
+    out.sort(key=lambda f: {Severity.medium: 0, Severity.low: 1}.get(f.severity, 2))
     rows = out[:limit]
     result = [_ca_summary(counts), *rows]
     if len(out) > limit:
-        result.append(more_available_finding("entra", shown=len(rows), total=len(out)))
+        result.append(more_available_finding(
+            "entra", shown=len(rows), total=len(out),
+            hint="Disabled and report-only policies are listed first. Raise limit "
+            "(max 100) for the rest.",
+        ))
     return result
 
 
@@ -727,12 +734,18 @@ async def _mfa_method_evidence(gc: GraphClient) -> list[Evidence]:
         report = await gc.get(_MFA_METHODS)
     except GraphError:
         return [Evidence(key="method_counts_source", value=_NOT_READ)]
-    out: list[Evidence] = []
+    counts: list[tuple[str, int]] = []
     for m in report.get("userRegistrationMethodCounts") or []:
-        name = re.sub(r"[^A-Za-z0-9]+", "_", str(m.get("authenticationMethod") or ""))
+        name = str(m.get("authenticationMethod") or "").strip()
         n = m.get("userCount")
         if name and isinstance(n, int) and not isinstance(n, bool) and n > 0:
-            out.append(Evidence(key=f"method_{name}", value=str(n)))
+            counts.append((name, n))
+    counts.sort(key=lambda kv: (-kv[1], kv[0]))
+    # A name in the key ("...Passwordless") would make core redaction blank the count.
+    out = [
+        Evidence(key=f"method_{i}", value=f"{_cut(name, 60)}: {n}")
+        for i, (name, n) in enumerate(counts, start=1)
+    ]
     out.append(
         Evidence(key="method_counts_source", value="separate report; its totals can differ")
     )
@@ -872,6 +885,7 @@ async def get_mfa_registration(
 _SCAN_CAP = 1000  # records read from a log before the scan stops and says so
 _MAX_HOURS = 720.0  # the logs' retention at this licence is 30 days
 _FILTER_VALUE_MAX = 120
+_LOG_PAGE_MAX = 50  # rows of a log on one page: 100 is past a small model's reach
 
 
 def _window_hours(hours_back: object) -> float:
@@ -947,7 +961,30 @@ async def _resolve_user(gc: GraphClient, value: str) -> _UserRef:
     )
 
 
-def _no_such_user(value: str) -> Finding:
+def _filter_refused(e: GraphError, what: str) -> Finding | None:
+    """A 400 on a log read is the platform refusing the filter, not an outage."""
+    if e.status != 400:
+        return None
+    return Finding(
+        source="entra",
+        finding_type=FindingType.posture,
+        severity=Severity.info,
+        title=f"The {what} refused this filter (HTTP 400)",
+        evidence=[Evidence(key=PART_KEY, value="summary"), Evidence(key="read", value="refused")],
+        recommended_action=RecommendedAction(
+            summary="Nothing was read. Ask again with fewer filters, then narrow from "
+            "the rows returned."
+        ),
+    )
+
+
+_NO_USER_HINT = (
+    "A sign-in name or an object id must be a user's. Check the spelling; "
+    "name an application, group, role or policy by its display name."
+)
+
+
+def _no_such_user(value: str, hint: str = _NO_USER_HINT) -> Finding:
     return Finding(
         source="entra",
         finding_type=FindingType.posture,
@@ -957,10 +994,7 @@ def _no_such_user(value: str) -> Finding:
             Evidence(key=PART_KEY, value="summary"),
             Evidence(key="user_lookup", value="not found"),
         ],
-        recommended_action=RecommendedAction(
-            summary="A sign-in name or an object id must be a user's. Check the spelling; "
-            "name an application, group, role or policy by its display name."
-        ),
+        recommended_action=RecommendedAction(summary=hint),
     )
 
 
@@ -1016,14 +1050,6 @@ def _op_key(operation: object) -> str:
     return " ".join(text.split()).casefold()
 
 
-def _slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
-
-
-def _snake(name: str) -> str:
-    return _slug(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name))
-
-
 def _category_clause(category: str) -> str:
     names = _CHANGE_CATEGORIES.get(category, ())
     clause = " or ".join(f"category eq {odata_quote(n)}" for n in names)
@@ -1062,10 +1088,12 @@ def _change_actor(record: dict[str, Any]) -> tuple[str, str]:
 
 
 def _by_user(record: dict[str, Any], wanted: set[str]) -> bool:
-    user = (record.get("initiatedBy") or {}).get("user") or {}
-    return bool(
-        {str(user.get(k) or "").casefold() for k in ("id", "userPrincipalName")} & wanted
-    )
+    """Made by this user, or (for an object id that is not a user's) this application."""
+    by = record.get("initiatedBy") or {}
+    user, app = by.get("user") or {}, by.get("app") or {}
+    found = {str(user.get(k) or "").casefold() for k in ("id", "userPrincipalName")}
+    found |= {str(app.get(k) or "").casefold() for k in ("servicePrincipalId", "appId")}
+    return bool((found - {""}) & wanted)
 
 
 def _by_app(record: dict[str, Any], name: str) -> bool:
@@ -1154,7 +1182,7 @@ async def list_directory_changes(
     hours_back: float = 24,
     limit: int = 25,
 ) -> list[Finding]:
-    limit = clamp_limit(limit)
+    limit = min(clamp_limit(limit), _LOG_PAGE_MAX)
     hours = _window_hours(hours_back)
     actor, target = _filter_value(actor), _filter_value(target)
     clauses = [f"activityDateTime ge {_since_iso(hours)}"]
@@ -1163,27 +1191,37 @@ async def list_directory_changes(
     notes: list[Evidence] = []
 
     # Who made the change. The platform accepts a filter on the initiating user and does
-    # not apply it, so a user is matched here, over the records read.
+    # not apply it, so a user is matched here, over the records read. An account /users
+    # no longer knows (deleted) is matched as typed: the log keeps what it did.
     actor_ids: set[str] = set()
+    hints: list[str] = []
     if actor and _names_a_user(actor):
         ref = await _resolve_user(gc, actor)
-        if ref.outcome == "not found":
-            return [_no_such_user(actor)]
         actor_ids = {v.casefold() for v in (actor, ref.id, ref.name) if v}
         notes.append(Evidence(key="actor_match", value="scanned records only"))
         if ref.outcome != "found":
             notes.append(Evidence(key="actor_lookup", value=ref.outcome))
+        if ref.outcome == "not found":
+            hints.append(
+                "No user has the actor's sign-in name or object id now, so it was "
+                "matched as typed: check the spelling."
+            )
     elif actor:
         clauses.append(f"initiatedBy/app/displayName eq {odata_quote(actor)}")
+        notes.append(Evidence(key="actor_match", value="application name, exact spelling"))
+        hints.append(
+            "actor was read as an application's name, exactly as spelled. For a "
+            "person, give their sign-in name (name@domain) or object id."
+        )
 
-    # What was changed. A user is filtered on its stored sign-in name.
+    # What was changed. A user is filtered on its stored sign-in name; an object id that
+    # is not a user's (a group, an application) is matched over the records read.
     target_ids: set[str] = set()
+    target_on_platform = False
     if target:
         target_ids = {target.casefold()}
         if _names_a_user(target):
             ref = await _resolve_user(gc, target)
-            if ref.outcome == "not found":
-                return [_no_such_user(target)]
             target_ids |= {v.casefold() for v in (ref.id, ref.name) if v}
             if ref.outcome != "found":
                 notes.append(Evidence(key="target_lookup", value=ref.outcome))
@@ -1192,19 +1230,23 @@ async def list_directory_changes(
                 clauses.append(
                     f"targetResources/any(t: t/userPrincipalName eq {odata_quote(name)})"
                 )
+                target_on_platform = True
             else:
                 notes.append(Evidence(key="target_match", value="scanned records only"))
         else:
             clauses.append(
                 f"targetResources/any(t: t/displayName eq {odata_quote(target)})"
             )
+            target_on_platform = True
 
     try:
         scanned, more = await gc.get_up_to(
             _AUDITS, {"$filter": " and ".join(clauses), "$top": _SCAN_CAP}, cap=_SCAN_CAP
         )
     except GraphError as e:
-        finding = map_graph_error(e, "entra", "AuditLog.Read.All", "directory audit log")
+        finding = map_graph_error(
+            e, "entra", "AuditLog.Read.All", "directory audit log"
+        ) or _filter_refused(e, "directory audit log")
         if finding:
             return [finding]
         raise
@@ -1221,10 +1263,14 @@ async def list_directory_changes(
     kept.sort(key=lambda r: str(r.get("activityDateTime") or ""), reverse=True)
     kept.sort(key=lambda r: _op_key(r.get("activityDisplayName")) not in _SENSITIVE_OPERATIONS)
 
-    sensitive = Counter(
-        key for key in (_op_key(r.get("activityDisplayName")) for r in kept)
-        if key in _SENSITIVE_OPERATIONS
-    )
+    sensitive: Counter[str] = Counter()
+    shown_as: dict[str, str] = {}  # the operation as the platform writes it
+    for r in kept:
+        written = " ".join(str(r.get("activityDisplayName") or "").split())
+        key = _op_key(written)
+        if key in _SENSITIVE_OPERATIONS:
+            sensitive[key] += 1
+            shown_as.setdefault(key, written)
     categories = Counter(str(r.get("category") or "unknown") for r in kept)
     read = _counted(len(kept), more)
     sensitive_total = _counted(sum(sensitive.values()), more)
@@ -1239,13 +1285,22 @@ async def list_directory_changes(
             value=_counted(len({_change_actor(r)[0] for r in kept}), more),
         ),
         Evidence(key="sensitive_total", value=sensitive_total),
+        # Numbered keys, with the name in the value: an operation or category name in
+        # a key ("...password", "Authorization...") makes core redaction blank the count.
         *(
-            Evidence(key=f"sensitive_{_slug(name)}", value=_counted(n, more))
-            for name, n in sorted(sensitive.items(), key=lambda kv: (-kv[1], kv[0]))
+            Evidence(
+                key=f"sensitive_{i}",
+                value=f"{_cut(shown_as[key], 80)}: {_counted(n, more)}",
+            )
+            for i, (key, n) in enumerate(
+                sorted(sensitive.items(), key=lambda kv: (-kv[1], kv[0])), start=1
+            )
         ),
         *(
-            Evidence(key=f"category_{_snake(name)}", value=_counted(n, more))
-            for name, n in sorted(categories.items(), key=lambda kv: (-kv[1], kv[0]))
+            Evidence(key=f"category_{i}", value=f"{_cut(name, 60)}: {_counted(n, more)}")
+            for i, (name, n) in enumerate(
+                sorted(categories.items(), key=lambda kv: (-kv[1], kv[0])), start=1
+            )
         ),
         *notes,
     ]
@@ -1254,13 +1309,27 @@ async def list_directory_changes(
         "count is a minimum. Narrow hours_back or add a category, actor or target."
     )
     if not kept:
+        by_app = f" by an application named {_shown(actor)}" if actor and not actor_ids else ""
         title = (
-            f"No matching directory changes in the newest {_SCAN_CAP} records of the "
-            f"last {hours:g} hours"
+            f"No matching directory changes{by_app} in the newest {_SCAN_CAP} records "
+            f"of the last {hours:g} hours"
             if more
-            else f"No directory changes found for this filter in the last {hours:g} hours"
+            else f"No directory changes found{by_app or ' for this filter'} in the last "
+            f"{hours:g} hours"
         )
-        return [summary_finding("entra", title, evidence, cut_hint if more else "")]
+        if target_on_platform:
+            # Whether the platform's name filters ignore case is not known: its
+            # category and sign-in-name filters do not.
+            evidence.append(
+                Evidence(key="target_match", value="platform filter, exact spelling")
+            )
+            hints.append(
+                "target was matched by the platform on its exact spelling: check the "
+                "case, or give an object id."
+            )
+        return [summary_finding(
+            "entra", title, evidence, " ".join(([cut_hint] if more else []) + hints)
+        )]
     head = summary_finding(
         "entra",
         f"Directory changes: {read} in the last {hours:g} hours, {sensitive_total} sensitive",
@@ -1279,7 +1348,8 @@ async def list_directory_changes(
                     f"{read} changes match; the scan stopped at {_SCAN_CAP} records. "
                     "Narrow hours_back or add a category, actor or target."
                     if more
-                    else "Raise limit (max 100), or narrow by category, actor or target."
+                    else f"Raise limit (max {_LOG_PAGE_MAX}), or narrow by category, "
+                    "actor or target."
                 ),
             )
         )
@@ -1405,7 +1475,7 @@ async def list_sign_ins(
     hours_back: float = 24,
     limit: int = 25,
 ) -> list[Finding]:
-    limit = clamp_limit(limit)
+    limit = min(clamp_limit(limit), _LOG_PAGE_MAX)
     hours = _window_hours(hours_back)
     if kind not in _SIGN_IN_KINDS:
         kind = "interactive"
@@ -1437,7 +1507,12 @@ async def list_sign_ins(
     elif user:
         ref = await _resolve_user(gc, user)
         if ref.outcome == "not found":
-            return [_no_such_user(user)]
+            return [_no_such_user(
+                user,
+                "No user has this sign-in name now, so no sign-ins were read. Check the "
+                "spelling. A deleted account, or a guest named by an outside address, "
+                "is read by its object id: take it from a sign-in or change row.",
+            )]
         if ref.outcome != "found" or not ref.id:
             # Never fall back to filtering the log on the name: that filter is
             # case-sensitive and would read as "no sign-ins".
@@ -1477,7 +1552,9 @@ async def list_sign_ins(
             cap=_SCAN_CAP,
         )
     except GraphError as e:
-        finding = map_graph_error(e, "entra", "AuditLog.Read.All", "Entra sign-in log")
+        finding = map_graph_error(
+            e, "entra", "AuditLog.Read.All", "Entra sign-in log"
+        ) or _filter_refused(e, "Entra sign-in log")
         if finding is None:
             raise
         if e.status == 403 and finding.recommended_action:
@@ -1492,6 +1569,8 @@ async def list_sign_ins(
     kept.sort(key=lambda r: str(r.get("createdDateTime") or ""), reverse=True)
     codes = [_error_code(r) for r in kept]
     failed = sum(c is not None and c != 0 for c in codes)
+    by_code = Counter(c for c in codes if c is not None and c != 0).most_common()
+    by_code.sort(key=lambda kv: (-kv[1], kv[0]))
     countries = {str((r.get("location") or {}).get("countryOrRegion") or "") for r in kept}
     other = "non_interactive" if kind == "interactive" else "interactive"
     read = _counted(len(kept), more)
@@ -1503,6 +1582,15 @@ async def list_sign_ins(
         Evidence(key="kind", value=kind),
         Evidence(key="not_counted", value=f"{_KIND_TEXT[other]} sign-ins"),
         Evidence(key="failed", value=_counted(failed, more)),
+        *(
+            [Evidence(
+                key="failed_codes",
+                value="; ".join(f"{code}: {_counted(n, more)}" for code, n in by_code[:5])
+                + (f"; and {len(by_code) - 5} more codes" if len(by_code) > 5 else ""),
+            )]
+            if by_code
+            else []
+        ),
         Evidence(key="succeeded", value=_counted(sum(c == 0 for c in codes), more)),
         Evidence(
             key="distinct_users",
@@ -1546,11 +1634,29 @@ async def list_sign_ins(
         "count is a minimum. Narrow hours_back or add a user, ip_address or outcome."
     )
     kind_text = _KIND_TEXT[kind]
+    failed_hint = (
+        " failed counts every sign-in whose error code is not 0, which includes "
+        "interrupted prompts such as an MFA challenge: failed_codes lists the "
+        "commonest codes."
+        if failed
+        else ""
+    )
     if not kept:
         what = {"failed": "failed ", "succeeded": "successful "}.get(outcome, "") + kind_text
         where = (f" for {_shown(user_label)}" if user_label else "") + (
             f" from {address}" if address else ""
         )
+        if scanned:
+            # Every record the platform returned failed the re-check: a field it reads
+            # may be gone from this (beta) log. That is "not confirmed", never "none".
+            return [summary_finding(
+                "entra",
+                f"Sign-ins not confirmed{where}: {len(scanned)} records came back and "
+                "none passed the tool's own check of the filters",
+                evidence,
+                "Treat this as not read, not as no sign-ins: a field the check reads "
+                "may be missing from the log's records.",
+            )]
         title = (
             f"No matching {what} sign-ins{where} in the newest {_SCAN_CAP} records of the "
             f"last {hours:g} hours."
@@ -1565,10 +1671,10 @@ async def list_sign_ins(
         f"Sign-ins: {read} {kind_text} in the last {hours:g} hours, "
         f"{_counted(failed, more)} failed",
         evidence,
-        cut_hint if more else (
+        (cut_hint if more else (
             f"Covers {kind_text} sign-ins only; ask again with the other kind for the "
             "rest. Severity is the platform's own risk level for each sign-in."
-        ),
+        )) + failed_hint,
     )
     rows = [_sign_in_finding(r) for r in kept[:limit]]
     out = [head, *rows]
@@ -1582,7 +1688,8 @@ async def list_sign_ins(
                     f"{read} sign-ins match; the scan stopped at {_SCAN_CAP} records. "
                     "Narrow hours_back or add a user, ip_address or outcome."
                     if more
-                    else "Raise limit (max 100), or narrow by user, ip_address or outcome."
+                    else f"Raise limit (max {_LOG_PAGE_MAX}), or narrow by user, "
+                    "ip_address or outcome."
                 ),
             )
         )

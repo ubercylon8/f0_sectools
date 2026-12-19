@@ -46,8 +46,9 @@ critical roles first.
    cannot use MFA. The rows name them, but they are a page — the count is the
    summary's. Guests are counted apart; do not add them to the members.
 6. Call `list_directory_changes` with `category="roles"`. From the summary
-   report `changes_read` and each `sensitive_…` count (for example
-   `sensitive_add_member_to_role`): who was given a role recently, and by whom.
+   report `changes_read`, `sensitive_total` and each numbered `sensitive_N` line,
+   which reads as operation and count (for example `Add member to role: 4`): who
+   was given a role recently, and by whom.
    Sensitive changes are listed first, so the rows are not a count either. When
    `scan_complete` is `no`, every count is a minimum — say "at least".
 7. Recommend: move standing access to **PIM eligibility** (just-in-time), reduce

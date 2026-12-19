@@ -189,22 +189,34 @@ class GraphClient:
         return [results.get(i, (0, {})) for i in range(len(urls))]
 
     async def get_up_to(
-        self, path: str, params: dict[str, Any] | None = None, *, cap: int
+        self, path: str, params: dict[str, Any] | None = None, *, cap: int,
+        max_pages: int = 50,
     ) -> tuple[list[dict[str, Any]], bool]:
         """Read pages until `cap` records are held; never more than `cap` are returned.
 
         The second value is True when the platform had more than was returned: a next
         link was left unfollowed, or a page brought more than the cap. A caller that
         gets True must not present a count of the records as a total.
+
+        At most `max_pages` requests are made, and a next link already followed is not
+        followed again: a filter that matches little can page through empty pages, and
+        the cap counts records only.
         """
         items: list[dict[str, Any]] = []
         page = await self._request("GET", path, params=params)
-        items.extend(page.get("value", []))
+        items.extend(page.get("value") or [])
         next_link = page.get("@odata.nextLink")
-        while next_link and len(items) < cap:
+        followed: set[str] = set()
+        pages = 1
+        while (
+            next_link and len(items) < cap and pages < max_pages
+            and next_link not in followed
+        ):
+            followed.add(next_link)
             page = await self._request("GET", next_link)
-            items.extend(page.get("value", []))
+            items.extend(page.get("value") or [])
             next_link = page.get("@odata.nextLink")
+            pages += 1
         return items[:cap], bool(next_link) or len(items) > cap
 
     async def get_all(

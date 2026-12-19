@@ -59,7 +59,7 @@ gated actions and the AI-agent inventory) are live-validated today — see the s
 | Platform | Server | Status | Tools |
 |----------|--------|--------|-------|
 | Microsoft Defender XDR | `f0-defender-mcp` | ✅ live-validated | secure score, incidents, alerts, hunting (KQL), guided hunt |
-| Microsoft Entra ID | `f0-entra-mcp` | ✅ live-validated | risky users*, risk detections*, conditional access, privileged roles |
+| Microsoft Entra ID | `f0-entra-mcp` | ✅ live-validated | risky users*, risk detections*, conditional access, privileged roles, MFA registration, directory changes, sign-ins |
 | LimaCharlie | `f0-limacharlie-mcp` | ✅ live-validated | org overview, sensors (tag filter), D&R rules, detections, LCQL telemetry (incl. user activity + per-user filtering) |
 | ProjectAchilles | `f0-projectachilles-mcp` | ✅ live-validated | defense score, score trend, weak techniques, test results, risk acceptances, agents, fleet health |
 | Microsoft Intune | `f0-intune-mcp` | ✅ live-validated | managed devices, compliance summary, stale devices, compliance policies, config profiles |

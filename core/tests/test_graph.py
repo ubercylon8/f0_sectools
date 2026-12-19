@@ -117,3 +117,42 @@ async def test_get_up_to_exactly_the_cap_with_a_next_link_reports_more():
         async with GraphClient(CFG) as gc:
             items, more = await gc.get_up_to("/auditLogs/directoryAudits", cap=3)
     assert len(items) == 3 and more is True
+
+
+@pytest.mark.asyncio
+async def test_get_up_to_stops_on_a_next_link_that_repeats():
+    # Empty pages whose next link never changes must not loop for ever.
+    base = "https://graph.microsoft.com/v1.0/auditLogs/directoryAudits"
+    loop = {"value": [], "@odata.nextLink": f"{base}?$skiptoken=same"}
+    with respx.mock as router:
+        _token_route(router)
+        route = router.get(base).mock(return_value=httpx.Response(200, json=loop))
+        async with GraphClient(CFG) as gc:
+            items, more = await gc.get_up_to("/auditLogs/directoryAudits", cap=3)
+    assert items == [] and more is True
+    assert route.call_count == 2  # the first page, and the link once
+
+
+@pytest.mark.asyncio
+async def test_get_up_to_stops_after_max_pages_and_reports_more():
+    base = "https://graph.microsoft.com/v1.0/auditLogs/directoryAudits"
+    with respx.mock as router:
+        _token_route(router)
+        route = router.get(base).mock(
+            side_effect=_pages(base, [0] * 10, last_has_next=True))
+        async with GraphClient(CFG) as gc:
+            items, more = await gc.get_up_to(
+                "/auditLogs/directoryAudits", cap=3, max_pages=4)
+    assert items == [] and more is True
+    assert route.call_count == 4
+
+
+@pytest.mark.asyncio
+async def test_get_up_to_a_page_without_a_value_list_is_an_empty_page():
+    base = "https://graph.microsoft.com/v1.0/auditLogs/directoryAudits"
+    with respx.mock as router:
+        _token_route(router)
+        router.get(base).mock(return_value=httpx.Response(200, json={"value": None}))
+        async with GraphClient(CFG) as gc:
+            items, more = await gc.get_up_to("/auditLogs/directoryAudits", cap=3)
+    assert items == [] and more is False

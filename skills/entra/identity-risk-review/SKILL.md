@@ -40,8 +40,11 @@ Read-only.
    `user`. **Read the summary first**: `failed`, `distinct_countries`, `risky`
    and `legacy_client` are counts over every sign-in read; the rows after it are
    only the newest page, so never count them. It covers interactive sign-ins
-   unless you pass `kind`; say the other kind was not counted. "No sign-ins
-   found" does not show the account is unused.
+   unless you pass `kind`; say the other kind was not counted. `failed` includes
+   interrupted prompts such as an MFA challenge: `failed_codes` gives the
+   commonest error codes. When `scan_complete` is `no`, every count is a
+   minimum — say "at least". "No sign-ins found" does not show the account is
+   unused.
 5. Summarize: the top risky users (by level), the notable detections, what the
    sign-ins show, and what they suggest.
 6. Recommend next steps — e.g. risk-based Conditional Access, a password reset

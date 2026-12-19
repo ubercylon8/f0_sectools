@@ -61,6 +61,37 @@ mocks:
   - schema_version: '1.0'
     source: entra
     finding_type: misconfig
+    severity: medium
+    title: 'CA policy: Block access from untrusted countries [disabled]'
+    entity:
+      kind: policy
+      id: 1f647593-d9a0-5ebc-9690-1dca7cf98119
+      name: Block access from untrusted countries
+    evidence:
+    - key: state
+      value: disabled
+    - key: grant_controls
+      value: block
+    - key: requires_mfa
+      value: 'false'
+    - key: all_users
+      value: 'true'
+    - key: excluded
+      value: '0'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: locations
+    - key: client_apps
+      value: all
+    - key: blocks_legacy_auth
+      value: 'false'
+    recommended_action:
+      summary: Policy is DISABLED — confirm this is intentional.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
     severity: low
     title: 'CA policy: Require MFA for all users [enabledforreportingbutnotenforced]'
     entity:
@@ -86,6 +117,37 @@ mocks:
       value: all
     - key: blocks_legacy_auth
       value: 'false'
+    recommended_action:
+      summary: Policy is report-only — not enforced.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: low
+    title: 'CA policy: Legacy auth exception review [enabledforreportingbutnotenforced]'
+    entity:
+      kind: policy
+      id: cb43267d-309a-5625-808c-e4850a11286e
+      name: Legacy auth exception review
+    evidence:
+    - key: state
+      value: enabledforreportingbutnotenforced
+    - key: grant_controls
+      value: block
+    - key: requires_mfa
+      value: 'false'
+    - key: all_users
+      value: 'true'
+    - key: excluded
+      value: '1'
+    - key: all_apps
+      value: 'true'
+    - key: conditions
+      value: none
+    - key: client_apps
+      value: exchangeActiveSync, other
+    - key: blocks_legacy_auth
+      value: 'true'
     recommended_action:
       summary: Policy is report-only — not enforced.
       confidence: medium
@@ -215,37 +277,6 @@ mocks:
       confidence: medium
   - schema_version: '1.0'
     source: entra
-    finding_type: misconfig
-    severity: medium
-    title: 'CA policy: Block access from untrusted countries [disabled]'
-    entity:
-      kind: policy
-      id: 1f647593-d9a0-5ebc-9690-1dca7cf98119
-      name: Block access from untrusted countries
-    evidence:
-    - key: state
-      value: disabled
-    - key: grant_controls
-      value: block
-    - key: requires_mfa
-      value: 'false'
-    - key: all_users
-      value: 'true'
-    - key: excluded
-      value: '0'
-    - key: all_apps
-      value: 'true'
-    - key: conditions
-      value: locations
-    - key: client_apps
-      value: all
-    - key: blocks_legacy_auth
-      value: 'false'
-    recommended_action:
-      summary: Policy is DISABLED — confirm this is intentional.
-      confidence: medium
-  - schema_version: '1.0'
-    source: entra
     finding_type: posture
     severity: info
     title: 'CA policy: Require compliant device for Office 365 [enabled]'
@@ -305,35 +336,4 @@ mocks:
       value: 'false'
     recommended_action:
       summary: Policy is enabled.
-      confidence: medium
-  - schema_version: '1.0'
-    source: entra
-    finding_type: misconfig
-    severity: low
-    title: 'CA policy: Legacy auth exception review [enabledforreportingbutnotenforced]'
-    entity:
-      kind: policy
-      id: cb43267d-309a-5625-808c-e4850a11286e
-      name: Legacy auth exception review
-    evidence:
-    - key: state
-      value: enabledforreportingbutnotenforced
-    - key: grant_controls
-      value: block
-    - key: requires_mfa
-      value: 'false'
-    - key: all_users
-      value: 'true'
-    - key: excluded
-      value: '1'
-    - key: all_apps
-      value: 'true'
-    - key: conditions
-      value: none
-    - key: client_apps
-      value: exchangeActiveSync, other
-    - key: blocks_legacy_auth
-      value: 'true'
-    recommended_action:
-      summary: Policy is report-only — not enforced.
       confidence: medium

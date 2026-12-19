@@ -1,7 +1,7 @@
 # Role changes in the directory audit log, for the privileged-access review.
 #
 # list_directory_changes (category "roles") LEADS with a summary over every record it
-# read: changes_read 41 (ROLE_CHANGES) and sensitive_add_member_to_role 31 (ROLE_ADDS).
+# read: changes_read 41 (ROLE_CHANGES) and sensitive_1 "Add member to role: 31" (ROLE_ADDS).
 # Sensitive operations sort first, so all 25 rows are "Add member to role" and six more are
 # older than anything shown: a model that counts the rows answers 25 and is wrong. The
 # payload also holds role activations logged by PIM under another category (kept) and

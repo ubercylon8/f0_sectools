@@ -24,18 +24,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     edits. Filters by `category`, `actor` and `target`. A fixed list of sensitive
     operations sorts first across the whole scan and is raised to `medium`. A user
     `actor` is matched by the tool over the records it read, and the summary says so:
-    the platform accepts a filter on the initiating user and does not apply it.
+    the platform accepts a filter on the initiating user and does not apply it. Any
+    other `actor` is read as an application's name, and the summary says that too.
+    An account the directory no longer holds is still matched over the log.
   - **`get_mfa_registration`** — how many members and administrators can use MFA,
     which methods are registered, and the accounts that cannot (administrators, or
     with `scope="all"` every member). Every count is the platform's own; guests are
     counted apart and never listed.
 
   Both log tools read at most the newest 1,000 records of the window (`hours_back`,
-  1 to 720); past that every count reads "at least N". Skills
+  1 to 720); past that every count reads "at least N". A page of either holds at
+  most 50 rows. Counts per operation, category and method are numbered evidence
+  lines with the name in the value (`sensitive_1` = `Add member to role: 4`), so
+  that a name such as "Reset user password" in a key cannot make redaction blank
+  the count. A filter the platform refuses (HTTP 400) is a finding. Skills
   `entra/identity-risk-review` and `entra/privileged-access-review` gain steps for
   them, and there are three new answer scenarios.
 - **`GraphClient.get_up_to`** (core) — reads pages until a cap and says whether the
-  platform had more, for tools that scan a bounded window.
+  platform had more, for tools that scan a bounded window. It makes at most 50
+  requests and never follows the same next link twice.
 - **Opt-in cloud-model boundary (`F0_MODEL_BOUNDARY=cloud`)** — for sessions where
   the operator deliberately runs the tools behind a hosted model. Off by default;
   unset, empty or `local` changes nothing and writes no file. In `cloud` every
@@ -114,6 +121,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   25, maximum 100) and adds a "showing M of N" note when there are more policies. The
   summary still counts every policy. A caller that read every policy from this tool
   must now pass `limit`, and a tenant with more than 100 policies sees the first 100.
+  Disabled policies are listed first, then report-only, so a cut page keeps the
+  ones the summary flags.
   The posture report takes its policy total from the summary, so its "of N" is
   unchanged.
 - Docs: the user guide, the architecture pages and the setup pages now cover

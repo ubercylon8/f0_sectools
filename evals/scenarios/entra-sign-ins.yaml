@@ -347,6 +347,8 @@ mocks:
           value: non-interactive sign-ins
         - key: failed
           value: '37'
+        - key: failed_codes
+          value: '50126: 31; 50053: 3; 50074: 3'
         - key: succeeded
           value: '23'
         - key: distinct_users
@@ -362,8 +364,10 @@ mocks:
         - key: legacy_client
           value: '8'
         recommended_action:
-          summary: Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
-            is the platform's own risk level for each sign-in.
+          summary: 'Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
+            is the platform''s own risk level for each sign-in. failed counts every sign-in whose error
+            code is not 0, which includes interrupted prompts such as an MFA challenge: failed_codes lists
+            the commonest codes.'
           confidence: medium
       - schema_version: '1.0'
         source: entra
@@ -1330,7 +1334,7 @@ mocks:
         - key: total
           value: '60'
         recommended_action:
-          summary: Raise limit (max 100), or narrow by user, ip_address or outcome.
+          summary: Raise limit (max 50), or narrow by user, ip_address or outcome.
           confidence: medium
       2b361c18-1bd6-558d-8866-e17079861468: *id004
       t.lindqvist@corp.example: &id005
@@ -1357,6 +1361,8 @@ mocks:
           value: non-interactive sign-ins
         - key: failed
           value: '1'
+        - key: failed_codes
+          value: '50126: 1'
         - key: succeeded
           value: '3'
         - key: distinct_users
@@ -1372,8 +1378,10 @@ mocks:
         - key: legacy_client
           value: '0'
         recommended_action:
-          summary: Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
-            is the platform's own risk level for each sign-in.
+          summary: 'Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
+            is the platform''s own risk level for each sign-in. failed counts every sign-in whose error
+            code is not 0, which includes interrupted prompts such as an MFA challenge: failed_codes lists
+            the commonest codes.'
           confidence: medium
       - schema_version: '1.0'
         source: entra
@@ -1706,6 +1714,8 @@ mocks:
         value: non-interactive sign-ins
       - key: failed
         value: '40'
+      - key: failed_codes
+        value: '50126: 34; 50053: 3; 50074: 3'
       - key: succeeded
         value: '35'
       - key: distinct_users
@@ -1721,8 +1731,10 @@ mocks:
       - key: legacy_client
         value: '8'
       recommended_action:
-        summary: Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
-          is the platform's own risk level for each sign-in.
+        summary: 'Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
+          is the platform''s own risk level for each sign-in. failed counts every sign-in whose error
+          code is not 0, which includes interrupted prompts such as an MFA challenge: failed_codes lists
+          the commonest codes.'
         confidence: medium
     - schema_version: '1.0'
       source: entra
@@ -2693,5 +2705,5 @@ mocks:
       - key: total
         value: '75'
       recommended_action:
-        summary: Raise limit (max 100), or narrow by user, ip_address or outcome.
+        summary: Raise limit (max 50), or narrow by user, ip_address or outcome.
         confidence: medium
