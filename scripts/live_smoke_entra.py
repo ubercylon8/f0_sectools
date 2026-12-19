@@ -153,6 +153,13 @@ async def filter_checks(gc: Any) -> list[str]:
     else:
         out.append("no target with only a display name in the sample: not tested")
 
+    # The read that decides whether an "Add member to group" is raised.
+    role_groups = await tools._role_assignable_groups(gc)
+    out.append(
+        "role-assignable groups: "
+        + ("not read" if role_groups is None else "read" if role_groups else "read, none")
+    )
+
     try:
         sign_ins = await tools.list_sign_ins(gc, hours_back=168, limit=5)
     except Exception as e:  # noqa: BLE001

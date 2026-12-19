@@ -83,6 +83,10 @@ class FakeGraph:
     async def get_up_to(self, path, params=None, *, cap):
         return (self.sign_ins if path.endswith("/signIns") else self.audits), False
 
+    async def get_all(self, path, params=None):
+        assert path == "/groups" and params["$filter"] == "isAssignableToRole eq true"
+        return [{"id": "g-1"}]
+
 
 AUDITS = [
     _audit(when="2026-12-18T12:00:00Z"),
@@ -101,7 +105,8 @@ async def test_filter_checks_answer_without_a_name_or_an_address():
     assert ("tool actor = a user's sign-in name. as stored: rows; other case: rows"
             in lines)
     assert "tool sign-ins by ip_address: rows" in lines
-    assert len(lines) == 8
+    assert "role-assignable groups: read" in lines
+    assert len(lines) == 9
     for leaked in ("ada", "bob", "corp.example", "203.0.113", "Provisioning", "Helpdesk",
                    ADA_ID):
         assert leaked.lower() not in text.lower()
