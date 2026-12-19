@@ -232,11 +232,15 @@ finding a tool returns, except a refused write and a withheld result.
    finding instead ("… temporarily unavailable — result withheld, egress log
    not writable"), which carries only the exception's type. That finding is the
    only thing our tools return without a log line. The MCP SDK answers three
-   kinds of call itself, outside the wrapper, and those get no line either:
-   arguments that fail the tool's schema, an unknown tool name, and a failure
-   converting a tool's output. None of them carries platform data (a
-   validation error repeats the model's own arguments), so when you reconcile
-   a transcript against the log, expect those calls to have no line.
+   kinds of call itself, outside the wrapper, and none of its answers carries
+   platform data. Two of them never reach the tool and so get no line:
+   arguments that fail the tool's schema (the error repeats the model's own
+   arguments) and an unknown tool name. The third is the other way round: if
+   the SDK fails to convert a tool's output, the tool has already run and its
+   line is already written, but the model receives only a generic error. So
+   when you reconcile a transcript against the log, expect calls of the first
+   two kinds to have no line, and a call of the third kind to have a line for
+   a result the model never received.
 2. **Every gated write is refused, on its first call,** whatever the platform's
    write flag or confirm mode says. The tool returns one `action` finding: the
    action was not taken, and it should be done in the vendor console or from a
@@ -293,6 +297,17 @@ working directory, which the runtime chooses. The log is local
 and nothing ships it anywhere. It is a record, not tamper evidence: any process
 running as your user, including a hosted model with a shell, can edit or
 delete it.
+
+**Partial and empty lines.** If a write fails part-way (a full disk), the
+result is withheld, but the part that was written stays in the file as a
+partial line. The next line starts on a fresh line, so it is not lost. That
+check can also leave an empty line when two servers write at the same moment.
+When you read the log, skip empty lines and treat a line that does not parse
+as a result that was withheld. If everything but the final newline landed,
+the line parses although its result was withheld, and a payload copy, which
+is stored before the line is written, can likewise exist for a withheld
+result. In every case the log errs towards listing a result that was not
+returned, never the reverse.
 
 **Recomputing a hash.** The log hashes the list of findings the tool returned,
 not the bytes on the wire. The canonical form is the whole list as compact,
@@ -372,8 +387,9 @@ The identity text shipped for each runtime tells the model it runs locally:
 
 In a hosted session that sentence is false, and the model may repeat it to you
 or write it into a report. For hosted sessions, replace it in the copy your
-runtime loads with a sentence that says the model is hosted. Each
-[runtime guide](../user-guide/README.md)'s hosted-model section names the copy.
+runtime loads with a sentence that says the model is hosted. The
+[runtime guide](../user-guide/README.md) for each of those runtimes names the
+copy in its hosted-model section. Claude Code loads none of these files.
 
 ### What to require of the provider
 
