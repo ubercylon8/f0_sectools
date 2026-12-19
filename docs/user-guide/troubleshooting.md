@@ -80,6 +80,31 @@ otherwise be honoured on outbound calls carrying a live token). If you need a
 proxy or other process-wide setting, export it in the environment that launches
 your runtime rather than putting it in a `.env.<platform>` file.
 
+## "Action … not taken: gated writes are refused while tool results go to a hosted model"
+
+The full title names the action, for example "Action
+defender.isolate_host not taken: gated writes are refused while tool results go
+to a hosted model". The servers run with `F0_MODEL_BOUNDARY` set to a value
+other than `local`, and in that mode every gated write is refused on its first
+call. Nothing was requested, consumed or sent to the platform. Do the action in
+the vendor console, or from a session with a local model and the variable unset;
+don't retry it here. Any value but unset, empty or `local` counts, `off`
+included; a server's start-up line on stderr shows the value it read. See
+[running behind a hosted model](../explanation/security-model.md#running-behind-a-hosted-model-opt-in)
+and [gated actions](gated-actions.md).
+
+## "… temporarily unavailable — result withheld, egress log not writable"
+
+The full title starts with the tool's name, for example "list_incidents
+temporarily unavailable — result withheld, egress log not writable". The servers
+run with `F0_MODEL_BOUNDARY` set to a value other than `local`, and the tool's
+result could not be written to the egress log, so it was not returned. The
+finding's `error_type` evidence names the exception type. Check free space and
+permissions on `$F0_EGRESS_DIR` (default `~/.f0sectools/egress/`; set it to an
+absolute path), and that no file sits where the directory, or its `payloads/`
+directory when `F0_EGRESS_LOG_PAYLOAD` is on, should be. Then retry the call. See
+[the egress log](../explanation/security-model.md#the-egress-log).
+
 ## Tool not found / wrong name
 
 Runtimes prefix MCP tool names differently (Hermes

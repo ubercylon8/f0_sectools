@@ -105,3 +105,12 @@ the execution to its confirmation.
   between preview and execute (any change requires a fresh approval).
 - *Watcher sees no requests* — server and CLI disagree on `F0_GATING_DIR`;
   unset it in both or set it identically in both.
+- *"Action defender.isolate_host not taken: gated writes are refused while
+  tool results go to a hosted model"* (with your action's name) — the servers
+  run with `F0_MODEL_BOUNDARY` set to a value other than `local`, which
+  refuses every gated write on its first call, whatever the write flag says.
+  Nothing was requested, consumed or sent to the platform. Do the action in the
+  vendor console, or from a session with a local model and the variable unset;
+  don't retry it here. Any value but unset, empty or `local` counts, `off`
+  included. See
+  [running behind a hosted model](../explanation/security-model.md#running-behind-a-hosted-model-opt-in).

@@ -240,6 +240,13 @@ Do the same for every `f0-` entry. Notes:
   denied the repository's `scripts/`, and the mode does not protect your
   `.env.<platform>` files; see the security model's
   [credentials](../../explanation/security-model.md#credentials) advice.
+- The operator identity, `integrations/pi/AGENTS.md`, says "You run on the
+  operator's own infrastructure with a local model — privacy is the point."
+  That is false with a hosted model. Replace the sentence so the model does
+  not repeat the claim. A global install makes `~/.pi/agent/AGENTS.md` a
+  symlink to this file, so the edit changes the tracked file; restore it with
+  `git checkout -- integrations/pi/AGENTS.md` when you go back to a local
+  model. See the security model's [identity text](../../explanation/security-model.md#the-agents-identity-text) note.
 
 ## Notes
 

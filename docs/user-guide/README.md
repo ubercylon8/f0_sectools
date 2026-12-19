@@ -12,7 +12,10 @@ role personas.
 
 Read-only AI tooling over your own security platforms, running on **your**
 infrastructure with a **local open-weights model** (GPT-OSS, Gemma 4, Qwen3).
-Nothing leaves the host. All ten servers (including the ProjectAchilles
+By default, nothing leaves the host; if you run the tools behind a hosted model
+instead, tool results leave it on purpose
+([running behind a hosted model](../explanation/security-model.md#running-behind-a-hosted-model-opt-in)).
+All ten servers (including the ProjectAchilles
 gated actions and the AI-agent inventory) are live-validated today — see the support matrix below.
 
 ## Start here

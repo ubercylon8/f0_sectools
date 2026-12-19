@@ -10,7 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Opt-in cloud-model boundary (`F0_MODEL_BOUNDARY=cloud`)** — for sessions where
   the operator deliberately runs the tools behind a hosted model. Off by default;
   unset, empty or `local` changes nothing and writes no file. In `cloud` every
-  tool result, errors included, is logged to a local egress log
+  result our tools return, error findings included, is logged to a local egress log
   (`~/.f0sectools/egress/egress.log`, or `$F0_EGRESS_DIR`: time, tool, redacted
   arguments, finding count, byte count and SHA-256 of a canonical form) before it
   is returned, and a result that cannot be logged is withheld;

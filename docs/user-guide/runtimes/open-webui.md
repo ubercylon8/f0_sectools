@@ -56,6 +56,12 @@ been verified for this guide, so do not rely on exporting the variable before
 running `mcpo`. The variable must be in the server's process environment; it
 has no effect inside a `.env.<platform>` file.
 
+The system prompt you set from `prompts/f0-sectools-system-prompt.md` says
+"You run on the operator's own infrastructure with a local model; privacy is
+the point." That is false with a hosted model. Replace that sentence in the
+model's system prompt so the model does not repeat the claim. See the security
+model's [identity text](../../explanation/security-model.md#the-agents-identity-text) note.
+
 ## Notes
 
 - Small models can struggle with multi-step tool use in Open WebUI; the system

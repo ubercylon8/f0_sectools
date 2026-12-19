@@ -18,6 +18,11 @@ Claude Code `mcp__f0-defender__list_incidents`.
   results are then logged locally before they are returned, and gated writes
   are refused. See
   [running behind a hosted model](../../docs/explanation/security-model.md#running-behind-a-hosted-model-opt-in).
+  **Claude Desktop always uses a hosted model, so it needs
+  `F0_MODEL_BOUNDARY=cloud` in every server's environment.** Used as it ships,
+  this file gives Claude Desktop no egress log, and writes through the
+  gated-write `f0-pa-actions` server (see below) are held back only by its
+  write flag and human confirmation, not refused by the boundary.
 - `claude-code.mcp.json` — a Claude Code `.mcp.json` wiring one server
   (Tenable). It sets `F0_MODEL_BOUNDARY=cloud` in the server's `env`, because
   Claude Code always runs a hosted model.

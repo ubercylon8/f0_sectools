@@ -231,7 +231,12 @@ finding a tool returns, except a refused write and a withheld result.
    cannot be written, the result is withheld: the tool returns one posture
    finding instead ("… temporarily unavailable — result withheld, egress log
    not writable"), which carries only the exception's type. That finding is the
-   only thing returned without a log line.
+   only thing our tools return without a log line. The MCP SDK answers three
+   kinds of call itself, outside the wrapper, and those get no line either:
+   arguments that fail the tool's schema, an unknown tool name, and a failure
+   converting a tool's output. None of them carries platform data (a
+   validation error repeats the model's own arguments), so when you reconcile
+   a transcript against the log, expect those calls to have no line.
 2. **Every gated write is refused, on its first call,** whatever the platform's
    write flag or confirm mode says. The tool returns one `action` finding: the
    action was not taken, and it should be done in the vendor console or from a
@@ -243,10 +248,22 @@ finding a tool returns, except a refused write and a withheld result.
 3. **Each server says so at start-up,** in one line on stderr:
 
    ```
-   f0-defender: F0_MODEL_BOUNDARY=cloud - tool output may reach a cloud model; gated writes are refused; every result is logged to ~/.f0sectools/egress/egress.log
+   f0-defender: F0_MODEL_BOUNDARY=cloud - tool output may reach a cloud model; gated writes are refused; every result is logged to /home/you/.f0sectools/egress/egress.log; payload copies are off
    ```
 
-   (The server prints the log path in full.) Most runtimes hide a stdio
+   (`/home/you` stands for your home directory; the server prints the log
+   path in full.) For any other value that is not `local`, the line shows the
+   value as typed (its first 40 characters) and says it is treated as cloud,
+   for example with `F0_MODEL_BOUNDARY=off`:
+
+   ```
+   f0-defender: F0_MODEL_BOUNDARY='off' is not local, so it is treated as cloud - tool output may reach a cloud model; gated writes are refused; every result is logged to /home/you/.f0sectools/egress/egress.log; payload copies are off
+   ```
+
+   The line ends with whether payload copies (below) are on. Only `1`,
+   `true`, `yes` or `on` turn them on; any other value of
+   `F0_EGRESS_LOG_PAYLOAD`, including a typing mistake, means off, and this is
+   where you see it. Most runtimes hide a stdio
    server's stderr, so this line is for the runtime's logs. It is not what
    makes you aware of the mode; setting the variable is.
 
@@ -267,8 +284,12 @@ One JSON line per tool call in `$F0_EGRESS_DIR/egress.log` (default
 | `bytes` | size of the returned list in the canonical form below |
 | `sha256` | SHA-256 of the same canonical form |
 
-The directory is created with mode `0700` and the files with mode `0600`; a
-directory or file that already exists keeps its permissions. The log is local
+The directory is created with mode `0700` and the files with mode `0600`.
+Missing parent directories (for example `~/.f0sectools` on first use) are
+created with the system's default mode, and a directory or log file that
+already exists keeps the mode it had. Set `F0_EGRESS_DIR` to an absolute path (a
+leading `~` is expanded): a relative one is resolved against the server's
+working directory, which the runtime chooses. The log is local
 and nothing ships it anywhere. It is a record, not tamper evidence: any process
 running as your user, including a hosted model with a shell, can edit or
 delete it.
@@ -313,6 +334,10 @@ They do not cover anything a model does through a shell:
   `agent_inventory.py`, the `live_smoke_*.py` files) call the tool functions
   directly, not through `guarded_tool`, and some print findings. A hosted model
   that runs one and reads its output receives platform data with no log line.
+  A report from `gen_report.py` is stamped "Generated locally by f0_sectools"
+  and "all data redacted at source · no external calls". The stamp describes
+  the script that built the report, not the session: in a hosted session the
+  report's narrative was written by a hosted model from tenant data.
 - A model with a shell can unset the variable, start servers its own way, or
   edit the log.
 
@@ -332,6 +357,23 @@ left in the checkout would still be found). Where the runtime has permission
 rules, deny the agent `.env*` files and `scripts/confirm_action.py`. Moving the
 files keeps them out of the checkout; it is not a barrier against a shell
 running as your user. The runtime's rules or sandbox are.
+
+### The agent's identity text
+
+The identity text shipped for each runtime tells the model it runs locally:
+
+- `prompts/f0-sectools-system-prompt.md` (LM Studio, Open WebUI): "You run on
+  the operator's own infrastructure with a local model; privacy is the point."
+- `integrations/hermes/distribution/SOUL.md` (Hermes) and
+  `integrations/pi/AGENTS.md` (pi): "You run on the operator's own
+  infrastructure with a local model — privacy is the point."
+- The four persona files in `.opencode/agents/` (opencode): "… running on their
+  own infrastructure with a local model — privacy is the point."
+
+In a hosted session that sentence is false, and the model may repeat it to you
+or write it into a report. For hosted sessions, replace it in the copy your
+runtime loads with a sentence that says the model is hosted. Each
+[runtime guide](../user-guide/README.md)'s hosted-model section names the copy.
 
 ### What to require of the provider
 

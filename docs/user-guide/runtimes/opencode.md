@@ -121,6 +121,12 @@ Do the same for every `f0-` entry, restart opencode, and revert with
   the model is denied the repository's `scripts/`, and the mode does not
   protect your `.env.<platform>` files; see the security model's
   [credentials](../../explanation/security-model.md#credentials) advice.
+- The four persona files in `.opencode/agents/` describe the assistant as
+  "running on their own infrastructure with a local model — privacy is the
+  point." That is false with a hosted model. Replace that sentence in each
+  file so the model does not repeat the claim, and restore them with
+  `git checkout -- .opencode/agents` when you go back to a local model. See the
+  security model's [identity text](../../explanation/security-model.md#the-agents-identity-text) note.
 
 ## Troubleshooting
 

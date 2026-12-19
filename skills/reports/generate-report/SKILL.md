@@ -67,7 +67,10 @@ Pick the persona from the operator's role/lens:
   `--lang`; the deterministic labels switch automatically.
 - **Step 3 bypasses the egress log.** `gen_report.py` calls only the configured
   platforms, but output a hosted model reads from it leaves the host and is not
-  in the `F0_MODEL_BOUNDARY=cloud` egress log.
+  in the `F0_MODEL_BOUNDARY=cloud` egress log. The report's "Generated locally
+  by f0_sectools" and "no external calls" stamps describe the script that built
+  it, not the session: in a hosted session the narrative was written by a
+  hosted model from tenant data.
 
 ## Verification
 

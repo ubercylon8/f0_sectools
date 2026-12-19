@@ -72,6 +72,12 @@ verified for this guide, so this guide does not use one. The variable must be
 in the server's process environment; it has no effect inside a
 `.env.<platform>` file.
 
+The system prompt you pasted from `prompts/f0-sectools-system-prompt.md` says
+"You run on the operator's own infrastructure with a local model; privacy is
+the point." That is false with a hosted model. Replace that sentence in the
+pasted prompt so the model does not repeat the claim. See the security model's
+[identity text](../../explanation/security-model.md#the-agents-identity-text) note.
+
 ## Notes
 
 - LM Studio also exposes an OpenAI-compatible server (Developer tab, default

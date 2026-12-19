@@ -255,6 +255,13 @@ Do the same for every `f0-` entry. Notes:
   only if the model is denied the repository's `scripts/`, and the mode does
   not protect your `.env.<platform>` files; see the security model's
   [credentials](../../explanation/security-model.md#credentials) advice.
+- The base identity, `SOUL.md`, says "You run on the operator's own
+  infrastructure with a local model — privacy is the point." That is false
+  with a hosted model. Replace the sentence in the `SOUL.md` Hermes loads
+  (`~/.hermes/profiles/f0sectools/SOUL.md` after a profile install,
+  `~/.hermes/SOUL.md` after a manual merge) so the model does not repeat the
+  claim, and put it back when you go back to a local model. See the security
+  model's [identity text](../../explanation/security-model.md#the-agents-identity-text) note.
 
 ## Notes
 
