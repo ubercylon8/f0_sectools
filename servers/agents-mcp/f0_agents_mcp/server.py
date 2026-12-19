@@ -13,6 +13,7 @@ from typing import Any, Literal
 from f0_sectools_core.auth.config import PlatformConfig
 from f0_sectools_core.auth.env import load_platform_env
 from f0_sectools_core.auth.graph import GraphClient
+from f0_sectools_core.egress.mode import announce_boundary
 from f0_sectools_core.redaction.boundary import guarded_tool
 from f0_sectools_core.redaction.redact import redact_finding
 from f0_sectools_core.schema.findings import Finding
@@ -102,6 +103,7 @@ async def get_agent(agent_id: str) -> list[dict[str, Any]]:
 
 
 def main() -> None:
+    announce_boundary("agents")
     mcp.run()
 
 

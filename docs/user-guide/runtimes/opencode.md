@@ -88,6 +88,46 @@ a misaligned model with bash access could still attempt to self-approve
 outside the tools. The layering raises the bar; it is not forge-resistance.
 Supervised sessions only.
 
+## Running behind a hosted model
+
+Only if your opencode model is hosted by a provider instead of a local
+endpoint: set `F0_MODEL_BOUNDARY=cloud` for every f0 server, so each server
+logs every tool result locally before returning it and refuses every gated
+write. Read
+[running behind a hosted model](../../explanation/security-model.md#running-behind-a-hosted-model-opt-in)
+first; the data leaves the host on purpose in this mode.
+
+On Linux and macOS, the form that always works is to set the variable in
+each server's own command, with `/usr/bin/env`, in your checkout's `opencode.json`:
+
+```json
+"f0-defender": {
+  "type": "local",
+  "command": ["/usr/bin/env", "F0_MODEL_BOUNDARY=cloud", "uv", "run", "--directory", ".", "f0-defender-mcp"],
+  "enabled": true
+}
+```
+
+Do the same for every `f0-` entry, restart opencode, and revert with
+`git checkout -- opencode.json` when you go back to a local model. Notes:
+
+- Whether opencode passes its own environment on to the MCP servers it starts
+  has not been verified for this guide, so do not rely on exporting the
+  variable before launching opencode. If opencode documents a per-server
+  environment key, that is an alternative; this guide does not name one.
+- The variable must be in the server's process environment. It has no effect
+  inside a `.env.<platform>` file.
+- opencode gives the model a shell. With a shell, the log is complete only if
+  the model is denied the repository's `scripts/`, and the mode does not
+  protect your `.env.<platform>` files; see the security model's
+  [credentials](../../explanation/security-model.md#credentials) advice.
+- The four persona files in `.opencode/agents/` describe the assistant as
+  "running on their own infrastructure with a local model — privacy is the
+  point." That is false with a hosted model. Replace that sentence in each
+  file so the model does not repeat the claim, and restore them with
+  `git checkout -- .opencode/agents` when you go back to a local model. See the
+  security model's [identity text](../../explanation/security-model.md#the-agents-identity-text) note.
+
 ## Troubleshooting
 
 - **`opencode mcp list` shows a server failed** — run the server directly

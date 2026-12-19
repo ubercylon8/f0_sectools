@@ -15,14 +15,24 @@ tool body, and in the mapping code alike.
 
 Deliberately catches ``Exception`` and not ``BaseException``: cancellation and
 interrupts must keep propagating so a shutting-down server actually shuts down.
+
+Being on every return path also makes it the place for the cloud model
+boundary. When ``F0_MODEL_BOUNDARY`` is not local, the wrapper writes each
+result's line to the egress log (``core/egress``) before returning it, the
+error findings above included. A result whose line cannot be written is
+withheld: the tool returns one finding saying so, with no data in it. When the
+boundary is local, the result is returned as it is and nothing is written.
 """
 
 from __future__ import annotations
 
 import functools
+import inspect
 from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar, cast
 
+from f0_sectools_core.egress.log import record_egress
+from f0_sectools_core.egress.mode import is_cloud
 from f0_sectools_core.redaction.redact import redact_finding
 from f0_sectools_core.schema.findings import (
     Entity,
@@ -34,7 +44,12 @@ from f0_sectools_core.schema.findings import (
     Severity,
 )
 
-__all__ = ["MAX_ERROR_CHARS", "guarded_tool", "unexpected_error_finding"]
+__all__ = [
+    "MAX_ERROR_CHARS",
+    "egress_withheld_finding",
+    "guarded_tool",
+    "unexpected_error_finding",
+]
 
 # An exception message can carry an entire HTTP response body. Bounded output is
 # a repo rule, and an unbounded error is the worst kind of context flood --
@@ -100,11 +115,35 @@ def unexpected_error_finding(source: str, capability: str, exc: BaseException) -
     )
 
 
+def egress_withheld_finding(source: str, capability: str, exc: BaseException) -> Finding:
+    """Stands in for a result that could not be logged in cloud mode.
+
+    This is the one thing returned without a log line, so it carries no data:
+    only the exception type, never its text.
+    """
+    return Finding(
+        source=source,
+        finding_type=FindingType.posture,
+        severity=Severity.info,
+        title=f"{capability} temporarily unavailable — result withheld, "
+        "egress log not writable",
+        entity=Entity(kind=EntityKind.tenant, id=source),
+        evidence=[Evidence(key="error_type", value=type(exc).__name__)],
+        recommended_action=RecommendedAction(
+            summary="Fix space and permissions on $F0_EGRESS_DIR, or work from a "
+            "session started without F0_MODEL_BOUNDARY=cloud.",
+        ),
+    )
+
+
 F = TypeVar("F", bound=Callable[..., Awaitable[list[dict[str, Any]]]])
 
 
 def guarded_tool(source: str) -> Callable[[F], F]:
     """Turn any unmapped exception into one redacted finding.
+
+    In cloud mode, also log the result (or that finding) before returning it,
+    and return ``egress_withheld_finding`` instead of a result it cannot log.
 
     ``functools.wraps`` keeps ``__name__``/``__doc__``/``__wrapped__`` intact so
     the MCP layer still derives the same tool name, description and argument
@@ -116,10 +155,21 @@ def guarded_tool(source: str) -> Callable[[F], F]:
         @functools.wraps(fn)
         async def wrapper(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
             try:
-                return await fn(*args, **kwargs)
+                result = await fn(*args, **kwargs)
             except Exception as exc:
                 finding = unexpected_error_finding(source, fn.__name__, exc)
-                return [redact_finding(finding).model_dump()]
+                result = [redact_finding(finding).model_dump()]
+            if not is_cloud():
+                return result
+            # Cloud mode: the result leaves the host only if its log line is
+            # written first. Any failure here withholds it.
+            try:
+                arguments = inspect.signature(fn).bind_partial(*args, **kwargs).arguments
+                record_egress(source, fn.__name__, arguments, result)
+            except Exception as exc:
+                withheld = egress_withheld_finding(source, fn.__name__, exc)
+                return [redact_finding(withheld).model_dump()]
+            return result
 
         return cast(F, wrapper)
 

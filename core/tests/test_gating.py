@@ -1,3 +1,4 @@
+import ast
 import json
 from pathlib import Path
 
@@ -6,11 +7,14 @@ from f0_sectools_core.gating.actions import (
     ApprovalStore,
     AuditLog,
     AuditWriteFailed,
+    CloudBoundaryDenied,
     GatedAction,
     GateDenied,
     TokenStore,
     gating_dir,
 )
+from f0_sectools_core.gating.cloud import cloud_refusal
+from f0_sectools_core.schema.findings import FindingType, Severity
 
 
 def _gate(tmp_path, enabled, confirm_mode="token"):
@@ -410,3 +414,201 @@ def test_audit_failure_reports_that_the_action_already_executed(tmp_path):
     assert ran == ["x"], "the platform call really did run"
     assert getattr(e.value, "action_executed", False) is True
     assert "web-01" in str(e.value)
+
+
+# ── cloud model boundary ──────────────────────────────────────────────
+def test_cloud_refuses_a_valid_token_and_leaves_it_valid(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=True)
+    tok = g.token_store.issue(g.name, "dev-1")
+    ran = []
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied):
+        g.execute(target="dev-1", actor="a", token=tok, run=lambda: ran.append(1))
+    assert ran == []
+    assert not (tmp_path / "a.log").exists()
+    monkeypatch.delenv("F0_MODEL_BOUNDARY")
+    assert g.token_store.consume(g.name, "dev-1", tok) is True  # not burned
+
+
+def test_cloud_refuses_a_stored_approval_and_leaves_it(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=True)
+    g.approvals.approve(g.name, "dev-1")
+    ran = []
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied):
+        g.execute(target="dev-1", actor="a", token=None, run=lambda: ran.append(1))
+    assert ran == []
+    assert not (tmp_path / "a.log").exists()
+    assert g.has_approval("dev-1") is True
+    monkeypatch.delenv("F0_MODEL_BOUNDARY")
+    assert g.approvals.consume(g.name, "dev-1") is True
+
+
+def test_cloud_refuses_chat_confirm(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=True, confirm_mode="chat")
+    ran = []
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied):
+        g.execute(target="dev-1", actor="a", token="dev-1", run=lambda: ran.append(1))
+    assert ran == []
+    assert not (tmp_path / "a.log").exists()
+
+
+def test_cloud_refusal_takes_precedence_over_the_disabled_message(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=False)
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied) as exc:
+        g.execute(target="dev-1", actor="a", token=None, run=lambda: None)
+    assert "disabled" not in str(exc.value)
+    assert isinstance(exc.value, GateDenied)
+
+
+@pytest.mark.parametrize("value", ["cloud", "off"])
+def test_cloud_denial_message_is_true_for_any_non_local_value(tmp_path, monkeypatch, value):
+    g = _gate(tmp_path, enabled=True)
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", value)
+    with pytest.raises(CloudBoundaryDenied) as exc:
+        g.execute(target="dev-1", actor="a", token=None, run=lambda: None)
+    assert "F0_MODEL_BOUNDARY=cloud" not in str(exc.value)
+    assert "(F0_MODEL_BOUNDARY is set to a value other than local)" in str(exc.value)
+
+
+def test_cloud_refusal_keeps_the_effective_mode_for_any_non_local_value(monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "off")
+    f = cloud_refusal("defender", "defender.isolate_host")
+    assert f is not None
+    assert [(e.key, e.value) for e in f.evidence] == [("model_boundary", "cloud")]
+
+
+@pytest.mark.asyncio
+async def test_cloud_refuses_execute_async(tmp_path, monkeypatch):
+    g = _gate(tmp_path, enabled=True)
+    tok = g.token_store.issue(g.name, "dev-1")
+    ran = []
+
+    async def _run():
+        ran.append(1)
+
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with pytest.raises(CloudBoundaryDenied):
+        await g.execute_async(target="dev-1", actor="a", token=tok, run=_run)
+    assert ran == []
+    assert not (tmp_path / "a.log").exists()
+    monkeypatch.delenv("F0_MODEL_BOUNDARY")
+    assert g.token_store.consume(g.name, "dev-1", tok) is True
+
+
+def test_cloud_refusal_is_none_when_local(monkeypatch):
+    assert cloud_refusal("defender", "defender.isolate_host") is None
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "local")
+    assert cloud_refusal("defender", "defender.isolate_host") is None
+
+
+def test_cloud_refusal_finding(monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    f = cloud_refusal("defender", "defender.isolate_host")
+    assert f is not None
+    assert f.source == "defender" and f.finding_type is FindingType.action
+    assert f.severity is Severity.info
+    assert f.title == (
+        "Action defender.isolate_host not taken: gated writes are refused "
+        "while tool results go to a hosted model"
+    )
+    assert [(e.key, e.value) for e in f.evidence] == [("model_boundary", "cloud")]
+    assert f.entity is None
+    assert f.recommended_action is not None
+    assert f.recommended_action.gated_action == "defender.isolate_host"
+    assert f.recommended_action.confidence == "high"
+    assert "ALLOW_WRITE" not in f.recommended_action.summary
+    assert "do not retry" in f.recommended_action.summary.lower()
+
+
+# ── drift guard: gated tools ask the cloud boundary first ───────────────
+
+_REPO = Path(__file__).resolve().parents[2]
+_TOOL_FILES = sorted(_REPO.glob("servers/*/*/tools.py"))
+
+
+def _calls_attr(node, attr):
+    return any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == attr
+        for n in ast.walk(node)
+    )
+
+
+def _starts_with_cloud_check(fn):
+    body = list(fn.body)
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]  # docstring
+    if not body or not isinstance(body[0], ast.If):
+        return False
+    return any(
+        isinstance(n, ast.Call) and getattr(n.func, "id", "") == "cloud_refusal"
+        for n in ast.walk(body[0].test)
+    )
+
+
+def _requesting_functions(path):
+    return _gated_functions(path.read_text())
+
+
+def _gated_functions(source):
+    """Functions that record a request or execute a gate: ``x.record_request()``,
+    ``x.execute_async()`` or ``gate.execute()``."""
+    tree = ast.parse(source)
+    return [
+        n for n in ast.walk(tree)
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+        and (
+            _calls_attr(n, "record_request")
+            or _calls_attr(n, "execute_async")
+            or _calls_gate_execute(n)
+        )
+    ]
+
+
+def _calls_gate_execute(node):
+    return any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "execute"
+        and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "gate"
+        for n in ast.walk(node)
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "gated"),
+    [
+        ("async def f(gate):\n    gate.record_request('t')\n", ["f"]),
+        ("async def f(gate):\n    await gate.execute_async(target='t')\n", ["f"]),
+        ("async def f(g):\n    await g.execute_async(target='t')\n", ["f"]),
+        ("def f(gate):\n    gate.execute(target='t')\n", ["f"]),
+        ("def f(org):\n    Search(org).execute('q')\n", []),
+        ("def f(cursor):\n    cursor.execute('q')\n", []),
+    ],
+    ids=["record_request", "gate.execute_async", "other.execute_async", "gate.execute",
+         "call.execute", "other.execute"],
+)
+def test_the_guard_recognises_every_way_to_reach_a_gate(source, gated):
+    assert [f.name for f in _gated_functions(source)] == gated
+
+
+@pytest.mark.parametrize("tools_file", _TOOL_FILES, ids=lambda p: p.parts[-3])
+def test_every_function_that_records_a_request_checks_cloud_first(tools_file):
+    bad = [f.name for f in _requesting_functions(tools_file) if not _starts_with_cloud_check(f)]
+    assert bad == [], f"must begin with `if cloud_refusal(...)`: {bad}"
+
+
+@pytest.mark.parametrize(
+    ("server", "expected"), [("defender-mcp", 1), ("projectachilles-actions-mcp", 4)]
+)
+def test_the_cloud_first_guard_is_not_vacuous(server, expected):
+    path = next(p for p in _TOOL_FILES if p.parts[-3] == server)
+    assert len(_requesting_functions(path)) == expected

@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from f0_sectools_core.gating.actions import GatedAction, GateDenied
+from f0_sectools_core.gating.cloud import cloud_refusal
 from f0_sectools_core.paging import clamp_limit
 from f0_sectools_core.schema.findings import (
     Entity,
@@ -150,6 +151,8 @@ async def run_test(
     """Run a validation test now on ONE host (hostname) or a FLEET (tag) — gated.
 
     Set exactly one of hostname/tag. No token -> intent only."""
+    if (refused := cloud_refusal(_SOURCE, gate.name)) is not None:
+        return [refused]
     try:
         test = await resolve_test(pa, test_id)
         binary = await resolve_build(pa, test["test_uuid"])
@@ -318,6 +321,8 @@ async def schedule_test(
     """Schedule a validation test on ONE host (hostname) or a FLEET (tag) — gated.
 
     Set exactly one of hostname/tag. No token -> intent only."""
+    if (refused := cloud_refusal(_SOURCE, gate.name)) is not None:
+        return [refused]
     try:
         cfg = _schedule_config(schedule, run_time, run_date, day, day_of_month)
         test = await resolve_test(pa, test_id)
@@ -401,6 +406,8 @@ async def set_schedule_status(
     actor: str = "mcp-operator",
 ) -> list[Finding]:
     """Pause or resume a schedule (gated write). No token -> intent."""
+    if (refused := cloud_refusal(_SOURCE, gate.name)) is not None:
+        return [refused]
     sid = schedule_id.strip()
     if not sid:
         return [guidance(
@@ -471,6 +478,8 @@ async def cancel_tasks(
 ) -> list[Finding]:
     """Cancel a validation task (gated). Pass EITHER task_id (one task) OR a
     status/search filter (bulk). No token -> intent only."""
+    if (refused := cloud_refusal(_SOURCE, gate.name)) is not None:
+        return [refused]
     tid = task_id.strip()
     srch = search.strip()
 

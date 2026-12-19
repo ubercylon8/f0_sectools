@@ -11,6 +11,7 @@ from typing import Any
 
 from f0_sectools_core.auth.graph import GraphClient, GraphError
 from f0_sectools_core.gating.actions import GatedAction, GateDenied
+from f0_sectools_core.gating.cloud import cloud_refusal
 from f0_sectools_core.graph_errors import map_graph_error
 from f0_sectools_core.paging import clamp_limit, more_available_finding
 from f0_sectools_core.schema.findings import (
@@ -666,6 +667,8 @@ async def _run_machine_action(
     sec: Any, gate: GatedAction, device_id: str, comment: str, confirmation_token: str,
     actor: str, path: str, body: dict[str, Any], verb: str, intent_extra: list[Evidence],
 ) -> list[Finding]:
+    if (refused := cloud_refusal("defender", gate.name)) is not None:
+        return [refused]
     if not _DEVICE_ID_RE.match(device_id):
         return [
             Finding(

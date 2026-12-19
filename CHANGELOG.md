@@ -7,6 +7,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Opt-in cloud-model boundary (`F0_MODEL_BOUNDARY=cloud`)** — for sessions where
+  the operator deliberately runs the tools behind a hosted model. Off by default;
+  unset, empty or `local` changes nothing and writes no file. In `cloud` every
+  result our tools return, error findings included, is logged to a local egress log
+  (`~/.f0sectools/egress/egress.log`, or `$F0_EGRESS_DIR`: time, tool, redacted
+  arguments, finding count, byte count and SHA-256 of a canonical form) before it
+  is returned, and a result that cannot be logged is withheld;
+  `F0_EGRESS_LOG_PAYLOAD=true` also keeps each payload. Every gated write is
+  refused on its first call, before any platform call, and `GatedAction` refuses
+  too. Each server prints one start-up line on stderr. Any unrecognised value
+  counts as `cloud`. The variable is a declaration by the operator, not
+  detection, and the mode is not a privacy feature: the data leaves the host on
+  purpose. Both guarantees cover the MCP tool surface only; a hosted model with a
+  shell can bypass them through `scripts/`. Tool names, schemas and descriptions
+  are unchanged. The Claude Code guide and `examples/mcp/claude-code.mcp.json`
+  set it; the other runtime guides show how to. See
+  [running behind a hosted model](docs/explanation/security-model.md#running-behind-a-hosted-model-opt-in).
 - **`get_user_risk` (Entra)** — answers "is this user risky" for ONE user, by sign-in name
   or object id. The leading finding is one of: at risk (then up to ten active detections;
   `active_detections` reads `10+` when more exist, `not read` when that read failed),

@@ -12,10 +12,13 @@ vulnerability, and data-security platforms.
 
 ## Does any data leave my environment?
 
-No. The model runs locally (vLLM / llama.cpp / Ollama / LM Studio), the MCP
-servers run locally, and the only outbound calls are to the security platforms
-you configured with your own credentials. No telemetry, no analytics, no
-frontier-API dependency. See the [security model](../explanation/security-model.md).
+Not by default. The model runs locally (vLLM / llama.cpp / Ollama / LM
+Studio), the MCP servers run locally, and the only outbound calls are to the
+security platforms you configured with your own credentials. No telemetry, no
+analytics, no frontier-API dependency. See the [security model](../explanation/security-model.md).
+The exception is your choice: if you point a hosted model at the tools, the
+runtime sends tool results to its provider (see
+[the frontier-model question](#can-i-use-it-with-claude-or-another-frontier-model-instead)).
 
 ## Can the AI isolate a host / disable a user / change anything on its own?
 
@@ -40,6 +43,17 @@ natively), and a frontier model drives these tools trivially. The engineering
 constraint runs the other way: everything is designed so you *don't need* a
 cloud model, which is the privacy point. See
 [small-model design](../explanation/small-model-design.md).
+
+If the model is hosted by a provider, you give up that privacy point: tool
+results, with real host and user names, go to the provider. Set
+`F0_MODEL_BOUNDARY=cloud` in the environment of every server for such a
+session. Each tool result is then logged locally before it is returned, and
+every gated write is refused. The setting is your declaration; the servers
+cannot detect a hosted model, so leaving it unset gives no log at all. The log
+covers the MCP tools only, not a model that runs the repository's scripts
+through a shell. Read
+[running behind a hosted model](../explanation/security-model.md#running-behind-a-hosted-model-opt-in)
+first, including what to require of the provider.
 
 ## Which platforms are supported today?
 

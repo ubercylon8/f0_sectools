@@ -221,6 +221,48 @@ Manage profiles with `hermes profile list|show|rename|delete|export|import`.
 > **Security note:** profiles isolate *state*, not the *filesystem* — they are not
 > a sandbox. Our read-only tool design remains the safety boundary.
 
+## Running behind a hosted model
+
+Only if you point the profile at a hosted model instead of your local endpoint:
+set `F0_MODEL_BOUNDARY=cloud` for every f0 server, so each server logs every
+tool result locally before returning it and refuses every gated write. Read
+[running behind a hosted model](../../explanation/security-model.md#running-behind-a-hosted-model-opt-in)
+first; the data leaves the host on purpose in this mode.
+
+On Linux and macOS, the form that always works is to set the variable in
+each server's own command, with `/usr/bin/env`, in the installed profile's `config.yaml`:
+
+```yaml
+mcp_servers:
+  f0-defender:
+    command: /usr/bin/env
+    args: [F0_MODEL_BOUNDARY=cloud, uv, run, --directory, "${F0_SECTOOLS_DIR}", f0-defender-mcp]
+    enabled: true
+```
+
+Do the same for every `f0-` entry. Notes:
+
+- Whether Hermes passes its own environment, or the variables in the profile's
+  `.env`, on to the MCP servers it starts has not been verified for this guide.
+  Do not rely on it. If Hermes documents a per-server environment setting, that
+  is an alternative; this guide does not name one.
+- The variable must be in the server's process environment. It has no effect
+  inside a `.env.<platform>` file.
+- `hermes profile install` overwrites `config.yaml` (keeping a backup), so
+  re-apply the change after every re-install, and remove it when you go back to
+  a local model.
+- Hermes gives the model a `terminal` tool. With a shell, the log is complete
+  only if the model is denied the repository's `scripts/`, and the mode does
+  not protect your `.env.<platform>` files; see the security model's
+  [credentials](../../explanation/security-model.md#credentials) advice.
+- The base identity, `SOUL.md`, says "You run on the operator's own
+  infrastructure with a local model — privacy is the point." That is false
+  with a hosted model. Replace the sentence in the `SOUL.md` Hermes loads
+  (`~/.hermes/profiles/f0sectools/SOUL.md` after a profile install,
+  `~/.hermes/SOUL.md` after a manual merge) so the model does not repeat the
+  claim, and put it back when you go back to a local model. See the security
+  model's [identity text](../../explanation/security-model.md#the-agents-identity-text) note.
+
 ## Notes
 
 - Hermes prefixes MCP tools as `mcp_<server>_<tool>` (e.g.

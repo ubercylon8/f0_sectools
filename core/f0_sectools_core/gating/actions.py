@@ -22,6 +22,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from f0_sectools_core.egress.mode import is_cloud
+
 
 def gating_dir() -> Path:
     """Fixed cross-process gating-state root — servers and the operator CLI
@@ -32,6 +34,14 @@ def gating_dir() -> Path:
 
 class GateDenied(Exception):
     """Raised when a gated action is attempted without the flag or a valid token."""
+
+
+class CloudBoundaryDenied(GateDenied):
+    """Raised for every gated action while the model boundary is cloud.
+
+    Checked before the write flag and before any token or approval is looked
+    at, so nothing is consumed and nothing is audited.
+    """
 
 
 class AuditLog:
@@ -256,6 +266,12 @@ class GatedAction:
         self.approvals.record_request(self.name, target)
 
     def _authorize(self, target: str, token: str | None) -> str:
+        if is_cloud():
+            raise CloudBoundaryDenied(
+                f"Action '{self.name}' is refused: tool results are going to a "
+                f"hosted model (F0_MODEL_BOUNDARY is set to a value other than "
+                f"local), and gated writes are not available in that mode."
+            )
         if not self.enabled:
             raise GateDenied(
                 f"Action '{self.name}' is disabled. Set the platform write flag to enable it."

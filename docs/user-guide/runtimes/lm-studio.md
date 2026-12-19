@@ -47,6 +47,37 @@ read-only, human-in-the-loop posture. Try:
 - "List the high-severity Defender incidents." → `list_incidents`
 - "As a CISO, give me a posture summary." → secure score + incidents, exec-framed
 
+## Running behind a hosted model
+
+This guide assumes a model loaded locally in LM Studio; leave
+`F0_MODEL_BOUNDARY` unset for that. If you ever drive these servers from LM
+Studio with a model hosted by a provider, set `F0_MODEL_BOUNDARY=cloud` for
+every f0 server, so each server logs every tool result locally before
+returning it and refuses every gated write. Read
+[running behind a hosted model](../../explanation/security-model.md#running-behind-a-hosted-model-opt-in)
+first; the data leaves the host on purpose in this mode.
+
+On Linux and macOS, the form that always works is to set the variable in
+each server's own command, with `/usr/bin/env`, in `~/.lmstudio/mcp.json`:
+
+```json
+"f0-defender": {
+  "command": "/usr/bin/env",
+  "args": ["F0_MODEL_BOUNDARY=cloud", "/home/you/.local/bin/uv", "run", "--directory", "/home/you/sec-tools", "f0-defender-mcp"]
+}
+```
+
+Whether LM Studio honours a per-server `env` key in this file has not been
+verified for this guide, so this guide does not use one. The variable must be
+in the server's process environment; it has no effect inside a
+`.env.<platform>` file.
+
+The system prompt you pasted from `prompts/f0-sectools-system-prompt.md` says
+"You run on the operator's own infrastructure with a local model; privacy is
+the point." That is false with a hosted model. Replace that sentence in the
+pasted prompt so the model does not repeat the claim. See the security model's
+[identity text](../../explanation/security-model.md#the-agents-identity-text) note.
+
 ## Notes
 
 - LM Studio also exposes an OpenAI-compatible server (Developer tab, default

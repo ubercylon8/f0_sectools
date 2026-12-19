@@ -271,3 +271,64 @@ async def test_disabled_gate_refuses(tmp_path):
             pa, _gate(tmp_path, enabled=False), task_id="t1", confirmation_token="x")
     assert "not taken" in findings[0].title.lower() or "disabled" in (
         findings[0].title + findings[0].recommended_action.summary).lower()
+
+
+# ── cloud model boundary: refuse on the first call, before any listing ──────
+
+MSG = "refused while tool results go to a hosted model"
+
+
+@pytest.mark.asyncio
+async def test_cloud_single_refuses_on_first_call_no_http_no_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{BASE}/api/agent/admin/tasks/t1/cancel")
+        gate = _gate(tmp_path)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await cancel_tasks(pa, gate, task_id="t1")
+        assert len(router.calls) == 0
+    assert len(findings) == 1
+    assert findings[0].source == "projectachilles"
+    assert MSG in findings[0].title
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_cloud_bulk_refuses_without_listing_tasks(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{BASE}/api/agent/admin/tasks").mock(return_value=_tasks(["t1", "t2"]))
+        router.post(url__regex=rf"{BASE}/api/agent/admin/tasks/.+/cancel")
+        gate = _gate(tmp_path)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await cancel_tasks(pa, gate, status="pending")
+        assert len(router.calls) == 0  # not even the task listing
+    assert len(findings) == 1 and MSG in findings[0].title
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_cloud_refuses_with_a_valid_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        router.post(f"{BASE}/api/agent/admin/tasks/t1/cancel")
+        gate = _gate(tmp_path)
+        token = gate.token_store.issue("projectachilles.cancel_tasks", "t1")
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await cancel_tasks(pa, gate, task_id="t1", confirmation_token=token)
+        assert len(router.calls) == 0
+    assert len(findings) == 1 and MSG in findings[0].title
+    assert gate.token_store.consume("projectachilles.cancel_tasks", "t1", token) is True
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_cloud_with_flag_off_gives_the_cloud_refusal(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        gate = _gate(tmp_path, enabled=False)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await cancel_tasks(pa, gate, task_id="t1")
+        assert len(router.calls) == 0
+    assert len(findings) == 1 and MSG in findings[0].title
+    assert "ALLOW_WRITE" not in findings[0].recommended_action.summary

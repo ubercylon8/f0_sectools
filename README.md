@@ -4,7 +4,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![CI](https://github.com/ubercylon8/f0_sectools/actions/workflows/ci.yml/badge.svg)](https://github.com/ubercylon8/f0_sectools/actions/workflows/ci.yml)
 
-**f0_sectools** connects AI agents to your security platforms — SIEM/XDR, EDR, identity, vulnerability management — so a **SOC analyst, security engineer, threat hunter, or CISO** can understand posture, assess risk, and decide the next action. It is built to run with **small, open-weight models on your own infrastructure** — no telemetry, no security data leaving the host, no frontier cloud API.
+**f0_sectools** connects AI agents to your security platforms — SIEM/XDR, EDR, identity, vulnerability management — so a **SOC analyst, security engineer, threat hunter, or CISO** can understand posture, assess risk, and decide the next action. It is built to run with **small, open-weight models on your own infrastructure** — no telemetry, no security data leaving the host, no frontier cloud API. If you choose to run the tools behind a hosted model anyway, set `F0_MODEL_BOUNDARY=cloud`: the data then leaves the host on purpose, each MCP tool result is logged locally first, and gated writes are refused ([running behind a hosted model](docs/explanation/security-model.md#running-behind-a-hosted-model-opt-in)).
 
 > **Naming:** `f0_sectools` is the software; **F0RT1KA** is the parent brand. It is part of the [ProjectAchilles](https://projectachilles.io/) ecosystem and the defensive counterpart to `f0_library` (offensive EDR detection testing).
 
