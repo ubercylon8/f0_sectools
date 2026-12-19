@@ -1,0 +1,153 @@
+import hashlib
+import json
+import os
+import threading
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from f0_sectools_core.egress.log import canonical_payload, egress_dir, record_egress
+from f0_sectools_core.egress.mode import ENV_VAR, announce_boundary, is_cloud, model_boundary
+from f0_sectools_core.redaction.patterns import REDACTED
+
+
+@pytest.fixture(autouse=True)
+def _egress_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_EGRESS_DIR", str(tmp_path))
+
+
+def _lines(tmp_path):
+    return (tmp_path / "egress.log").read_text().splitlines()
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, "local"), ("", "local"), ("local", "local"), ("LOCAL", "local"),
+    (" local ", "local"), ("cloud", "cloud"), ("Cloud", "cloud"),
+    (" cloud ", "cloud"), ("clod", "cloud"), ("true", "cloud"),
+])
+def test_model_boundary_values(monkeypatch, value, expected):
+    if value is None:
+        monkeypatch.delenv(ENV_VAR, raising=False)
+    else:
+        monkeypatch.setenv(ENV_VAR, value)
+    assert model_boundary() == expected
+    assert is_cloud() == (expected == "cloud")
+
+
+def test_egress_dir_default_and_override(tmp_path, monkeypatch):
+    assert egress_dir() == tmp_path
+    monkeypatch.delenv("F0_EGRESS_DIR")
+    assert egress_dir() == Path.home() / ".f0sectools" / "egress"
+
+
+def test_canonical_payload_is_compact_sorted_utf8():
+    assert canonical_payload([{"b": "ñ", "a": 1}]) == '[{"a":1,"b":"ñ"}]'.encode()
+
+
+def test_record_writes_one_line_with_the_spec_fields(tmp_path):
+    findings = [{"title": "t", "severity": "info"}]
+    record_egress("defender", "list_incidents", {"limit": 5}, findings)
+    line = json.loads(_lines(tmp_path)[0])
+    body = canonical_payload(findings)
+    assert set(line) == {"ts", "server", "tool", "args", "findings", "bytes", "sha256"}
+    assert (line["server"], line["tool"], line["args"]) == (
+        "defender", "list_incidents", {"limit": 5},
+    )
+    assert (line["findings"], line["bytes"]) == (1, len(body))
+    assert line["sha256"] == hashlib.sha256(body).hexdigest()
+    assert line["ts"].endswith("+00:00")
+
+
+def test_empty_result_is_logged_with_zero_findings(tmp_path):
+    record_egress("defender", "list_incidents", {}, [])
+    line = json.loads(_lines(tmp_path)[0])
+    assert (line["findings"], line["bytes"]) == (0, 2)
+
+
+def test_secret_named_argument_is_redacted(tmp_path):
+    record_egress("defender", "isolate", {"confirmation_token": "abc123"}, [])
+    text = (tmp_path / "egress.log").read_text()
+    assert json.loads(text.splitlines()[0])["args"]["confirmation_token"] == REDACTED
+    assert "abc123" not in text
+
+
+def test_unserialisable_argument_is_stringified(tmp_path):
+    record_egress("defender", "t", {"since": datetime(2026, 1, 2), "p": Path("/x")}, [])
+    args = json.loads(_lines(tmp_path)[0])["args"]
+    assert isinstance(args["since"], str) and isinstance(args["p"], str)
+    assert args["p"] == "/x"
+
+
+def test_payload_not_stored_by_default(tmp_path):
+    record_egress("defender", "t", {}, [{"a": 1}])
+    assert not (tmp_path / "payloads").exists()
+
+
+def test_payload_stored_on_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_EGRESS_LOG_PAYLOAD", "true")
+    findings = [{"a": 1}]
+    record_egress("defender", "t", {}, findings)
+    sha = json.loads(_lines(tmp_path)[0])["sha256"]
+    stored = tmp_path / "payloads" / f"{sha}.json"
+    assert stored.read_bytes() == canonical_payload(findings)
+
+
+def test_payload_failure_raises_and_writes_no_line(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_EGRESS_LOG_PAYLOAD", "true")
+    (tmp_path / "payloads").write_text("not a directory")
+    with pytest.raises(OSError):
+        record_egress("defender", "t", {}, [{"a": 1}])
+    log = tmp_path / "egress.log"
+    assert not log.exists() or log.read_text() == ""
+
+
+def test_unwritable_log_raises(tmp_path, monkeypatch):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x")
+    monkeypatch.setenv("F0_EGRESS_DIR", str(blocker))
+    with pytest.raises(OSError):
+        record_egress("defender", "t", {}, [])
+
+
+def test_log_and_dir_are_private(tmp_path, monkeypatch):
+    target = tmp_path / "e"
+    monkeypatch.setenv("F0_EGRESS_DIR", str(target))
+    record_egress("defender", "t", {}, [])
+    assert target.stat().st_mode & 0o077 == 0
+    assert (target / "egress.log").stat().st_mode & 0o077 == 0
+
+
+def test_concurrent_appends_do_not_interleave(tmp_path):
+    findings = [{"title": "x" * 2000}]
+
+    def work():
+        for _ in range(25):
+            record_egress("defender", "t", {"limit": 1}, findings)
+
+    threads = [threading.Thread(target=work) for _ in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    lines = _lines(tmp_path)
+    assert len(lines) == 500
+    for ln in lines:
+        json.loads(ln)
+
+
+def test_announce_is_silent_when_local(capsys):
+    announce_boundary("defender")
+    cap = capsys.readouterr()
+    assert cap.err == "" and cap.out == ""
+
+
+def test_announce_names_the_mode_when_cloud(capsys, monkeypatch, tmp_path):
+    monkeypatch.setenv(ENV_VAR, "cloud")
+    announce_boundary("defender")
+    cap = capsys.readouterr()
+    assert cap.out == ""
+    assert len(cap.err.splitlines()) == 1 and cap.err.endswith("\n")
+    for part in ("defender", "F0_MODEL_BOUNDARY=cloud", "gated writes are refused",
+                 str(tmp_path / "egress.log")):
+        assert part in cap.err
+    assert os.environ[ENV_VAR] == "cloud"
