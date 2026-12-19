@@ -63,6 +63,14 @@ async def main() -> None:
                 tools.list_privileged_role_assignments(gc, limit=25),
             ),
             ("get_mfa_registration", tools.get_mfa_registration(gc, "all", limit=5)),
+            (
+                "list_directory_changes",
+                tools.list_directory_changes(gc, hours_back=168, limit=5),
+            ),
+            (
+                "list_directory_changes roles",
+                tools.list_directory_changes(gc, category="roles", hours_back=720, limit=5),
+            ),
         ]:
             try:
                 _show(label, await coro)

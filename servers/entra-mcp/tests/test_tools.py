@@ -1692,3 +1692,345 @@ async def test_server_registers_get_mfa_registration():
     assert props["scope"]["enum"] == ["admins", "all"] and props["scope"]["default"] == "admins"
     assert props["limit"]["default"] == 25
     assert set(props) == {"scope", "limit"}
+
+
+# --- identity depth, task 4: list_directory_changes ----------------------------
+
+AUDITS = GRAPH + "/auditLogs/directoryAudits"
+BOB_ID = "22222222-3333-4444-5555-666666666666"
+DIRECTORY = {"ada@corp.example": UID, "bob@corp.example": BOB_ID}
+
+
+def _target(name="Bob Stone", upn="bob@corp.example", kind="User", oid=BOB_ID, props=()):
+    return {"displayName": name, "userPrincipalName": upn, "type": kind, "id": oid,
+            "modifiedProperties": [
+                {"displayName": n, "oldValue": old, "newValue": new} for n, old, new in props]}
+
+
+def _change(op="Update user", category="UserManagement", when="2026-12-18T10:00:00Z",
+            actor="ada@corp.example", actor_id=UID, app=None, result="success",
+            targets=None, service="Core Directory", reason="", address=None):
+    by = ({"user": None, "app": {"displayName": app}} if app else
+          {"user": {"userPrincipalName": actor, "id": actor_id, "displayName": "A User",
+                    "ipAddress": address}, "app": None})
+    return {"id": f"{op}-{when}", "activityDateTime": when, "activityDisplayName": op,
+            "category": category, "result": result, "resultReason": reason,
+            "loggedByService": service, "initiatedBy": by,
+            "targetResources": [_target()] if targets is None else targets}
+
+
+def _users_lookup(router, status=200):
+    """/users by sign-in name (a $filter, any case) and by object id (a path)."""
+    def by_name(request):
+        if status != 200:
+            return httpx.Response(status, json={"error": {"message": "x"}},
+                                  headers={"Retry-After": "0"})
+        flt = dict(request.url.params).get("$filter", "")
+        name = flt.removeprefix("userPrincipalName eq '").removesuffix("'").lower()
+        hit = [{"id": DIRECTORY[name], "userPrincipalName": name}] if name in DIRECTORY else []
+        return httpx.Response(200, json={"value": hit})
+
+    router.get(USERS).mock(side_effect=by_name)
+    for name, oid in DIRECTORY.items():
+        router.get(f"{USERS}/{oid}").mock(return_value=httpx.Response(
+            200, json={"id": oid, "userPrincipalName": name}))
+
+
+async def _changes(records=(), more=False, status=200, users_status=200, **kw):
+    from f0_entra_mcp.tools import list_directory_changes
+
+    with respx.mock as router:
+        _token(router)
+        body: dict = {"value": list(records)}
+        if more:
+            body["@odata.nextLink"] = AUDITS + "?$skiptoken=x"
+        router.get(AUDITS).mock(return_value=httpx.Response(
+            status, json=body if status == 200 else {"error": {"message": "x"}},
+            headers={"Retry-After": "0"}))
+        _users_lookup(router, users_status)
+        async with GraphClient(CFG) as gc:
+            findings = await list_directory_changes(gc, **kw)
+        return findings, _requested(router)
+
+
+def _audit_filter(calls) -> str:
+    return next(p["$filter"] for path, p in calls if path.endswith("/directoryAudits"))
+
+
+def _rows(findings):
+    from f0_sectools_core.paging import is_row
+
+    return [f for f in findings if is_row(f)]
+
+
+@pytest.mark.parametrize("category,clause", [
+    ("all", ""),
+    ("roles", " and (category eq 'RoleManagement' or category eq 'ResourceManagement')"),
+    ("applications", " and category eq 'ApplicationManagement'"),
+    ("users", " and category eq 'UserManagement'"),
+    ("groups", " and category eq 'GroupManagement'"),
+    ("policy", " and category eq 'Policy'"),
+])
+@pytest.mark.asyncio
+async def test_changes_category_filter_strings_are_exact(category, clause):
+    import re
+
+    _, calls = await _changes(category=category)
+    flt = _audit_filter(calls)
+    assert re.fullmatch(
+        r"activityDateTime ge \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ" + re.escape(clause), flt)
+    params = next(p for path, p in calls if path.endswith("/directoryAudits"))
+    assert params["$top"] == "1000"
+
+
+@pytest.mark.asyncio
+async def test_changes_roles_keeps_pim_resource_management_only():
+    findings, _ = await _changes(category="roles", records=[
+        _change("Add member to role", "RoleManagement"),
+        _change("Add member to role completed (PIM activation)", "ResourceManagement",
+                service="PIM", when="2026-12-18T09:00:00Z"),
+        _change("Update resource", "ResourceManagement", service="Azure RBAC"),
+        _change("Update user", "UserManagement"),  # a filter the platform did not honour
+    ])
+    assert [_ev(f)["operation"] for f in _rows(findings)] == [
+        "Add member to role", "Add member to role completed (PIM activation)"]
+    assert _ev(findings[0])["changes_read"] == "2"
+
+
+@pytest.mark.asyncio
+async def test_changes_policy_drops_access_review_traffic():
+    findings, _ = await _changes(category="policy", records=[
+        _change("Update policy", "Policy"),
+        _change("Create access review", "Policy", service="Access Reviews"),
+    ])
+    assert [_ev(f)["operation"] for f in _rows(findings)] == ["Update policy"]
+
+
+@pytest.mark.asyncio
+async def test_changes_user_actor_is_matched_by_the_tool_when_the_platform_ignores_it():
+    findings, calls = await _changes(actor="ada@corp.example", records=[
+        _change("Update user", when="2026-12-18T10:00:00Z"),
+        _change("Reset user password", actor="bob@corp.example", actor_id=BOB_ID),
+        _change("Update application", "ApplicationManagement", app="Provisioning Service"),
+    ])
+    rows = _rows(findings)
+    assert [_ev(f)["actor"] for f in rows] == ["ada@corp.example"]
+    assert "initiatedBy" not in _audit_filter(calls)  # the platform's filter is not trusted
+    head = _ev(findings[0])
+    assert head["actor_match"] == "scanned records only" and head["changes_read"] == "1"
+    assert head["sensitive_total"] == "0"  # the other user's password reset is not counted
+
+
+@pytest.mark.asyncio
+async def test_changes_user_actor_matches_ignoring_case():
+    findings, _ = await _changes(actor="ADA@CORP.EXAMPLE", records=[
+        _change("Update user", actor="Ada@Corp.Example", actor_id="other-id"),
+        _change("Update group", "GroupManagement", actor="renamed@corp.example",
+                actor_id=UID, when="2026-12-18T09:00:00Z"),  # same object id, new name
+        _change("Update user", actor="bob@corp.example", actor_id=BOB_ID),
+    ])
+    assert [_ev(f)["actor"] for f in _rows(findings)] == [
+        "Ada@Corp.Example", "renamed@corp.example"]
+
+
+@pytest.mark.asyncio
+async def test_changes_app_actor_is_filtered_by_the_platform():
+    findings, calls = await _changes(actor="  Provisioning Service ", records=[
+        _change("Update application", "ApplicationManagement", app="provisioning service"),
+        _change("Update application", "ApplicationManagement", app="Another App"),
+        _change("Update user"),
+    ])
+    assert _audit_filter(calls).endswith(
+        " and initiatedBy/app/displayName eq 'Provisioning Service'")
+    assert [_ev(f)["actor"] for f in _rows(findings)] == ["provisioning service"]
+    assert not [path for path, _ in calls if "/users" in path]
+    assert "actor_match" not in _ev(findings[0])
+
+
+@pytest.mark.asyncio
+async def test_changes_target_user_is_resolved_then_filtered():
+    findings, calls = await _changes(target="BOB@corp.example", records=[
+        _change("Reset user password"),
+        _change("Update user", targets=[_target("Ada", "ada@corp.example", oid=UID)]),
+    ])
+    assert _audit_filter(calls).endswith(
+        " and targetResources/any(t: t/userPrincipalName eq 'bob@corp.example')")
+    assert [_ev(f)["target"] for f in _rows(findings)] == ["bob@corp.example"]
+
+
+@pytest.mark.asyncio
+async def test_changes_target_matches_any_target_of_a_record():
+    findings, _ = await _changes(target="Helpdesk Admins", records=[
+        _change("Add member to group", "GroupManagement", targets=[
+            _target(), _target("helpdesk admins", None, "Group", "g-1")]),
+        _change("Add member to group", "GroupManagement", targets=[
+            _target(), _target("Other Group", None, "Group", "g-2")]),
+    ])
+    assert len(_rows(findings)) == 1
+
+
+@pytest.mark.asyncio
+async def test_changes_unknown_user_is_one_finding_and_no_scan():
+    findings, calls = await _changes(actor="ghost@corp.example", records=[_change()])
+    assert len(findings) == 1 and findings[0].title == "No Entra user ghost@corp.example"
+    assert not [path for path, _ in calls if path.endswith("/directoryAudits")]
+
+
+@pytest.mark.parametrize("status,word", [(403, "not permitted"), (500, "failed")])
+@pytest.mark.asyncio
+async def test_changes_lookup_failure_goes_on_with_the_typed_value(status, word):
+    findings, _ = await _changes(actor="Ada@corp.example", users_status=status, records=[
+        _change("Update user"), _change("Update user", actor="bob@corp.example",
+                                        actor_id=BOB_ID)])
+    assert [_ev(f)["actor"] for f in _rows(findings)] == ["ada@corp.example"]
+    assert _ev(findings[0])["actor_lookup"] == word
+
+
+@pytest.mark.asyncio
+async def test_changes_sensitive_operations_sort_first_across_the_scan():
+    routine = [_change("Update user", when=f"2026-12-18T10:{i:02d}:00Z") for i in range(30)]
+    old = _change("Add member to role", "RoleManagement", when="2026-12-17T01:00:00Z")
+    findings, _ = await _changes(records=[*reversed(routine), old], limit=5)
+    rows = _rows(findings)
+    assert len(rows) == 5
+    assert _ev(rows[0])["operation"] == "Add member to role"
+    assert rows[0].severity.value == "medium" and rows[1].severity.value == "info"
+    assert rows[0].finding_type.value == "hunt_result"
+    assert [_ev(f)["time"] for f in rows[1:]] == [
+        f"2026-12-18T10:{i:02d}:00Z" for i in (29, 28, 27, 26)]
+    note = _ev(findings[-1])
+    assert note["part"] == "note" and note["shown"] == "5" and note["total"] == "31"
+    assert "hostname" not in findings[-1].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_changes_sensitive_match_survives_en_dash_and_trailing_space():
+    findings, _ = await _changes(records=[_change(
+        "Update application \u2013 Certificates and secrets management ",
+        "ApplicationManagement",
+        targets=[_target("Payroll App", None, "Application", "app-1")])])
+    row = _rows(findings)[0]
+    assert row.severity.value == "medium"
+    head = _ev(findings[0])
+    assert head["sensitive_total"] == "1"
+    assert head["sensitive_update_application_certificates_and_secrets_management"] == "1"
+    assert row.entity.kind.value == "app" and row.entity.name == "Payroll App"
+
+
+@pytest.mark.asyncio
+async def test_changes_scan_at_the_cap_reads_at_least():
+    records = [_change(when=f"2026-12-18T{i // 60:02d}:{i % 60:02d}:00Z") for i in range(1000)]
+    findings, _ = await _changes(records=records, more=True)
+    head = findings[0]
+    assert _ev(head)["changes_read"] == "at least 1000" and _ev(head)["scan_complete"] == "no"
+    assert head.title == "Directory changes: at least 1000 in the last 24 hours, 0 sensitive"
+    note = findings[-1]
+    assert _ev(note)["part"] == "note" and "total" not in _ev(note)
+    assert "at least 1000" in note.recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_changes_nothing_kept_from_a_cut_scan_does_not_say_none():
+    records = [_change(actor="bob@corp.example", actor_id=BOB_ID) for _ in range(1000)]
+    findings, _ = await _changes(records=records, more=True, actor="ada@corp.example")
+    assert len(findings) == 1
+    assert findings[0].title == (
+        "No matching directory changes in the newest 1000 records of the last 24 hours")
+    assert _ev(findings[0])["scan_complete"] == "no"
+
+
+@pytest.mark.asyncio
+async def test_changes_none_found_is_the_summary_alone():
+    findings, _ = await _changes(hours_back=48)
+    assert len(findings) == 1 and _ev(findings[0])["part"] == "summary"
+    assert findings[0].title == (
+        "No directory changes found for this filter in the last 48 hours")
+    assert _ev(findings[0])["changes_read"] == "0" and _ev(findings[0])["scan_complete"] == "yes"
+
+
+@pytest.mark.asyncio
+async def test_changes_summary_counts_and_row_fields():
+    findings, _ = await _changes(records=[
+        _change("Add member to role", "RoleManagement", when="2026-12-18T12:00:00Z",
+                address="203.0.113.7", result="failure", reason="Not authorized"),
+        _change("Add member to role", "RoleManagement", when="2026-12-18T11:00:00Z",
+                actor="bob@corp.example", actor_id=BOB_ID),
+        _change("Update user", when="2026-12-18T10:00:00Z", targets=[]),
+    ])
+    head = findings[0]
+    assert head.title == "Directory changes: 3 in the last 24 hours, 2 sensitive"
+    assert [(e.key, e.value) for e in head.evidence] == [
+        ("part", "summary"), ("changes_read", "3"), ("scan_complete", "yes"),
+        ("window_hours", "24"), ("failed", "1"), ("distinct_actors", "2"),
+        ("sensitive_total", "2"), ("sensitive_add_member_to_role", "2"),
+        ("category_role_management", "2"), ("category_user_management", "1"),
+    ]
+    first, last = _rows(findings)[0], _rows(findings)[-1]
+    assert first.title == "Add member to role by ada@corp.example"
+    assert _ev(first) == {
+        "time": "2026-12-18T12:00:00Z", "operation": "Add member to role",
+        "category": "RoleManagement", "result": "failure", "result_reason": "Not authorized",
+        "actor": "ada@corp.example", "actor_address": "203.0.113.7",
+        "target": "bob@corp.example", "target_type": "User"}
+    assert first.entity.kind.value == "user" and first.entity.id == BOB_ID
+    assert last.entity is None and _ev(last)["target"] == "none"
+    assert "result_reason" not in _ev(last) and "actor_address" not in _ev(last)
+
+
+@pytest.mark.asyncio
+async def test_changes_modified_properties_are_cut_and_counted():
+    props = [("AccountEnabled", "[true]", "[false]"), ("Notes", "a" * 500, "b" * 500),
+             ("City", "", "Lisbon"), ("Title", "x", "y"), ("Dept", "x", "y")]
+    findings, _ = await _changes(records=[_change(targets=[_target(props=props)])])
+    ev = _ev(_rows(findings)[0])
+    assert ev["changed_1"] == "AccountEnabled: [true] -> [false]"
+    assert ev["changed_2"] == f"Notes: {'a' * 200} -> {'b' * 200}"
+    assert ev["changed_3"] == "City:  -> Lisbon"
+    assert ev["changes_omitted"] == "2" and "changed_4" not in ev
+
+
+@pytest.mark.asyncio
+async def test_changes_quote_in_a_target_is_doubled():
+    _, calls = await _changes(target="O'Brien Group")
+    assert _audit_filter(calls).endswith(
+        " and targetResources/any(t: t/displayName eq 'O''Brien Group')")
+
+
+@pytest.mark.asyncio
+async def test_changes_long_filter_value_is_cut_to_120():
+    _, calls = await _changes(target="g" * 300)
+    assert _audit_filter(calls).endswith(f"t/displayName eq '{'g' * 120}')")
+
+
+@pytest.mark.parametrize("given,shown,hours", [
+    (100000, "720", 720), (0, "1", 1), (-5, "1", 1), ("abc", "24", 24), (6.5, "6.5", 6.5)])
+@pytest.mark.asyncio
+async def test_changes_window_is_clamped(given, shown, hours):
+    from datetime import UTC, datetime, timedelta
+
+    findings, calls = await _changes(hours_back=given)
+    assert _ev(findings[0])["window_hours"] == shown
+    start = datetime.strptime(
+        _audit_filter(calls).removeprefix("activityDateTime ge "), "%Y-%m-%dT%H:%M:%SZ"
+    ).replace(tzinfo=UTC)
+    assert abs((datetime.now(UTC) - timedelta(hours=hours)) - start) < timedelta(minutes=2)
+
+
+@pytest.mark.asyncio
+async def test_changes_permission_missing():
+    findings, _ = await _changes(status=403)
+    assert len(findings) == 1 and "AuditLog.Read.All" in findings[0].title
+
+
+@pytest.mark.asyncio
+async def test_server_registers_list_directory_changes():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    props = tools["list_directory_changes"].input_schema["properties"]
+    assert props["category"]["enum"] == [
+        "all", "roles", "applications", "users", "groups", "policy"]
+    assert props["category"]["default"] == "all"
+    assert props["actor"]["default"] == "" and props["target"]["default"] == ""
+    assert props["hours_back"]["default"] == 24 and props["limit"]["default"] == 25
+    assert set(props) == {"category", "actor", "target", "hours_back", "limit"}

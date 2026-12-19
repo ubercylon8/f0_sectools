@@ -109,6 +109,23 @@ async def get_mfa_registration(
         return _render(await tools.get_mfa_registration(gc, scope, limit))
 
 
+@mcp.tool()
+@guarded_tool("entra")
+async def list_directory_changes(
+    category: Literal["all", "roles", "applications", "users", "groups", "policy"] = "all",
+    actor: str = "",
+    target: str = "",
+    hours_back: float = 24,
+    limit: int = 25,
+) -> list[dict[str, Any]]:
+    """Changes made to the Entra directory itself, newest first: role assignments, application credentials and consents, user and group changes, policy edits, with who made each one. Filter by `category`, by `actor` (who made the change) or by `target` (what was changed). The first finding is a summary with counts. Not file, mail or sign-in activity."""  # noqa: E501
+    cfg = PlatformConfig.from_env("ENTRA")
+    async with GraphClient(cfg) as gc:
+        return _render(
+            await tools.list_directory_changes(gc, category, actor, target, hours_back, limit)
+        )
+
+
 def main() -> None:
     announce_boundary("entra")
     mcp.run()

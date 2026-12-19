@@ -55,3 +55,18 @@
 - prompt: "List every user, not only administrators, who cannot use MFA."
   expect_tool: get_mfa_registration
   expect_args: { scope: "all" }
+
+- prompt: "What changed in our Entra directory in the last day?"
+  expect_tool: list_directory_changes
+
+- prompt: "Who was added to a directory role this week? Show the role changes."
+  expect_tool: list_directory_changes
+  expect_args: { category: "roles" }
+
+- prompt: "What directory changes did ada.lovelace@corp.example make in the last 48 hours?"
+  expect_tool: list_directory_changes
+  expect_args: { actor: "ada.lovelace@corp.example" }
+
+- prompt: "Has anyone changed the application named Payroll Connector recently? New secrets, owners, consents?"
+  expect_tool: list_directory_changes
+  expect_args: { target: "Payroll Connector" }

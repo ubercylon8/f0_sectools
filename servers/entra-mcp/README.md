@@ -12,6 +12,7 @@ Read-only [Model Context Protocol](https://modelcontextprotocol.io) server for
 | `list_risk_detections` | `/identityProtection/riskDetections` | `IdentityRiskEvent.Read.All` (P2) |
 | `list_conditional_access_policies` | `/identity/conditionalAccess/policies` | `Policy.Read.All` |
 | `get_mfa_registration` | `/reports/authenticationMethods/userRegistrationDetails` (counts and accounts), `/reports/authenticationMethods/usersRegisteredByMethod` (method mix) | `AuditLog.Read.All`; if the method report is refused the summary says `not read` and the counts stand |
+| `list_directory_changes` | `/auditLogs/directoryAudits` (the newest 1,000 records of the window), `/users` (to resolve an `actor` or `target` that is a user) | `AuditLog.Read.All`; the user read is covered by `Directory.Read.All` (already required) and degrades to `not permitted` |
 | `list_privileged_role_assignments` | `/roleManagement/directory/roleAssignments`, `/roleManagement/directory/roleEligibilitySchedules` (counts only) | `RoleManagement.Read.Directory`; the eligible count is covered by it too (already required) but needs PIM (Entra ID P2 or Governance); if the read is refused the summary says `not read` |
 
 `list_privileged_role_assignments` leads with a summary finding (totals, distinct holders per

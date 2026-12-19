@@ -7,7 +7,9 @@ still produces actionable guidance instead of failing.
 from __future__ import annotations
 
 import re
-from typing import Any
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from typing import Any, NamedTuple
 
 from f0_sectools_core.auth.graph import GraphClient, GraphError, odata_quote
 from f0_sectools_core.graph_errors import map_graph_error
@@ -859,6 +861,420 @@ async def get_mfa_registration(
                 shown=len(rows),
                 total=int(total),
                 hint="Raise limit (max 100) to list more accounts.",
+            )
+        )
+    return out
+
+
+# --- shared by the two log tools ------------------------------------------------
+
+_SCAN_CAP = 1000  # records read from a log before the scan stops and says so
+_MAX_HOURS = 720.0  # the logs' retention at this licence is 30 days
+_FILTER_VALUE_MAX = 120
+
+
+def _window_hours(hours_back: object) -> float:
+    """`hours_back` bounded to 1..720; anything that is not a number is 24."""
+    try:
+        hours = float(hours_back)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 24.0
+    if hours != hours:  # NaN
+        return 24.0
+    return min(max(hours, 1.0), _MAX_HOURS)
+
+
+def _since_iso(hours: float) -> str:
+    return (datetime.now(UTC) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _filter_value(value: object) -> str:
+    return str(value or "").strip()[:_FILTER_VALUE_MAX]
+
+
+def _names_a_user(value: str) -> bool:
+    return bool(_GUID.fullmatch(value)) or _is_sign_in_name(value)
+
+
+class _UserRef(NamedTuple):
+    """What /users said about a value: the caller decides what each outcome means."""
+
+    outcome: str  # "found" | "not found" | "not permitted" | "failed"
+    id: str = ""
+    name: str = ""
+
+
+async def _resolve_user(gc: GraphClient, value: str) -> _UserRef:
+    """The object id and stored sign-in name for an object id or a sign-in name.
+
+    As in get_user_risk: a name is only ever a $filter value, an id (a GUID) a path
+    segment. The /users name filter ignores case, which the logs' own filters do not.
+    """
+    try:
+        found: dict[str, Any] | None
+        if _GUID.fullmatch(value):
+            try:
+                found = await gc.get(
+                    f"/users/{value}", params={"$select": "id,userPrincipalName"}
+                )
+            except GraphError as e:
+                if e.status != 404:
+                    raise
+                found = None
+        else:
+            page = await gc.get(
+                "/users",
+                params={
+                    "$filter": f"userPrincipalName eq {odata_quote(value)}",
+                    "$select": "id,userPrincipalName",
+                    "$top": 1,
+                },
+            )
+            values = page.get("value", [])
+            found = values[0] if values else None
+    except GraphError as e:
+        return _UserRef("not permitted" if e.status == 403 else "failed")
+    if not found:
+        return _UserRef("not found")
+    return _UserRef(
+        "found", str(found.get("id") or ""), str(found.get("userPrincipalName") or "")
+    )
+
+
+def _no_such_user(value: str) -> Finding:
+    return Finding(
+        source="entra",
+        finding_type=FindingType.posture,
+        severity=Severity.info,
+        title=f"No Entra user {_shown(value)}",
+        evidence=[
+            Evidence(key=PART_KEY, value="summary"),
+            Evidence(key="user_lookup", value="not found"),
+        ],
+        recommended_action=RecommendedAction(
+            summary="A sign-in name or an object id must be a user's. Check the spelling; "
+            "name an application, group, role or policy by its display name."
+        ),
+    )
+
+
+# --- directory changes ----------------------------------------------------------
+
+_AUDITS = "/auditLogs/directoryAudits"
+# The platform's category strings are exact and case-sensitive.
+_CHANGE_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "roles": ("RoleManagement", "ResourceManagement"),
+    "applications": ("ApplicationManagement",),
+    "users": ("UserManagement",),
+    "groups": ("GroupManagement",),
+    "policy": ("Policy",),
+}
+_TARGET_KINDS = {
+    "user": EntityKind.user,
+    "serviceprincipal": EntityKind.service_principal,
+    "application": EntityKind.app,
+    "role": EntityKind.role,
+    "policy": EntityKind.policy,
+    "device": EntityKind.device,
+}
+# Operations that matter most in an intrusion, as _op_key() writes them.
+# DRAFT: for the operator's review before merge.
+_SENSITIVE_OPERATIONS = frozenset({
+    "add member to role",
+    "add eligible member to role",
+    "add member to role in pim completed (permanent)",
+    "add service principal credentials",
+    "update application - certificates and secrets management",
+    "consent to application",
+    "add delegated permission grant",
+    "add app role assignment to service principal",
+    "add owner to application",
+    "add owner to service principal",
+    "add policy",
+    "update policy",
+    "delete policy",
+    "admin registered security info",
+    "admin updated security info",
+    "user deleted security info",
+    "reset user password",
+    "change user password",
+    "disable account",
+    "update device local administrator password",
+})
+
+
+def _op_key(operation: object) -> str:
+    """An operation name for matching: the platform's own names carry an en dash and a
+    trailing space."""
+    text = str(operation or "").replace("\u2013", "-").replace("\u2014", "-")
+    return " ".join(text.split()).casefold()
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
+def _snake(name: str) -> str:
+    return _slug(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name))
+
+
+def _category_clause(category: str) -> str:
+    names = _CHANGE_CATEGORIES.get(category, ())
+    clause = " or ".join(f"category eq {odata_quote(n)}" for n in names)
+    return f"({clause})" if len(names) > 1 else clause
+
+
+def _in_category(category: str, record: dict[str, Any]) -> bool:
+    names = _CHANGE_CATEGORIES.get(category)
+    if names is None:
+        return True
+    found = str(record.get("category") or "")
+    service = str(record.get("loggedByService") or "")
+    if found not in names:
+        return False
+    if category == "roles" and found == "ResourceManagement":
+        return service == "PIM"  # role activations; the rest is Azure resource traffic
+    if category == "policy":
+        return service == "Core Directory"  # not Access Reviews
+    return True
+
+
+def _change_actor(record: dict[str, Any]) -> tuple[str, str]:
+    """(who made the change, their address or "")."""
+    by = record.get("initiatedBy") or {}
+    user, app = by.get("user") or {}, by.get("app") or {}
+    if user:
+        label = user.get("userPrincipalName") or user.get("displayName") or user.get("id")
+        return str(label or "unknown user"), str(user.get("ipAddress") or "")
+    if app:
+        label = (
+            app.get("displayName") or app.get("servicePrincipalName")
+            or app.get("servicePrincipalId")
+        )
+        return str(label or "unknown application"), ""
+    return "unknown", ""
+
+
+def _by_user(record: dict[str, Any], wanted: set[str]) -> bool:
+    user = (record.get("initiatedBy") or {}).get("user") or {}
+    return bool(
+        {str(user.get(k) or "").casefold() for k in ("id", "userPrincipalName")} & wanted
+    )
+
+
+def _by_app(record: dict[str, Any], name: str) -> bool:
+    app = (record.get("initiatedBy") or {}).get("app") or {}
+    return str(app.get("displayName") or "").casefold() == name.casefold()
+
+
+def _targets(record: dict[str, Any]) -> list[dict[str, Any]]:
+    return [t for t in (record.get("targetResources") or []) if isinstance(t, dict)]
+
+
+def _on_target(record: dict[str, Any], wanted: set[str]) -> bool:
+    return any(
+        str(t.get(k) or "").casefold() in wanted
+        for t in _targets(record)
+        for k in ("id", "userPrincipalName", "displayName")
+    )
+
+
+def _cut(value: object, size: int = 200) -> str:
+    return str("" if value is None else value)[:size]
+
+
+def _change_finding(record: dict[str, Any]) -> Finding:
+    operation = " ".join(str(record.get("activityDisplayName") or "change").split())
+    actor, address = _change_actor(record)
+    targets = _targets(record)
+    first = targets[0] if targets else {}
+    target = first.get("userPrincipalName") or first.get("displayName") or first.get("id")
+    kind = _TARGET_KINDS.get(str(first.get("type") or "").lower())
+    evidence = [
+        Evidence(key="time", value=str(record.get("activityDateTime") or "")),
+        Evidence(key="operation", value=operation),
+        Evidence(key="category", value=str(record.get("category") or "")),
+        Evidence(key="result", value=str(record.get("result") or "")),
+    ]
+    if record.get("resultReason"):
+        evidence.append(Evidence(key="result_reason", value=_cut(record["resultReason"])))
+    evidence.append(Evidence(key="actor", value=actor))
+    if address:
+        evidence.append(Evidence(key="actor_address", value=address))
+    evidence.append(Evidence(key="target", value=str(target or "none")))
+    evidence.append(Evidence(key="target_type", value=str(first.get("type") or "none")))
+    changed = [m for m in (first.get("modifiedProperties") or []) if isinstance(m, dict)]
+    for n, m in enumerate(changed[:3], start=1):
+        evidence.append(Evidence(
+            key=f"changed_{n}",
+            value=f"{_cut(m.get('displayName'), 80)}: {_cut(m.get('oldValue'))} -> "
+            f"{_cut(m.get('newValue'))}",
+        ))
+    if len(changed) > 3:
+        evidence.append(Evidence(key="changes_omitted", value=str(len(changed) - 3)))
+    sensitive = _op_key(operation) in _SENSITIVE_OPERATIONS
+    return Finding(
+        source="entra",
+        finding_type=FindingType.hunt_result,
+        severity=Severity.medium if sensitive else Severity.info,
+        title=f"{operation[:80]} by {actor[:80]}",
+        entity=(
+            Entity(
+                kind=kind,
+                id=str(first.get("id") or ""),
+                name=str(target) if target else None,
+            )
+            if kind
+            else None
+        ),
+        evidence=evidence,
+        recommended_action=(
+            RecommendedAction(
+                summary="Confirm this change was expected: who asked for it, and whether "
+                "the actor's sign-ins around this time look normal."
+            )
+            if sensitive
+            else None
+        ),
+        observed_at=record.get("activityDateTime"),
+    )
+
+
+async def list_directory_changes(
+    gc: GraphClient,
+    category: str = "all",
+    actor: str = "",
+    target: str = "",
+    hours_back: float = 24,
+    limit: int = 25,
+) -> list[Finding]:
+    limit = clamp_limit(limit)
+    hours = _window_hours(hours_back)
+    actor, target = _filter_value(actor), _filter_value(target)
+    clauses = [f"activityDateTime ge {_since_iso(hours)}"]
+    if category in _CHANGE_CATEGORIES:
+        clauses.append(_category_clause(category))
+    notes: list[Evidence] = []
+
+    # Who made the change. The platform accepts a filter on the initiating user and does
+    # not apply it, so a user is matched here, over the records read.
+    actor_ids: set[str] = set()
+    if actor and _names_a_user(actor):
+        ref = await _resolve_user(gc, actor)
+        if ref.outcome == "not found":
+            return [_no_such_user(actor)]
+        actor_ids = {v.casefold() for v in (actor, ref.id, ref.name) if v}
+        notes.append(Evidence(key="actor_match", value="scanned records only"))
+        if ref.outcome != "found":
+            notes.append(Evidence(key="actor_lookup", value=ref.outcome))
+    elif actor:
+        clauses.append(f"initiatedBy/app/displayName eq {odata_quote(actor)}")
+
+    # What was changed. A user is filtered on its stored sign-in name.
+    target_ids: set[str] = set()
+    if target:
+        target_ids = {target.casefold()}
+        if _names_a_user(target):
+            ref = await _resolve_user(gc, target)
+            if ref.outcome == "not found":
+                return [_no_such_user(target)]
+            target_ids |= {v.casefold() for v in (ref.id, ref.name) if v}
+            if ref.outcome != "found":
+                notes.append(Evidence(key="target_lookup", value=ref.outcome))
+            name = ref.name or (target if _is_sign_in_name(target) else "")
+            if name:
+                clauses.append(
+                    f"targetResources/any(t: t/userPrincipalName eq {odata_quote(name)})"
+                )
+            else:
+                notes.append(Evidence(key="target_match", value="scanned records only"))
+        else:
+            clauses.append(
+                f"targetResources/any(t: t/displayName eq {odata_quote(target)})"
+            )
+
+    try:
+        scanned, more = await gc.get_up_to(
+            _AUDITS, {"$filter": " and ".join(clauses), "$top": _SCAN_CAP}, cap=_SCAN_CAP
+        )
+    except GraphError as e:
+        finding = map_graph_error(e, "entra", "AuditLog.Read.All", "directory audit log")
+        if finding:
+            return [finding]
+        raise
+
+    # Every filter is checked again here: a record the platform should not have
+    # returned is dropped, and every count below is over what is kept.
+    kept = [
+        r for r in scanned
+        if _in_category(category, r)
+        and (not actor_ids or _by_user(r, actor_ids))
+        and (not actor or actor_ids or _by_app(r, actor))
+        and (not target_ids or _on_target(r, target_ids))
+    ]
+    kept.sort(key=lambda r: str(r.get("activityDateTime") or ""), reverse=True)
+    kept.sort(key=lambda r: _op_key(r.get("activityDisplayName")) not in _SENSITIVE_OPERATIONS)
+
+    sensitive = Counter(
+        key for key in (_op_key(r.get("activityDisplayName")) for r in kept)
+        if key in _SENSITIVE_OPERATIONS
+    )
+    categories = Counter(str(r.get("category") or "unknown") for r in kept)
+    read = f"at least {len(kept)}" if more else str(len(kept))
+    evidence = [
+        Evidence(key="changes_read", value=read),
+        Evidence(key="scan_complete", value="no" if more else "yes"),
+        Evidence(key="window_hours", value=f"{hours:g}"),
+        Evidence(
+            key="failed",
+            value=str(sum(str(r.get("result") or "").lower() in ("failure", "timeout")
+                          for r in kept)),
+        ),
+        Evidence(key="distinct_actors", value=str(len({_change_actor(r)[0] for r in kept}))),
+        Evidence(key="sensitive_total", value=str(sum(sensitive.values()))),
+        *(
+            Evidence(key=f"sensitive_{_slug(name)}", value=str(n))
+            for name, n in sorted(sensitive.items(), key=lambda kv: (-kv[1], kv[0]))
+        ),
+        *(
+            Evidence(key=f"category_{_snake(name)}", value=str(n))
+            for name, n in sorted(categories.items(), key=lambda kv: (-kv[1], kv[0]))
+        ),
+        *notes,
+    ]
+    cut_hint = (
+        f"The scan stopped at the newest {_SCAN_CAP} records of the window, so every "
+        "count is a minimum. Narrow hours_back or add a category, actor or target."
+    )
+    if not kept:
+        title = (
+            f"No matching directory changes in the newest {_SCAN_CAP} records of the "
+            f"last {hours:g} hours"
+            if more
+            else f"No directory changes found for this filter in the last {hours:g} hours"
+        )
+        return [summary_finding("entra", title, evidence, cut_hint if more else "")]
+    head = summary_finding(
+        "entra",
+        f"Directory changes: {read} in the last {hours:g} hours, "
+        f"{sum(sensitive.values())} sensitive",
+        evidence,
+        cut_hint if more else "Sensitive operations are listed first, then newest first.",
+    )
+    rows = [_change_finding(r) for r in kept[:limit]]
+    out = [head, *rows]
+    if len(kept) > len(rows) or more:
+        out.append(
+            more_available_finding(
+                "entra",
+                shown=len(rows),
+                total=None if more else len(kept),
+                hint=(
+                    f"{read} changes match; the scan stopped at {_SCAN_CAP} records. "
+                    "Narrow hours_back or add a category, actor or target."
+                    if more
+                    else "Raise limit (max 100), or narrow by category, actor or target."
+                ),
             )
         )
     return out

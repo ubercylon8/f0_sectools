@@ -2,7 +2,7 @@
 
 # `f0-entra` tool reference
 
-Module `f0_entra_mcp.server` · **6 tools** (all read-only) · [server README](../../../servers/entra-mcp/README.md)
+Module `f0_entra_mcp.server` · **7 tools** (all read-only) · [server README](../../../servers/entra-mcp/README.md)
 
 ## `list_risky_users`
 
@@ -78,4 +78,16 @@ MFA coverage across the tenant: how many users and how many administrators are a
 | Parameter | Type | Default |
 |---|---|---|
 | `scope` | `"admins"` \| `"all"` | `"admins"` |
+| `limit` | `integer` | `25` |
+
+## `list_directory_changes`
+
+Changes made to the Entra directory itself, newest first: role assignments, application credentials and consents, user and group changes, policy edits, with who made each one. Filter by `category`, by `actor` (who made the change) or by `target` (what was changed). The first finding is a summary with counts. Not file, mail or sign-in activity.
+
+| Parameter | Type | Default |
+|---|---|---|
+| `category` | `"all"` \| `"roles"` \| `"applications"` \| `"users"` \| `"groups"` \| `"policy"` | `"all"` |
+| `actor` | `string` | `""` |
+| `target` | `string` | `""` |
+| `hours_back` | `number` | `24` |
 | `limit` | `integer` | `25` |

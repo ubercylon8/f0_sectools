@@ -17,11 +17,11 @@ from evals.run import (
 
 
 @pytest.mark.asyncio
-async def test_combined_registry_unions_all_65_tools():
+async def test_combined_registry_unions_all_66_tools():
     tools = await combined_tool_schemas()
     names = [t["function"]["name"] for t in tools]
-    assert len(names) == 65, f"expected 65 tools, got {len(names)}"
-    assert len(set(names)) == 65, "tool names must be unique across servers"
+    assert len(names) == 66, f"expected 66 tools, got {len(names)}"
+    assert len(set(names)) == 66, "tool names must be unique across servers"
     # spot-check one tool from each server is present
     for expected in (
         "isolate_host",
@@ -65,8 +65,8 @@ async def test_combined_registry_raises_on_duplicate_name(monkeypatch):
 def test_combined_tasks_tagged_with_origin_and_include_probes():
     import yaml
     tasks = combined_tasks()
-    # 18 defender + 16 entra + 14 limacharlie + 14 projectachilles + 8 intune
-    # + 10 tenable + 16 projectachilles-actions + 8 purview + 19 sentinel + 12 agents = 135,
+    # 18 defender + 20 entra + 14 limacharlie + 14 projectachilles + 8 intune
+    # + 10 tenable + 16 projectachilles-actions + 8 purview + 19 sentinel + 12 agents = 139,
     # plus probes.
     # Distinguish by checking against native task prompts.
     native_prompts = set()
@@ -78,7 +78,7 @@ def test_combined_tasks_tagged_with_origin_and_include_probes():
             native = yaml.safe_load(fh)
         native_prompts.update(t["prompt"] for t in (native or []))
     per_server = [t for t in tasks if t["prompt"] in native_prompts]
-    assert len(per_server) == 135
+    assert len(per_server) == 139
     probes = [t for t in tasks if t["prompt"] not in native_prompts]
     assert len(probes) >= 6, "expected the cross-platform probe set"
     assert all("origin" in t and "prompt" in t and "expect_tool" in t for t in tasks)
