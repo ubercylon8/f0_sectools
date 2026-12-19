@@ -204,7 +204,7 @@ async def list_tasks(
 
 
 def main() -> None:
-    announce_boundary("projectachilles")
+    announce_boundary("pa-actions")
     mcp.run()
 
 
