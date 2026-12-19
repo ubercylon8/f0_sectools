@@ -1420,4 +1420,5 @@ def test_present_treats_none_string_as_absent():
 
     assert not _present("none") and not _present("None") and not _present(" none ")
     assert not _present({"transferMethods": "none"})
-    assert _present("all") and _present(["None"]) and _present({"transferMethods": "deviceCodeFlow"})
+    assert _present("all") and _present(["None"])
+    assert _present({"transferMethods": "deviceCodeFlow"})
