@@ -142,3 +142,114 @@ async def test_a_write_that_executed_but_failed_to_audit_is_not_a_degradation():
     assert not any(m in out["title"] for m in DEGRADATION_MARKERS)
     assert "executed" in out["title"].lower()
     assert "not retry" in str(out).lower()
+
+
+# --- cloud model boundary: every result is logged before it is returned ------
+
+import hashlib  # noqa: E402
+import json  # noqa: E402
+
+from f0_sectools_core.egress.log import canonical_payload  # noqa: E402
+
+_OUT = [{"title": "module-level result"}]
+
+
+def _lines(directory):
+    return [json.loads(x) for x in (directory / "egress.log").read_text().splitlines()]
+
+
+async def test_local_returns_the_same_object_and_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_EGRESS_DIR", str(tmp_path / "e"))
+
+    @guarded_tool("defender")
+    async def tool():
+        return _OUT
+
+    assert (await tool()) is _OUT
+    assert not (tmp_path / "e").exists()
+
+
+async def test_cloud_logs_one_line_matching_the_returned_payload(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    monkeypatch.setenv("F0_EGRESS_DIR", str(tmp_path / "e"))
+
+    @guarded_tool("defender")
+    async def list_things(limit: int = 5, name: str = ""):
+        return [{"title": "thing"}]
+
+    result = await list_things(7, name="x")
+    lines = _lines(tmp_path / "e")
+    assert len(lines) == 1
+    line = lines[0]
+    assert line["server"] == "defender"
+    assert line["tool"] == "list_things"
+    assert line["args"] == {"limit": 7, "name": "x"}
+    assert line["sha256"] == hashlib.sha256(canonical_payload(result)).hexdigest()
+    assert line["findings"] == len(result)
+
+
+async def test_cloud_logs_the_error_finding_too(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    monkeypatch.setenv("F0_EGRESS_DIR", str(tmp_path / "e"))
+
+    @guarded_tool("entra")
+    async def tool():
+        raise RuntimeError("boom")
+
+    result = await tool()
+    assert "temporarily unavailable" in result[0]["title"]
+    lines = _lines(tmp_path / "e")
+    assert len(lines) == 1
+    assert lines[0]["sha256"] == hashlib.sha256(canonical_payload(result)).hexdigest()
+
+
+def _assert_withheld(result):
+    assert len(result) == 1
+    assert "SECRET-HOST-01" not in json.dumps(result)
+    assert "temporarily unavailable" in result[0]["title"]
+    assert "withheld" in result[0]["title"]
+    assert [e["key"] for e in result[0]["evidence"]] == ["error_type"]
+
+
+async def test_cloud_withholds_the_result_when_the_log_cannot_be_written(
+    tmp_path, monkeypatch
+):
+    blocker = tmp_path / "afile"
+    blocker.write_text("not a directory")
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    monkeypatch.setenv("F0_EGRESS_DIR", str(blocker))
+
+    @guarded_tool("defender")
+    async def tool():
+        return [{"title": "SECRET-HOST-01"}]
+
+    _assert_withheld(await tool())
+
+
+async def test_cloud_withholds_when_only_the_payload_store_fails(tmp_path, monkeypatch):
+    egress = tmp_path / "e"
+    egress.mkdir()
+    (egress / "payloads").write_text("a file where the store directory belongs")
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    monkeypatch.setenv("F0_EGRESS_DIR", str(egress))
+    monkeypatch.setenv("F0_EGRESS_LOG_PAYLOAD", "true")
+
+    @guarded_tool("defender")
+    async def tool():
+        return [{"title": "SECRET-HOST-01"}]
+
+    _assert_withheld(await tool())
+    assert not (egress / "egress.log").exists()
+
+
+async def test_cancellation_still_propagates_in_cloud(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    monkeypatch.setenv("F0_EGRESS_DIR", str(tmp_path / "e"))
+
+    @guarded_tool("entra")
+    async def tool():
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        await tool()
+    assert not (tmp_path / "e" / "egress.log").exists()
