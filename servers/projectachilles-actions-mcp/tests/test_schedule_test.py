@@ -258,3 +258,66 @@ async def test_schedule_test_both_host_and_tag_guides(tmp_path):
                 pa, _gate(tmp_path), UUID, "web-01", "daily", "02:30", tag="web")
     assert post.called is False
     assert "exactly one" in findings[0].title.lower()
+
+
+# ── cloud model boundary: refuse on the first call, before any read ─────────
+
+MSG = "refused while tool results go to a hosted model"
+
+
+@pytest.mark.asyncio
+async def test_cloud_refuses_on_first_call_no_http_no_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _mock_reads(router)
+        router.post(f"{BASE}/api/agent/admin/schedules")
+        gate = _gate(tmp_path)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await schedule_test(pa, gate, UUID, "web-01", "daily", "02:30")
+        assert len(router.calls) == 0
+    assert len(findings) == 1
+    assert findings[0].source == "projectachilles"
+    assert MSG in findings[0].title
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_cloud_refuses_before_argument_validation(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        gate = _gate(tmp_path)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await schedule_test(pa, gate, UUID, "web-01", "weekly", "23:00")  # no day
+        assert len(router.calls) == 0
+    assert len(findings) == 1 and MSG in findings[0].title
+
+
+@pytest.mark.asyncio
+async def test_cloud_refuses_with_a_valid_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _mock_reads(router)
+        router.post(f"{BASE}/api/agent/admin/schedules")
+        gate = _gate(tmp_path)
+        token = gate.token_store.issue("projectachilles.schedule_test", TARGET)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await schedule_test(
+                pa, gate, UUID, "web-01", "daily", "02:30", confirmation_token=token
+            )
+        assert len(router.calls) == 0
+    assert len(findings) == 1 and MSG in findings[0].title
+    assert gate.token_store.consume("projectachilles.schedule_test", TARGET, token) is True
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_cloud_with_flag_off_gives_the_cloud_refusal(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _mock_reads(router)
+        gate = _gate(tmp_path, enabled=False)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await schedule_test(pa, gate, UUID, "web-01", "daily", "02:30")
+        assert len(router.calls) == 0
+    assert len(findings) == 1 and MSG in findings[0].title
+    assert "ALLOW_WRITE" not in findings[0].recommended_action.summary

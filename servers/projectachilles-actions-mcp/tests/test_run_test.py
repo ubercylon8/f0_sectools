@@ -389,3 +389,54 @@ async def test_run_test_tag_bounds_host_evidence_to_15(tmp_path):
                and e.key != "host_count"]
     assert len(host_ev) <= 15
     assert any("more" in e.value.lower() for e in findings[0].evidence)
+
+
+# ── cloud model boundary: refuse on the first call, before any read ─────────
+
+MSG = "refused while tool results go to a hosted model"
+
+
+@pytest.mark.asyncio
+async def test_cloud_refuses_on_first_call_no_http_no_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _mock_reads(router)
+        router.post(f"{BASE}/api/agent/admin/tasks")
+        gate = _gate(tmp_path)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await run_test(pa, gate, UUID, "web-01")
+        assert len(router.calls) == 0
+    assert len(findings) == 1
+    assert findings[0].source == "projectachilles"
+    assert MSG in findings[0].title
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_cloud_refuses_with_a_valid_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _mock_reads(router)
+        router.post(f"{BASE}/api/agent/admin/tasks")
+        gate = _gate(tmp_path)
+        token = gate.token_store.issue("projectachilles.run_test", TARGET)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await run_test(pa, gate, UUID, "web-01", confirmation_token=token)
+        assert len(router.calls) == 0
+    assert len(findings) == 1 and MSG in findings[0].title
+    assert gate.token_store.consume("projectachilles.run_test", TARGET, token) is True
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_cloud_with_flag_off_gives_the_cloud_refusal(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _mock_reads(router)
+        router.post(f"{BASE}/api/agent/admin/tasks")
+        gate = _gate(tmp_path, enabled=False)
+        async with ProjectAchillesClient(_cfg()) as pa:
+            findings = await run_test(pa, gate, UUID, "web-01")
+        assert len(router.calls) == 0
+    assert len(findings) == 1 and MSG in findings[0].title
+    assert "ALLOW_WRITE" not in findings[0].recommended_action.summary

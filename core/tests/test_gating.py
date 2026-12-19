@@ -1,3 +1,4 @@
+import ast
 import json
 from pathlib import Path
 
@@ -503,3 +504,56 @@ def test_cloud_refusal_finding(monkeypatch):
     assert f.recommended_action.confidence == "high"
     assert "ALLOW_WRITE" not in f.recommended_action.summary
     assert "do not retry" in f.recommended_action.summary.lower()
+
+
+# ── drift guard: gated tools ask the cloud boundary first ───────────────
+
+_REPO = Path(__file__).resolve().parents[2]
+_TOOL_FILES = sorted(_REPO.glob("servers/*/*/tools.py"))
+
+
+def _calls_attr(node, attr):
+    return any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == attr
+        for n in ast.walk(node)
+    )
+
+
+def _starts_with_cloud_check(fn):
+    body = list(fn.body)
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]  # docstring
+    if not body or not isinstance(body[0], ast.If):
+        return False
+    return any(
+        isinstance(n, ast.Call) and getattr(n.func, "id", "") == "cloud_refusal"
+        for n in ast.walk(body[0].test)
+    )
+
+
+def _requesting_functions(path):
+    tree = ast.parse(path.read_text())
+    return [
+        n for n in ast.walk(tree)
+        if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+        and _calls_attr(n, "record_request")
+    ]
+
+
+@pytest.mark.parametrize("tools_file", _TOOL_FILES, ids=lambda p: p.parts[-3])
+def test_every_function_that_records_a_request_checks_cloud_first(tools_file):
+    bad = [f.name for f in _requesting_functions(tools_file) if not _starts_with_cloud_check(f)]
+    assert bad == [], f"must begin with `if cloud_refusal(...)`: {bad}"
+
+
+@pytest.mark.parametrize(
+    ("server", "expected"), [("defender-mcp", 1), ("projectachilles-actions-mcp", 4)]
+)
+def test_the_cloud_first_guard_is_not_vacuous(server, expected):
+    path = next(p for p in _TOOL_FILES if p.parts[-3] == server)
+    assert len(_requesting_functions(path)) == expected

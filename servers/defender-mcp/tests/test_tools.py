@@ -995,3 +995,79 @@ async def test_get_incident_output_survives_render():
     assert {e["key"]: e["value"] for e in out[0]["evidence"]}["accounts"] == (
         "j.ortega@corp.example"
     )
+
+
+# ── cloud model boundary: gated tools refuse on the first call ──────────────
+
+def _release_gate(tmp_path, enabled=True):
+    return GatedAction(
+        "defender.release_host",
+        enabled=enabled,
+        audit=AuditLog(str(tmp_path / "a.log")),
+        token_store=TokenStore(str(tmp_path / "pending")),
+        approvals=ApprovalStore(str(tmp_path / "gating")),
+    )
+
+
+@pytest.mark.asyncio
+async def test_isolate_host_cloud_refuses_on_first_call_no_call_no_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        router.post(SEC + "/machines/dev-1/isolate")
+        gate = _gate(tmp_path, enabled=True)
+        async with _sec_client() as sec:
+            findings = await isolate_host(sec, gate, "dev-1", "suspected c2")
+        assert len(router.calls) == 0  # no platform call of any kind
+    assert len(findings) == 1
+    assert findings[0].source == "defender"
+    assert "refused while tool results go to a hosted model" in findings[0].title
+    assert gate.approvals.list_pending() == []  # no watcher request
+
+
+@pytest.mark.asyncio
+async def test_isolate_host_cloud_refuses_with_a_valid_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        router.post(SEC + "/machines/dev-1/isolate")
+        gate = _gate(tmp_path, enabled=True)
+        tok = gate.token_store.issue("defender.isolate_host", "dev-1")
+        async with _sec_client() as sec:
+            findings = await isolate_host(sec, gate, "dev-1", "c2", confirmation_token=tok)
+        assert len(router.calls) == 0
+    assert len(findings) == 1
+    assert "refused while tool results go to a hosted model" in findings[0].title
+    assert gate.token_store.consume("defender.isolate_host", "dev-1", tok) is True  # not consumed
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_release_host_cloud_refuses(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        router.post(SEC + "/machines/dev-1/unisolate")
+        gate = _release_gate(tmp_path)
+        async with _sec_client() as sec:
+            findings = await release_host(sec, gate, "dev-1", "cleared")
+        assert len(router.calls) == 0
+    assert len(findings) == 1
+    assert "refused while tool results go to a hosted model" in findings[0].title
+    assert gate.approvals.list_pending() == []
+
+
+@pytest.mark.asyncio
+async def test_isolate_host_cloud_with_flag_off_gives_the_cloud_refusal(tmp_path, monkeypatch):
+    monkeypatch.setenv("F0_MODEL_BOUNDARY", "cloud")
+    with respx.mock(assert_all_called=False) as router:
+        _token(router)
+        router.post(SEC + "/machines/dev-1/isolate")
+        gate = _gate(tmp_path, enabled=False)
+        tok = gate.token_store.issue("defender.isolate_host", "dev-1")
+        async with _sec_client() as sec:
+            findings = await isolate_host(sec, gate, "dev-1", "c2", confirmation_token=tok)
+        assert len(router.calls) == 0
+    assert len(findings) == 1
+    assert "refused while tool results go to a hosted model" in findings[0].title
+    assert "ALLOW_WRITE" not in findings[0].recommended_action.summary
