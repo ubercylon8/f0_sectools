@@ -18,8 +18,9 @@ the **f0_sectools Entra** MCP server (read-only).
 
 ## Tools
 
-Base tool name (runtime may prefix — see the Entra server README):
-`list_privileged_role_assignments`. Read-only. Findings are sorted with the most
+Base tool names (runtime may prefix — see the Entra server README):
+`list_privileged_role_assignments`, `get_mfa_registration`,
+`list_directory_changes`. Read-only. Role findings are sorted with the most
 critical roles first.
 
 ## Procedure
@@ -40,13 +41,23 @@ critical roles first.
    `eligible_assignments` too (all roles, not only the critical ones); when it
    is `not read`, say eligible assignments were not read (and give the reason
    the finding names), never that there are none.
-5. Recommend: move standing access to **PIM eligibility** (just-in-time), reduce
+5. Call `get_mfa_registration` (it lists administrators by default). From the
+   summary report `admins_not_mfa_capable` of `admins_total`: administrators who
+   cannot use MFA. The rows name them, but they are a page — the count is the
+   summary's. Guests are counted apart; do not add them to the members.
+6. Call `list_directory_changes` with `category="roles"`. From the summary
+   report `changes_read` and each `sensitive_…` count (for example
+   `sensitive_add_member_to_role`): who was given a role recently, and by whom.
+   Sensitive changes are listed first, so the rows are not a count either. When
+   `scan_complete` is `no`, every count is a minimum — say "at least".
+7. Recommend: move standing access to **PIM eligibility** (just-in-time), reduce
    the number of permanent Global Admins, and confirm break-glass accounts are
    accounted for. (Recommend; you cannot change assignments.)
 
 ## Discipline (small local models)
 
-- One tool call; report the summary's counts and only the assignments returned.
+- Three tool calls, one at a time; report each summary's counts and only the
+  rows returned.
 - Lead with the critical (high-severity) roles; don't bury them under routine
   ones.
 - Relay any `posture` finding (permission missing / rate-limited) plainly.
@@ -64,4 +75,5 @@ critical roles first.
 
 Every named role/holder traces to a `list_privileged_role_assignments` finding;
 the "Global Admin count" is the summary's `holders_global_administrator`, not a
-count of rows.
+count of rows. Administrators without MFA and role changes are the
+`get_mfa_registration` and `list_directory_changes` summaries' counts.

@@ -82,3 +82,7 @@
 - prompt: "Show me the details of Defender incident 5120."
   expect_tool: get_incident
   expect_args: { incident_id: "5120" }
+
+- prompt: "Which of our devices did ada.lovelace log on to in the last day?"
+  expect_tool: hunt  # NOT f0-entra.list_sign_ins: logons on devices, not cloud sign-ins
+  expect_args: { category: logon }

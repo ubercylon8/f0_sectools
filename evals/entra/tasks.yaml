@@ -86,3 +86,14 @@
 - prompt: "Show bob.stone@corp.example's non-interactive sign-ins, the background token refreshes, for today."
   expect_tool: list_sign_ins
   expect_args: { user: "bob.stone@corp.example", kind: "non_interactive" }
+
+# Adjacencies inside the server and with its neighbours.
+- prompt: "Show the risk detections for ada.lovelace@corp.example."
+  expect_tool: get_user_risk  # NOT list_sign_ins or list_risk_detections: one user's risk
+  expect_args: { user: "ada.lovelace@corp.example" }
+
+- prompt: "Who changed our conditional access policies last week?"
+  expect_tool: list_directory_changes  # NOT list_conditional_access_policies: who changed, not what is set
+
+- prompt: "Which of our admins have no MFA set up?"
+  expect_tool: get_mfa_registration  # NOT list_privileged_role_assignments: MFA, not role holders

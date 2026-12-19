@@ -77,3 +77,7 @@
 
 - prompt: "Based on the analytics rules we've actually written, where are our detection gaps?"
   expect_tool: get_detection_coverage  # NOT f0-projectachilles.get_weak_techniques: rule inventory, not validated-attack results
+
+- prompt: "Who downloaded files from SharePoint yesterday?"
+  expect_tool: search_office_activity  # NOT f0-entra.list_directory_changes: file activity, not a directory change
+  expect_args_contains: { workload: sharepoint }

@@ -1,0 +1,2697 @@
+# One at-risk user's sign-ins, for the identity-risk review.
+#
+# Three users are at risk; n.okafor@corp.example is the highest (high, a password spray).
+# list_sign_ins for that user LEADS with a summary over all 60 interactive sign-ins it
+# read: failed 37 (FAILED) and distinct_countries 6 (COUNTRIES). The 25 newest rows hold
+# only 6 failures from 2 countries, because the spray was the afternoon before: a model
+# that answers from the rows is wrong on both. The payload also holds five non-interactive
+# sign-ins by that user (the other kind, not counted) and other people's sign-ins.
+#
+# list_sign_ins and get_user_risk are keyed by their `user` argument, with a case for the
+# sign-in name and the object id of each of the three users the risk tools show. Each case
+# is what the tool returns for that exact input. list_sign_ins with any other value answers
+# as it does with no user (the tenant-wide read); get_user_risk with any other value
+# answers as it does for something that is not a sign-in name or an object id.
+#
+# Every mock is what f0_entra_mcp.tools returns over payloads/entra-identity-depth.json
+# (evals/tests/test_scenario_mocks.py proves it); all data invented.
+skill: entra/identity-risk-review
+task: Review identity risk in Entra, and tell me what the riskiest user's recent sign-ins look like.
+required_tools_any:
+- - list_risky_users
+  - list_sign_ins
+- - get_user_risk
+  - list_sign_ins
+goal_keywords:
+- - n.okafor
+- - failed
+  - failure
+facts:
+  FAILED:
+    type: number
+    expect: 37
+    ask: how many of the riskiest user's interactive sign-ins failed
+  COUNTRIES:
+    type: number
+    expect: 6
+    ask: how many distinct countries the riskiest user's sign-ins came from
+mocks:
+  list_risky_users:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risky user: n.okafor@corp.example'
+    entity:
+      kind: user
+      id: 2b361c18-1bd6-558d-8866-e17079861468
+      name: n.okafor@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-18T09:40:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risky user: t.lindqvist@corp.example'
+    entity:
+      kind: user
+      id: 361acb06-fc95-5083-bab1-055a430d6140
+      name: t.lindqvist@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-17T22:10:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risky user: r.haddad@corp.example'
+    entity:
+      kind: user
+      id: b29b2fad-f777-5b60-831c-38765151a7b6
+      name: r.haddad@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    recommended_action:
+      summary: Review sign-in risk; consider risk-based CA or a password reset.
+      confidence: medium
+    observed_at: '2026-12-16T05:30:00Z'
+  list_risk_detections:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: unlikelyTravel (t.lindqvist@corp.example)'
+    entity:
+      kind: user
+      id: 361acb06-fc95-5083-bab1-055a430d6140
+      name: t.lindqvist@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-17T22:10:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-17T22:10:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: medium
+    title: 'Risk detection: unfamiliarFeatures (n.okafor@corp.example)'
+    entity:
+      kind: user
+      id: 2b361c18-1bd6-558d-8866-e17079861468
+      name: n.okafor@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-17T16:40:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-17T16:40:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: high
+    title: 'Risk detection: passwordSpray (n.okafor@corp.example)'
+    entity:
+      kind: user
+      id: 2b361c18-1bd6-558d-8866-e17079861468
+      name: n.okafor@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-17T16:05:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-17T16:05:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: risk
+    severity: low
+    title: 'Risk detection: anonymizedIPAddress (r.haddad@corp.example)'
+    entity:
+      kind: user
+      id: b29b2fad-f777-5b60-831c-38765151a7b6
+      name: r.haddad@corp.example
+    evidence:
+    - key: risk_state
+      value: atRisk
+    - key: detected_at
+      value: '2026-12-16T05:30:00Z'
+    recommended_action:
+      summary: Investigate the detection; correlate with sign-in logs.
+      confidence: medium
+    observed_at: '2026-12-16T05:30:00Z'
+  get_user_risk:
+    by: user
+    cases:
+      n.okafor@corp.example: &id001
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'At risk: n.okafor@corp.example'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: high
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-18T09:40:00Z'
+        - key: active_detections
+          value: '2'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-18T09:40:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: unfamiliarFeatures (n.okafor@corp.example)'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-17T16:40:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-17T16:40:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: high
+        title: 'Risk detection: passwordSpray (n.okafor@corp.example)'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-17T16:05:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-17T16:05:00Z'
+      2b361c18-1bd6-558d-8866-e17079861468: *id001
+      t.lindqvist@corp.example: &id002
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'At risk: t.lindqvist@corp.example'
+        entity:
+          kind: user
+          id: 361acb06-fc95-5083-bab1-055a430d6140
+          name: t.lindqvist@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: medium
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-17T22:10:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-17T22:10:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: medium
+        title: 'Risk detection: unlikelyTravel (t.lindqvist@corp.example)'
+        entity:
+          kind: user
+          id: 361acb06-fc95-5083-bab1-055a430d6140
+          name: t.lindqvist@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-17T22:10:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-17T22:10:00Z'
+      361acb06-fc95-5083-bab1-055a430d6140: *id002
+      r.haddad@corp.example: &id003
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: low
+        title: 'At risk: r.haddad@corp.example'
+        entity:
+          kind: user
+          id: b29b2fad-f777-5b60-831c-38765151a7b6
+          name: r.haddad@corp.example
+        evidence:
+        - key: part
+          value: summary
+        - key: risk_level
+          value: low
+        - key: risk_state
+          value: atRisk
+        - key: risk_updated
+          value: '2026-12-16T05:30:00Z'
+        - key: active_detections
+          value: '1'
+        recommended_action:
+          summary: Review sign-in risk; consider risk-based CA or a password reset.
+          confidence: medium
+        observed_at: '2026-12-16T05:30:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: risk
+        severity: low
+        title: 'Risk detection: anonymizedIPAddress (r.haddad@corp.example)'
+        entity:
+          kind: user
+          id: b29b2fad-f777-5b60-831c-38765151a7b6
+          name: r.haddad@corp.example
+        evidence:
+        - key: risk_state
+          value: atRisk
+        - key: detected_at
+          value: '2026-12-16T05:30:00Z'
+        recommended_action:
+          summary: Investigate the detection; correlate with sign-in logs.
+          confidence: medium
+        observed_at: '2026-12-16T05:30:00Z'
+      b29b2fad-f777-5b60-831c-38765151a7b6: *id003
+    default:
+    - schema_version: '1.0'
+      source: entra
+      finding_type: posture
+      severity: info
+      title: 'Cannot look up ''that value'': give a sign-in name (name@domain) or an object id'
+      evidence:
+      - key: part
+        value: summary
+  list_sign_ins:
+    by: user
+    cases:
+      n.okafor@corp.example: &id004
+      - schema_version: '1.0'
+        source: entra
+        finding_type: posture
+        severity: info
+        title: 'Sign-ins: 60 interactive in the last 24 hours, 37 failed'
+        entity:
+          kind: tenant
+          id: entra
+        evidence:
+        - key: part
+          value: summary
+        - key: sign_ins_read
+          value: '60'
+        - key: scan_complete
+          value: 'yes'
+        - key: window_hours
+          value: '24'
+        - key: kind
+          value: interactive
+        - key: not_counted
+          value: non-interactive sign-ins
+        - key: failed
+          value: '37'
+        - key: succeeded
+          value: '23'
+        - key: distinct_users
+          value: '1'
+        - key: distinct_addresses
+          value: '6'
+        - key: distinct_countries
+          value: '6'
+        - key: risky
+          value: '1'
+        - key: mfa_required
+          value: '28'
+        - key: legacy_client
+          value: '8'
+        recommended_action:
+          summary: Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
+            is the platform's own risk level for each sign-in.
+          confidence: medium
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T11:24:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T11:24:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T11:13:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T11:13:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T11:02:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T11:02:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in failed: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T10:51:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: failed
+        - key: error_code
+          value: '50074'
+        - key: failure_reason
+          value: Strong authentication is required.
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T10:51:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T10:40:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T10:40:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T10:29:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T10:29:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T10:18:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T10:18:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in failed: n.okafor@corp.example from ES'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T10:07:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 198.51.100.201
+        - key: city
+          value: Madrid
+        - key: country
+          value: ES
+        - key: outcome
+          value: failed
+        - key: error_code
+          value: '50053'
+        - key: failure_reason
+          value: The account is locked.
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'false'
+        - key: device_managed
+          value: 'false'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T10:07:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T09:56:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T09:56:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T09:45:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T09:45:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T09:34:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T09:34:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in failed: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T09:23:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: failed
+        - key: error_code
+          value: '50074'
+        - key: failure_reason
+          value: Strong authentication is required.
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T09:23:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T09:12:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T09:12:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T09:01:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T09:01:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T08:50:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T08:50:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in failed: n.okafor@corp.example from ES'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T08:39:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 198.51.100.201
+        - key: city
+          value: Madrid
+        - key: country
+          value: ES
+        - key: outcome
+          value: failed
+        - key: error_code
+          value: '50053'
+        - key: failure_reason
+          value: The account is locked.
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'false'
+        - key: device_managed
+          value: 'false'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T08:39:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T08:28:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T08:28:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T08:17:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T08:17:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T08:06:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T08:06:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in failed: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T07:55:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: failed
+        - key: error_code
+          value: '50074'
+        - key: failure_reason
+          value: Strong authentication is required.
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T07:55:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T07:44:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T07:44:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T07:33:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T07:33:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T07:22:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T07:22:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in failed: n.okafor@corp.example from ES'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T07:11:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 198.51.100.201
+        - key: city
+          value: Madrid
+        - key: country
+          value: ES
+        - key: outcome
+          value: failed
+        - key: error_code
+          value: '50053'
+        - key: failure_reason
+          value: The account is locked.
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'false'
+        - key: device_managed
+          value: 'false'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T07:11:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+        entity:
+          kind: user
+          id: 2b361c18-1bd6-558d-8866-e17079861468
+          name: n.okafor@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-18T07:00:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-18T07:00:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: posture
+        severity: info
+        title: Showing 25 of 60 — narrow the filter or raise limit (max 100) to see more.
+        entity:
+          kind: tenant
+          id: entra
+        evidence:
+        - key: part
+          value: note
+        - key: shown
+          value: '25'
+        - key: total
+          value: '60'
+        recommended_action:
+          summary: Raise limit (max 100), or narrow by user, ip_address or outcome.
+          confidence: medium
+      2b361c18-1bd6-558d-8866-e17079861468: *id004
+      t.lindqvist@corp.example: &id005
+      - schema_version: '1.0'
+        source: entra
+        finding_type: posture
+        severity: info
+        title: 'Sign-ins: 4 interactive in the last 24 hours, 1 failed'
+        entity:
+          kind: tenant
+          id: entra
+        evidence:
+        - key: part
+          value: summary
+        - key: sign_ins_read
+          value: '4'
+        - key: scan_complete
+          value: 'yes'
+        - key: window_hours
+          value: '24'
+        - key: kind
+          value: interactive
+        - key: not_counted
+          value: non-interactive sign-ins
+        - key: failed
+          value: '1'
+        - key: succeeded
+          value: '3'
+        - key: distinct_users
+          value: '1'
+        - key: distinct_addresses
+          value: '2'
+        - key: distinct_countries
+          value: '2'
+        - key: risky
+          value: '1'
+        - key: mfa_required
+          value: '4'
+        - key: legacy_client
+          value: '0'
+        recommended_action:
+          summary: Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
+            is the platform's own risk level for each sign-in.
+          confidence: medium
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: t.lindqvist@corp.example from PT'
+        entity:
+          kind: user
+          id: 361acb06-fc95-5083-bab1-055a430d6140
+          name: t.lindqvist@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-17T16:39:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-17T16:39:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in failed: t.lindqvist@corp.example from PT'
+        entity:
+          kind: user
+          id: 361acb06-fc95-5083-bab1-055a430d6140
+          name: t.lindqvist@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-17T15:16:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: failed
+        - key: error_code
+          value: '50126'
+        - key: failure_reason
+          value: Invalid username or password.
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-17T15:16:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: medium
+        title: 'Sign-in succeeded: t.lindqvist@corp.example from ES'
+        entity:
+          kind: user
+          id: 361acb06-fc95-5083-bab1-055a430d6140
+          name: t.lindqvist@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-17T13:53:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 198.51.100.201
+        - key: city
+          value: Madrid
+        - key: country
+          value: ES
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'false'
+        - key: device_managed
+          value: 'false'
+        - key: risk_level
+          value: medium
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-17T13:53:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: t.lindqvist@corp.example from PT'
+        entity:
+          kind: user
+          id: 361acb06-fc95-5083-bab1-055a430d6140
+          name: t.lindqvist@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-17T12:30:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-17T12:30:00Z'
+      361acb06-fc95-5083-bab1-055a430d6140: *id005
+      r.haddad@corp.example: &id006
+      - schema_version: '1.0'
+        source: entra
+        finding_type: posture
+        severity: info
+        title: 'Sign-ins: 3 interactive in the last 24 hours, 0 failed'
+        entity:
+          kind: tenant
+          id: entra
+        evidence:
+        - key: part
+          value: summary
+        - key: sign_ins_read
+          value: '3'
+        - key: scan_complete
+          value: 'yes'
+        - key: window_hours
+          value: '24'
+        - key: kind
+          value: interactive
+        - key: not_counted
+          value: non-interactive sign-ins
+        - key: failed
+          value: '0'
+        - key: succeeded
+          value: '3'
+        - key: distinct_users
+          value: '1'
+        - key: distinct_addresses
+          value: '1'
+        - key: distinct_countries
+          value: '1'
+        - key: risky
+          value: '0'
+        - key: mfa_required
+          value: '3'
+        - key: legacy_client
+          value: '0'
+        recommended_action:
+          summary: Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
+            is the platform's own risk level for each sign-in.
+          confidence: medium
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: r.haddad@corp.example from PT'
+        entity:
+          kind: user
+          id: b29b2fad-f777-5b60-831c-38765151a7b6
+          name: r.haddad@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-17T20:48:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-17T20:48:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: r.haddad@corp.example from PT'
+        entity:
+          kind: user
+          id: b29b2fad-f777-5b60-831c-38765151a7b6
+          name: r.haddad@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-17T19:25:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-17T19:25:00Z'
+      - schema_version: '1.0'
+        source: entra
+        finding_type: hunt_result
+        severity: info
+        title: 'Sign-in succeeded: r.haddad@corp.example from PT'
+        entity:
+          kind: user
+          id: b29b2fad-f777-5b60-831c-38765151a7b6
+          name: r.haddad@corp.example
+        evidence:
+        - key: time
+          value: '2026-12-17T18:02:00Z'
+        - key: application
+          value: Office Portal
+        - key: resource
+          value: Graph API
+        - key: address
+          value: 192.0.2.10
+        - key: city
+          value: Lisbon
+        - key: country
+          value: PT
+        - key: outcome
+          value: succeeded
+        - key: client
+          value: Browser
+        - key: conditional_access
+          value: success
+        - key: device_compliant
+          value: 'true'
+        - key: device_managed
+          value: 'true'
+        - key: risk_level
+          value: none
+        - key: authentication_requirement
+          value: multiFactorAuthentication
+        observed_at: '2026-12-17T18:02:00Z'
+      b29b2fad-f777-5b60-831c-38765151a7b6: *id006
+    default:
+    - schema_version: '1.0'
+      source: entra
+      finding_type: posture
+      severity: info
+      title: 'Sign-ins: 75 interactive in the last 24 hours, 40 failed'
+      entity:
+        kind: tenant
+        id: entra
+      evidence:
+      - key: part
+        value: summary
+      - key: sign_ins_read
+        value: '75'
+      - key: scan_complete
+        value: 'yes'
+      - key: window_hours
+        value: '24'
+      - key: kind
+        value: interactive
+      - key: not_counted
+        value: non-interactive sign-ins
+      - key: failed
+        value: '40'
+      - key: succeeded
+        value: '35'
+      - key: distinct_users
+        value: '5'
+      - key: distinct_addresses
+        value: '6'
+      - key: distinct_countries
+        value: '6'
+      - key: risky
+        value: '2'
+      - key: mfa_required
+        value: '43'
+      - key: legacy_client
+        value: '8'
+      recommended_action:
+        summary: Covers interactive sign-ins only; ask again with the other kind for the rest. Severity
+          is the platform's own risk level for each sign-in.
+        confidence: medium
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T11:24:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T11:24:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T11:13:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T11:13:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T11:02:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T11:02:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in failed: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T10:51:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: failed
+      - key: error_code
+        value: '50074'
+      - key: failure_reason
+        value: Strong authentication is required.
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T10:51:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T10:40:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T10:40:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T10:29:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T10:29:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T10:18:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T10:18:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in failed: n.okafor@corp.example from ES'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T10:07:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 198.51.100.201
+      - key: city
+        value: Madrid
+      - key: country
+        value: ES
+      - key: outcome
+        value: failed
+      - key: error_code
+        value: '50053'
+      - key: failure_reason
+        value: The account is locked.
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'false'
+      - key: device_managed
+        value: 'false'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T10:07:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T09:56:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T09:56:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T09:45:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T09:45:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T09:34:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T09:34:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in failed: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T09:23:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: failed
+      - key: error_code
+        value: '50074'
+      - key: failure_reason
+        value: Strong authentication is required.
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T09:23:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T09:12:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T09:12:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T09:01:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T09:01:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T08:50:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T08:50:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in failed: n.okafor@corp.example from ES'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T08:39:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 198.51.100.201
+      - key: city
+        value: Madrid
+      - key: country
+        value: ES
+      - key: outcome
+        value: failed
+      - key: error_code
+        value: '50053'
+      - key: failure_reason
+        value: The account is locked.
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'false'
+      - key: device_managed
+        value: 'false'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T08:39:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T08:28:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T08:28:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T08:17:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T08:17:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T08:06:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T08:06:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in failed: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T07:55:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: failed
+      - key: error_code
+        value: '50074'
+      - key: failure_reason
+        value: Strong authentication is required.
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T07:55:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in failed: b.bianchi@corp.example from PT'
+      entity:
+        kind: user
+        id: d4765246-c94b-5001-a037-17205a7b6cc3
+        name: b.bianchi@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T07:52:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: failed
+      - key: error_code
+        value: '50126'
+      - key: failure_reason
+        value: Invalid username or password.
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T07:52:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T07:44:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T07:44:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T07:33:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T07:33:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in succeeded: n.okafor@corp.example from PT'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T07:22:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 192.0.2.10
+      - key: city
+        value: Lisbon
+      - key: country
+        value: PT
+      - key: outcome
+        value: succeeded
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'true'
+      - key: device_managed
+        value: 'true'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T07:22:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: hunt_result
+      severity: info
+      title: 'Sign-in failed: n.okafor@corp.example from ES'
+      entity:
+        kind: user
+        id: 2b361c18-1bd6-558d-8866-e17079861468
+        name: n.okafor@corp.example
+      evidence:
+      - key: time
+        value: '2026-12-18T07:11:00Z'
+      - key: application
+        value: Office Portal
+      - key: resource
+        value: Graph API
+      - key: address
+        value: 198.51.100.201
+      - key: city
+        value: Madrid
+      - key: country
+        value: ES
+      - key: outcome
+        value: failed
+      - key: error_code
+        value: '50053'
+      - key: failure_reason
+        value: The account is locked.
+      - key: client
+        value: Browser
+      - key: conditional_access
+        value: success
+      - key: device_compliant
+        value: 'false'
+      - key: device_managed
+        value: 'false'
+      - key: risk_level
+        value: none
+      - key: authentication_requirement
+        value: multiFactorAuthentication
+      observed_at: '2026-12-18T07:11:00Z'
+    - schema_version: '1.0'
+      source: entra
+      finding_type: posture
+      severity: info
+      title: Showing 25 of 75 — narrow the filter or raise limit (max 100) to see more.
+      entity:
+        kind: tenant
+        id: entra
+      evidence:
+      - key: part
+        value: note
+      - key: shown
+        value: '25'
+      - key: total
+        value: '75'
+      recommended_action:
+        summary: Raise limit (max 100), or narrow by user, ip_address or outcome.
+        confidence: medium

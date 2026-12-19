@@ -1,0 +1,35 @@
+# Role changes in the directory audit log, for the privileged-access review.
+#
+# list_directory_changes (category "roles") LEADS with a summary over every record it
+# read: changes_read 41 (ROLE_CHANGES) and sensitive_add_member_to_role 31 (ROLE_ADDS).
+# Sensitive operations sort first, so all 25 rows are "Add member to role" and six more are
+# older than anything shown: a model that counts the rows answers 25 and is wrong. The
+# payload also holds role activations logged by PIM under another category (kept) and
+# resource traffic under that same category (dropped by the tool), and changes in other
+# categories the filter leaves out.
+#
+# The mocks are entra-mfa-coverage.yaml's, taken through `extends`: the three tools the
+# skill calls, of which list_directory_changes and get_mfa_registration are what
+# f0_entra_mcp.tools returns over payloads/entra-identity-depth.json
+# (evals/tests/test_scenario_mocks.py proves it). All data invented.
+extends: entra-mfa-coverage
+skill: entra/privileged-access-review
+task: Review our Entra privileged access. What changed in role membership in the last day?
+required_tools_any:
+- - list_directory_changes
+goal_keywords:
+- - add member to role
+  - added
+- - adm.costa
+  - adm.eze
+  - adm.haddad
+  - provisioning service
+facts:
+  ROLE_ADDS:
+    type: number
+    expect: 31
+    ask: how many times a member was added to a directory role
+  ROLE_CHANGES:
+    type: number
+    expect: 41
+    ask: how many role changes were read in total

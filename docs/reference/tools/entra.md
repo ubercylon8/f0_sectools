@@ -80,6 +80,8 @@ MFA coverage across the tenant: how many users and how many administrators are a
 | `scope` | `"admins"` \| `"all"` | `"admins"` |
 | `limit` | `integer` | `25` |
 
+Used by skills: [`review-privileged-access`](../../../skills/entra/privileged-access-review/SKILL.md)
+
 ## `list_directory_changes`
 
 Changes made to the Entra directory itself, newest first: role assignments, application credentials and consents, user and group changes, policy edits, with who made each one. Filter by `category`, by `actor` (who made the change) or by `target` (what was changed). The first finding is a summary with counts. Not file, mail or sign-in activity.
@@ -91,6 +93,8 @@ Changes made to the Entra directory itself, newest first: role assignments, appl
 | `target` | `string` | `""` |
 | `hours_back` | `number` | `24` |
 | `limit` | `integer` | `25` |
+
+Used by skills: [`review-privileged-access`](../../../skills/entra/privileged-access-review/SKILL.md)
 
 ## `list_sign_ins`
 
@@ -104,3 +108,5 @@ Entra sign-in log, newest first: who signed in, from which address and country, 
 | `kind` | `"interactive"` \| `"non_interactive"` | `"interactive"` |
 | `hours_back` | `number` | `24` |
 | `limit` | `integer` | `25` |
+
+Used by skills: [`review-entra-identity-risk`](../../../skills/entra/identity-risk-review/SKILL.md)

@@ -7,6 +7,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Three Entra tools for identity depth** (the server goes from five tools to eight;
+  the library has 67). All three lead with a summary whose counts cover everything
+  read. They need the application permission `AuditLog.Read.All` on the Entra app
+  registration (a new requirement for this server; the server README lists it per
+  tool); without it each returns the standard permission-missing finding.
+  - **`list_sign_ins`** — one account's or one address's sign-in history: who signed
+    in, from where, to which application, and whether it succeeded. Filters by `user`
+    (sign-in name or object id), `ip_address`, `outcome` and `kind` (interactive or
+    non-interactive). A sign-in name is resolved to an object id first and the log is
+    only ever filtered on that id: the log's own filter on a name is case-sensitive and
+    returns nothing for another spelling. Severity is the platform's risk level for the
+    sign-in. Reads the beta endpoint, and needs Entra ID P1.
+  - **`list_directory_changes`** — who changed what in the directory: role
+    assignments, application credentials and consents, user and group changes, policy
+    edits. Filters by `category`, `actor` and `target`. A fixed list of sensitive
+    operations sorts first across the whole scan and is raised to `medium`. A user
+    `actor` is matched by the tool over the records it read, and the summary says so:
+    the platform accepts a filter on the initiating user and does not apply it.
+  - **`get_mfa_registration`** — how many members and administrators can use MFA,
+    which methods are registered, and the accounts that cannot (administrators, or
+    with `scope="all"` every member). Every count is the platform's own; guests are
+    counted apart and never listed.
+
+  Both log tools read at most the newest 1,000 records of the window (`hours_back`,
+  1 to 720); past that every count reads "at least N". Skills
+  `entra/identity-risk-review` and `entra/privileged-access-review` gain steps for
+  them, and there are three new answer scenarios.
+- **`GraphClient.get_up_to`** (core) — reads pages until a cap and says whether the
+  platform had more, for tools that scan a bounded window.
 - **Opt-in cloud-model boundary (`F0_MODEL_BOUNDARY=cloud`)** — for sessions where
   the operator deliberately runs the tools behind a hosted model. Off by default;
   unset, empty or `local` changes nothing and writes no file. In `cloud` every
@@ -81,6 +110,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Scenarios that only use `attribution:` are sent and scored exactly as before.
 
 ### Changed
+- **`list_conditional_access_policies` returns one page** — it takes `limit` (default
+  25, maximum 100) and adds a "showing M of N" note when there are more policies. The
+  summary still counts every policy. A caller that read every policy from this tool
+  must now pass `limit`, and a tenant with more than 100 policies sees the first 100.
+  The posture report takes its policy total from the summary, so its "of N" is
+  unchanged.
 - Docs: the user guide, the architecture pages and the setup pages now cover
   `f0-agents-mcp` (workflow, FAQ and troubleshooting entries, diagrams, `.env`
   lists).
@@ -157,6 +192,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   evidence of `get_incident`.
 
 ### Fixed
+- **`get_user_risk` keeps its answer when its re-check fails** — when the read by
+  sign-in name found no risk record and the follow-up read by object id failed, the
+  tool reported a missing permission that had just worked, or raised. It now says no
+  record was found by sign-in name and that the re-check was not permitted or failed.
+- **Entra conditional access: `"none"` is not a condition** — a policy whose
+  authentication-flow transfer method is the string `none` no longer counts as
+  carrying an extra condition, so it is no longer left out of the "requires MFA for
+  all users" count for that reason.
 - **`f0-agents-mcp`: an owner or sponsor the app may not read in full still counts**
   — Graph returns such an object (for example a group, without a group-read
   permission) with its id and null names. It was dropped, so an agent whose only
