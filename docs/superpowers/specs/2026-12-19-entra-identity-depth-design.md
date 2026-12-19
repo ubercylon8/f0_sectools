@@ -1,7 +1,9 @@
 # Design: Entra identity depth (sign-ins, directory changes, MFA registration)
 
-**Status:** for the operator's approval, 2026-12-19. Read once by a reviewer acting
-as the builder; its seven points are settled below. Nothing is built.
+**Status:** approved by the operator on 2026-12-19, then amended the same day from
+the shape probe the operator authorised (section "What the shape probe found").
+Where that section and an older sentence disagree, that section wins. Nothing is
+built.
 
 ## Intent and why
 
@@ -37,6 +39,110 @@ under Entra's reads. The code has no such tool.
   server reach `/beta`.
 - `core/paging` already has `summary_finding`, `more_available_finding`, `is_row`
   and `clamp_limit` (maximum 100).
+
+## What the shape probe found (2026-12-19)
+
+Read-only calls to the five endpoints, on the operator's go-ahead. Field names,
+types, platform vocabulary and status codes only. Each line is what the platform
+did, not what its documentation says.
+
+**Permissions.** All five endpoints answered 200 with the permissions the app
+already holds. `Reports.Read.All` is not needed.
+
+**Sign-ins (`/beta/auditLogs/signIns`).**
+- Honoured: `userId eq`, `ipAddress eq`, `status/errorCode eq 0`, `ne 0`, `gt 0`,
+  `signInEventTypes/any(t: t eq 'interactiveUser' | 'nonInteractiveUser')`,
+  `riskLevelDuringSignIn ne 'none'`, several of these joined with `and`,
+  `$select`, `$orderby createdDateTime asc`, a window 30 days back.
+- **`userPrincipalName eq` is case-sensitive:** the stored spelling matches, the
+  upper-cased one returns nothing with status 200. A name typed by a model would
+  silently find no sign-ins.
+- No total: `$count=true` is accepted and returns no count. Page size 1,000.
+- Fields the rows need all exist: `createdDateTime`, `userPrincipalName`,
+  `userId`, `appDisplayName`, `resourceDisplayName`, `ipAddress`,
+  `location{city, countryOrRegion}`, `status{errorCode:int, failureReason}`,
+  `clientAppUsed`, `conditionalAccessStatus` (`success`, `failure`,
+  `notApplied`), `deviceDetail{isCompliant, isManaged}`,
+  `riskLevelDuringSignIn` (`none`, `low`, `medium`, ...),
+  `authenticationRequirement` (`singleFactorAuthentication`,
+  `multiFactorAuthentication`), `signInEventTypes`, `isInteractive`.
+  `status.failureReason` is free text. `mfaDetail` was null in every row seen.
+
+**Directory changes (`/auditLogs/directoryAudits`).**
+- Category strings, exact and **case-sensitive** (a lower-cased one returns
+  nothing): `RoleManagement`, `ApplicationManagement`, `Policy`,
+  `UserManagement`, `GroupManagement`, and also `ResourceManagement`, `Device`,
+  `Authentication`, `DirectoryManagement`.
+- Privileged Identity Management writes role activations under
+  `ResourceManagement` as well as `RoleManagement` (`loggedByService eq 'PIM'`).
+- Honoured: `category eq`, `category eq A or category eq B`, `result eq`,
+  `loggedByService eq`, `activityDisplayName eq` and `startswith`,
+  `initiatedBy/app/displayName eq`, `targetResources/any(t: t/displayName eq)`,
+  the same with `startswith`, and `targetResources/any(t: t/userPrincipalName eq)`.
+- **Accepted and not honoured: `initiatedBy/user/userPrincipalName eq` and
+  `startswith`.** Status 200, rows that do not match.
+- `$count` is refused (400). Newest first by default. The page came back larger
+  than the `$top` asked for.
+- Shape: `activityDateTime`, `activityDisplayName`, `category`, `result`,
+  `resultReason`, `operationType`, `loggedByService`,
+  `initiatedBy{user{userPrincipalName, displayName, id, ipAddress}, app{displayName}}`
+  (one of the two is null), `targetResources[{displayName, userPrincipalName,
+  type, id, modifiedProperties[{displayName, oldValue, newValue}]}]`.
+- Operation names seen, from which the sensitive list is drawn: `Add member to
+  role`, `Add eligible member to role`, `Add member to role in PIM completed
+  (permanent)`, `Add service principal credentials`, `Update application –
+  Certificates and secrets management ` (an en dash and a trailing space),
+  `Consent to application`, `Add delegated permission grant`, `Add app role
+  assignment to service principal`, `Add owner to application`, `Add owner to
+  service principal`, `Add policy`, `Update policy`, `Admin registered security
+  info`, `Admin updated security info`, `User deleted security info`, `Change
+  user password`, `Update PasswordProfile`, `Disable account`, `Update device
+  local administrator password`. The `Policy` category also carries Access
+  Reviews traffic, which is not a policy edit.
+
+**MFA reports.**
+- `usersRegisteredByFeature` accepts only `includedUserRoles='all'` and
+  `includedUserTypes='all'` here; `admin`, `privilegedAdmin`, `user`, `member`
+  and `guest` are refused on v1.0 and beta. It cannot count administrators.
+- `userRegistrationDetails` supports `$count=true` together with `$filter`, with
+  no special header, and honours `isMfaCapable`, `isMfaRegistered`, `isAdmin`,
+  `userType`, their combination, and `$orderby userPrincipalName`.
+- **The two reports disagree:** the details report's count of all accounts and of
+  MFA-capable accounts does not equal the feature report's. Inside the details
+  report the numbers are consistent (capable plus not capable equals all).
+- Details fields: `userPrincipalName`, `userDisplayName`, `userType` (`member`,
+  `guest`), `isAdmin`, `isMfaCapable`, `isMfaRegistered`, `isPasswordlessCapable`,
+  `methodsRegistered[str]`, `userPreferredMethodForSecondaryAuthentication`,
+  `lastUpdatedDateTime`.
+
+### What changes because of it
+
+1. **`list_sign_ins` never filters on a sign-in name.** A name is resolved to an
+   object id first, the way `get_user_risk` does, and the log is filtered on
+   `userId`. That also lets the tool say "no such account" apart from "no
+   sign-ins".
+2. **`list_sign_ins` asks only for the fields it shows** (`$select`), which keeps
+   a 1,000-record scan small.
+3. **`list_directory_changes` matches `actor` itself,** over the scanned records,
+   when the actor is a user; the platform's filter for it is not to be trusted.
+   An application actor and every `target` match are filtered by the platform,
+   with the usual backstop.
+4. **`category="roles"`** is `RoleManagement`, plus `ResourceManagement` entries
+   logged by PIM. **`category="policy"`** is `Policy` entries logged by the core
+   directory, not Access Reviews.
+5. **`get_mfa_registration` takes every count from one report,**
+   `userRegistrationDetails` with `$count`, so the counts and the listed accounts
+   cannot disagree. `usersRegisteredByFeature` is not used. "Administrator" is
+   the report's `isAdmin`. `usersRegisteredByMethod` still gives the method mix,
+   labelled as a separate report.
+6. **Guests are counted apart from members.** A guest's MFA usually lives in
+   their home tenant, so guests would swamp the "not capable" figure. The headline
+   is members; the rows list administrators, then members; guests are a count,
+   never rows.
+7. Sensitive operations are matched after trimming, case-folding and normalising
+   dashes, because the platform's own names carry an en dash and a trailing space.
+8. The scan cap is "the first 1,000 records", read page by page, since a page is
+   not always the size asked for.
 
 ## Goals
 
