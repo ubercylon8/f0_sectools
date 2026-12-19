@@ -1744,7 +1744,24 @@ def _users_lookup(router, status=200):
             headers={"Retry-After": "0"}))
 
 
-async def _changes(records=(), more=False, status=200, users_status=200, **kw):
+def _exact_names(flt: str, records: list) -> list:
+    """The platform's name filters as the live check found them: exact spelling, case
+    included. The time and category clauses are not applied (the records are the window)."""
+    def keep(r):
+        app = (r["initiatedBy"].get("app") or {}).get("displayName")
+        for want in re.findall(r"initiatedBy/app/displayName eq '([^']*)'", flt):
+            if app != want:
+                return False
+        for field, want in re.findall(r"t/(displayName|userPrincipalName) eq '([^']*)'", flt):
+            if not any(t.get(field) == want for t in r["targetResources"]):
+                return False
+        return True
+
+    return [r for r in records if keep(r)]
+
+
+async def _changes(records=(), more=False, status=200, users_status=200, platform=None,
+                   **kw):
     from f0_entra_mcp.tools import list_directory_changes
 
     with respx.mock as router:
@@ -1752,9 +1769,17 @@ async def _changes(records=(), more=False, status=200, users_status=200, **kw):
         body: dict = {"value": list(records)}
         if more:
             body["@odata.nextLink"] = AUDITS + "?$skiptoken=x"
-        router.get(AUDITS).mock(return_value=httpx.Response(
-            status, json=body if status == 200 else {"error": {"message": "x"}},
-            headers={"Retry-After": "0"}))
+
+        def audits(request):
+            if status != 200:
+                return httpx.Response(status, json={"error": {"message": "x"}},
+                                      headers={"Retry-After": "0"})
+            if platform:
+                flt = dict(request.url.params).get("$filter", "")
+                return httpx.Response(200, json={"value": platform(flt, list(records))})
+            return httpx.Response(200, json=body)
+
+        router.get(AUDITS).mock(side_effect=audits)
         _users_lookup(router, users_status)
         async with GraphClient(CFG) as gc:
             findings = await list_directory_changes(gc, **kw)
@@ -1852,7 +1877,7 @@ async def test_changes_app_actor_is_filtered_by_the_platform():
         " and initiatedBy/app/displayName eq 'Provisioning Service'")
     assert [_ev(f)["actor"] for f in _rows(findings)] == ["provisioning service"]
     assert not [path for path, _ in calls if "/users" in path]
-    assert _ev(findings[0])["actor_match"] == "application name, exact spelling"
+    assert _ev(findings[0])["actor_match"] == "application name"
 
 
 @pytest.mark.asyncio
@@ -2434,7 +2459,7 @@ async def test_changes_plain_name_actor_is_read_as_an_application_and_says_so():
     findings, calls = await _changes(actor="Ada Lovelace", records=[])
     head = findings[0]
     assert "initiatedBy/app/displayName eq 'Ada Lovelace'" in _audit_filter(calls)
-    assert _ev(head)["actor_match"] == "application name, exact spelling"
+    assert _ev(head)["actor_match"] == "application name, scanned records only"
     assert "sign-in name" in head.recommended_action.summary
     assert "application" in head.title
 
@@ -2444,7 +2469,7 @@ async def test_changes_application_actor_with_results_carries_the_match_note():
     findings, _ = await _changes(actor="provisioning", records=[
         _change(app="Provisioning"), _change()])
     assert len(_rows(findings)) == 1
-    assert _ev(findings[0])["actor_match"] == "application name, exact spelling"
+    assert _ev(findings[0])["actor_match"] == "application name"
 
 
 @pytest.mark.asyncio
@@ -2491,10 +2516,84 @@ async def test_changes_object_id_actor_matches_a_service_principal():
     assert _ev(findings[0])["actor_lookup"] == "not found"
 
 
+def _audit_filters(calls) -> list[str]:
+    return [p["$filter"] for path, p in calls if path.endswith("/directoryAudits")]
+
+
+# The live check found the platform's name filters match the exact spelling, case
+# included. A name in another case must still be found: when the filtered scan keeps
+# nothing, the window is read again without the name clauses and matched here.
 @pytest.mark.asyncio
-async def test_changes_nothing_found_on_a_platform_name_filter_says_the_spelling_is_exact():
-    findings, _ = await _changes(target="helpdesk admins", records=[])
-    assert _ev(findings[0])["target_match"] == "platform filter, exact spelling"
+async def test_changes_application_actor_in_another_case_is_found_by_a_second_scan():
+    findings, calls = await _changes(actor="provisioning service", platform=_exact_names,
+                                     records=[_change(app="Provisioning Service"), _change()])
+    first, second = _audit_filters(calls)
+    assert "initiatedBy/app/displayName eq 'provisioning service'" in first
+    assert "initiatedBy" not in second
+    assert [_ev(r)["actor"] for r in _rows(findings)] == ["Provisioning Service"]
+    assert _ev(findings[0])["actor_match"] == "application name, scanned records only"
+    assert _ev(findings[0])["changes_read"] == "1"
+
+
+@pytest.mark.asyncio
+async def test_changes_application_actor_as_stored_needs_one_scan():
+    findings, calls = await _changes(actor="Provisioning Service", platform=_exact_names,
+                                     records=[_change(app="Provisioning Service"), _change()])
+    assert len(_audit_filters(calls)) == 1 and len(_rows(findings)) == 1
+    assert _ev(findings[0])["actor_match"] == "application name"
+
+
+@pytest.mark.asyncio
+async def test_changes_target_display_name_in_another_case_is_found_by_a_second_scan():
+    findings, calls = await _changes(target="helpdesk admins", platform=_exact_names, records=[
+        _change("Add member to group", "GroupManagement",
+                targets=[_target("Helpdesk Admins", None, "Group", GROUP_ID)]),
+        _change()])
+    first, second = _audit_filters(calls)
+    assert "t/displayName eq 'helpdesk admins'" in first and "targetResources" not in second
+    assert len(_rows(findings)) == 1
+    assert _ev(findings[0])["target_match"] == "scanned records only"
+
+
+@pytest.mark.asyncio
+async def test_changes_target_sign_in_name_the_log_spells_differently_is_found():
+    # The directory stores bob@corp.example; this log wrote the name in another case.
+    findings, calls = await _changes(target="bob@corp.example", platform=_exact_names, records=[
+        _change(targets=[_target("Bob Stone", "Bob@Corp.Example", "User", BOB_ID)]),
+        _change(targets=[_target("Ada", "ada@corp.example", "User", UID)])])
+    assert len(_audit_filters(calls)) == 2 and len(_rows(findings)) == 1
+    assert _ev(findings[0])["target_match"] == "scanned records only"
+
+
+@pytest.mark.asyncio
+async def test_changes_nothing_found_by_either_scan_reads_as_none_after_two_scans():
+    findings, calls = await _changes(target="helpdesk admins", platform=_exact_names,
+                                     records=[_change()])
+    assert len(_audit_filters(calls)) == 2 and len(findings) == 1
+    assert findings[0].title == (
+        "No directory changes found for this filter in the last 24 hours")
+    assert _ev(findings[0])["target_match"] == "scanned records only"
+
+
+@pytest.mark.asyncio
+async def test_changes_second_scan_cut_at_the_cap_says_at_least():
+    records = [_change(when=f"2026-12-18T{i // 60:02d}:{i % 60:02d}:00Z") for i in range(999)]
+    records.append(_change(app="Provisioning Service"))
+
+    def platform(flt, recs):
+        return [] if "initiatedBy" in flt else recs
+
+    with respx.mock as router:
+        from f0_entra_mcp.tools import list_directory_changes
+
+        _token(router)
+        router.get(AUDITS).mock(side_effect=lambda request: httpx.Response(200, json=(
+            {"value": []} if "initiatedBy" in dict(request.url.params).get("$filter", "")
+            else {"value": records, "@odata.nextLink": AUDITS + "?$skiptoken=x"})))
+        async with GraphClient(CFG) as gc:
+            findings = await list_directory_changes(gc, actor="provisioning service")
+    head = _ev(findings[0])
+    assert head["changes_read"] == "at least 1" and head["scan_complete"] == "no"
 
 
 @pytest.mark.asyncio

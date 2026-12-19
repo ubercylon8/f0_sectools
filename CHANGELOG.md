@@ -26,7 +26,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `actor` is matched by the tool over the records it read, and the summary says so:
     the platform accepts a filter on the initiating user and does not apply it. Any
     other `actor` is read as an application's name, and the summary says that too.
-    An account the directory no longer holds is still matched over the log.
+    An account the directory no longer holds is still matched over the log. The
+    platform's filters on an application's or a target's name match the exact
+    spelling, case included; when they keep nothing the tool reads the window again
+    without them and matches the name itself, in any case.
   - **`get_mfa_registration`** — how many members and administrators can use MFA,
     which methods are registered, and the accounts that cannot (administrators, or
     with `scope="all"` every member). Every count is the platform's own; guests are

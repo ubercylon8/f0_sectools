@@ -1188,6 +1188,10 @@ async def list_directory_changes(
     clauses = [f"activityDateTime ge {_since_iso(hours)}"]
     if category in _CHANGE_CATEGORIES:
         clauses.append(_category_clause(category))
+    # The platform's name filters match the exact spelling, case included (live check,
+    # 2026-12-19). They are tried first because they reach past the scan cap; when they
+    # keep nothing, the window is read again without them and matched here.
+    name_clauses: list[str] = []
     notes: list[Evidence] = []
 
     # Who made the change. The platform accepts a filter on the initiating user and does
@@ -1207,17 +1211,16 @@ async def list_directory_changes(
                 "matched as typed: check the spelling."
             )
     elif actor:
-        clauses.append(f"initiatedBy/app/displayName eq {odata_quote(actor)}")
-        notes.append(Evidence(key="actor_match", value="application name, exact spelling"))
+        name_clauses.append(f"initiatedBy/app/displayName eq {odata_quote(actor)}")
         hints.append(
-            "actor was read as an application's name, exactly as spelled. For a "
-            "person, give their sign-in name (name@domain) or object id."
+            "actor was read as an application's name. For a person, give their "
+            "sign-in name (name@domain) or object id."
         )
 
     # What was changed. A user is filtered on its stored sign-in name; an object id that
     # is not a user's (a group, an application) is matched over the records read.
     target_ids: set[str] = set()
-    target_on_platform = False
+    target_scanned_only = False
     if target:
         target_ids = {target.casefold()}
         if _names_a_user(target):
@@ -1227,22 +1230,36 @@ async def list_directory_changes(
                 notes.append(Evidence(key="target_lookup", value=ref.outcome))
             name = ref.name or (target if _is_sign_in_name(target) else "")
             if name:
-                clauses.append(
+                name_clauses.append(
                     f"targetResources/any(t: t/userPrincipalName eq {odata_quote(name)})"
                 )
-                target_on_platform = True
             else:
-                notes.append(Evidence(key="target_match", value="scanned records only"))
+                target_scanned_only = True
         else:
-            clauses.append(
+            name_clauses.append(
                 f"targetResources/any(t: t/displayName eq {odata_quote(target)})"
             )
-            target_on_platform = True
+
+    async def scan(with_names: bool) -> tuple[list[dict[str, Any]], bool]:
+        """One read of the window, and what passes every filter checked again here: a
+        record the platform should not have returned is dropped."""
+        flt = " and ".join(clauses + (name_clauses if with_names else []))
+        scanned, cut = await gc.get_up_to(
+            _AUDITS, {"$filter": flt, "$top": _SCAN_CAP}, cap=_SCAN_CAP
+        )
+        return [
+            r for r in scanned
+            if _in_category(category, r)
+            and (not actor_ids or _by_user(r, actor_ids))
+            and (not actor or actor_ids or _by_app(r, actor))
+            and (not target_ids or _on_target(r, target_ids))
+        ], cut
 
     try:
-        scanned, more = await gc.get_up_to(
-            _AUDITS, {"$filter": " and ".join(clauses), "$top": _SCAN_CAP}, cap=_SCAN_CAP
-        )
+        kept, more = await scan(with_names=True)
+        names_scanned_only = bool(name_clauses) and not kept
+        if names_scanned_only:
+            kept, more = await scan(with_names=False)
     except GraphError as e:
         finding = map_graph_error(
             e, "entra", "AuditLog.Read.All", "directory audit log"
@@ -1250,16 +1267,13 @@ async def list_directory_changes(
         if finding:
             return [finding]
         raise
-
-    # Every filter is checked again here: a record the platform should not have
-    # returned is dropped, and every count below is over what is kept.
-    kept = [
-        r for r in scanned
-        if _in_category(category, r)
-        and (not actor_ids or _by_user(r, actor_ids))
-        and (not actor or actor_ids or _by_app(r, actor))
-        and (not target_ids or _on_target(r, target_ids))
-    ]
+    if actor and not actor_ids:
+        notes.append(Evidence(
+            key="actor_match",
+            value="application name" + (", scanned records only" if names_scanned_only else ""),
+        ))
+    if target and (target_scanned_only or names_scanned_only):
+        notes.append(Evidence(key="target_match", value="scanned records only"))
     kept.sort(key=lambda r: str(r.get("activityDateTime") or ""), reverse=True)
     kept.sort(key=lambda r: _op_key(r.get("activityDisplayName")) not in _SENSITIVE_OPERATIONS)
 
@@ -1317,16 +1331,6 @@ async def list_directory_changes(
             else f"No directory changes found{by_app or ' for this filter'} in the last "
             f"{hours:g} hours"
         )
-        if target_on_platform:
-            # Whether the platform's name filters ignore case is not known: its
-            # category and sign-in-name filters do not.
-            evidence.append(
-                Evidence(key="target_match", value="platform filter, exact spelling")
-            )
-            hints.append(
-                "target was matched by the platform on its exact spelling: check the "
-                "case, or give an object id."
-            )
         return [summary_finding(
             "entra", title, evidence, " ".join(([cut_hint] if more else []) + hints)
         )]

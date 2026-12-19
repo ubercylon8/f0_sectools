@@ -122,7 +122,7 @@ async def test_filter_checks_with_an_empty_log_say_so():
 @pytest.mark.asyncio
 async def test_filter_checks_report_an_error_by_type_only():
     class Refusing(FakeGraph):
-        async def get(self, path, params=None):
+        async def get_up_to(self, path, params=None, *, cap):
             raise RuntimeError(f"bad filter near {ADA}")
 
     lines = await filter_checks(Refusing(AUDITS, []))

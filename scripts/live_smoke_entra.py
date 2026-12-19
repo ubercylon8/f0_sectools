@@ -91,10 +91,12 @@ async def filter_checks(gc: Any) -> list[str]:
     since = (datetime.now(UTC) - timedelta(hours=168)).strftime("%Y-%m-%dT%H:%M:%SZ")
     window = f"activityDateTime ge {since}"
     try:
-        page = await gc.get(AUDITS, params={"$filter": window, "$top": 200})
+        # Up to 1,000 records: on a busy tenant the newest few hundred can all be an
+        # application's, and the checks need one change made by a user.
+        sample, _ = await gc.get_up_to(AUDITS, {"$filter": window, "$top": 1000}, cap=1000)
     except Exception as e:  # noqa: BLE001
         return [f"filter checks: the audit log read failed ({_error(e)})"]
-    records = [r for r in page.get("value") or [] if isinstance(r, dict)]
+    records = [r for r in sample if isinstance(r, dict)]
     if not records:
         return ["filter checks: no directory changes in the last 7 days to test with"]
     times = [str(r.get("activityDateTime") or "") for r in records]
