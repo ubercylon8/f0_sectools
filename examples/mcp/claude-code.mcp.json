@@ -6,7 +6,10 @@
         "run",
         "--directory", "/ABSOLUTE/PATH/TO/sec-tools",
         "f0-tenable-mcp"
-      ]
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
     }
   }
 }

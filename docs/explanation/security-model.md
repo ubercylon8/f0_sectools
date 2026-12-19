@@ -15,8 +15,11 @@ afterwards. Written for the person who has to approve a deployment.*
 - **Secrets never reach the model.** Credentials live in per-platform `.env`
   files, are loaded inside the server process, and appear in no return path.
   All output — including errors — is redacted before the agent sees it.
-- **Nothing leaves the host.** No telemetry, no analytics, no cloud API. The
-  only outbound calls are to the security platforms you configured.
+- **Nothing leaves the host by default.** No telemetry, no analytics, no cloud
+  API. The only outbound calls are to the security platforms you configured.
+  The one exception is opt-in: if you run the tools behind a hosted model, the
+  runtime sends tool results to that model's provider — see
+  [running behind a hosted model](#running-behind-a-hosted-model-opt-in).
 - **Every write is audited** locally: action, target, actor, method, and a
   hash-reference of the confirmation that authorized it.
 
@@ -29,7 +32,7 @@ The design assumes four things can go wrong:
 | T1 | **A misaligned, jailbroken, or simply confused local model** tries to take a destructive action (isolate a host, cancel a fleet's tasks) or is manipulated into trying | Gated writes: flag + out-of-band human confirmation ([below](#gated-write-actions)) |
 | T2 | **Prompt injection via platform data.** Alert titles, file names, and log fields are attacker-influenced text that flows into model context | Read-only default limits blast radius to *bad analysis*; any resulting write attempt still hits the T1 gate; bounded output limits exposure |
 | T3 | **Credential leakage** into model context, logs, chat transcripts, or upstream model APIs | Credential isolation + centralized redaction ([below](#secrets-and-redaction)) |
-| T4 | **Data exfiltration / oversharing** of sensitive security data | Local-only operation (local model, local runtime); bounded, summarized, redacted output |
+| T4 | **Data exfiltration / oversharing** of sensitive security data | Local-only operation (local model, local runtime); bounded, summarized, redacted output. Opt-in exception: with `F0_MODEL_BOUNDARY=cloud` you send tool results to a hosted model on purpose, and each result is logged locally first ([below](#running-behind-a-hosted-model-opt-in)) |
 
 Out of scope — things f0_sectools cannot protect you from: a compromised host
 it runs on (an attacker with local root has your `.env` files regardless), a
@@ -124,7 +127,9 @@ The gate's guarantee holds only when `confirm_action.py` runs in a terminal
 **the model cannot drive**. In runtimes where the model has shell access
 (Claude Code, opencode), treat the approval CLI — especially `--approve` — as
 operator-only, and keep write flags off unless you are supervising. This
-limitation is by design and stated rather than papered over.
+limitation is by design and stated rather than papered over. With
+`F0_MODEL_BOUNDARY=cloud` the servers refuse every gated write outright; see
+[running behind a hosted model](#running-behind-a-hosted-model-opt-in).
 
 ## Secrets and redaction
 
@@ -151,7 +156,8 @@ Contract tests assert redaction on success *and* error paths for every server.
 token-shaped material. Findings still contain the operational security data you
 asked for (hostnames, usernames, alert titles) — that is the product. The
 privacy guarantee for that data is architectural: it flows only to *your* local
-model on *your* infrastructure.
+model on *your* infrastructure. Run the tools behind a hosted model and that
+guarantee is gone; see [below](#running-behind-a-hosted-model-opt-in).
 
 ## Bounded output as a safety property
 
@@ -173,6 +179,167 @@ arguments are additionally validated by strict bounded-charset checks
 | `confirm_action.py` watcher | operator's own terminal | no | no | no |
 | Security platforms | vendor cloud / your infra | n/a | no | already exposed to you |
 
+## Running behind a hosted model (opt-in)
+
+Everything above assumes the model runs on your own infrastructure. In some
+situations, such as a live incident, a hosted frontier model's reasoning may be
+worth more to you than keeping the data on the host. The tools work unchanged
+under such a model. This mode is for doing that on the record: you give up the
+privacy property on purpose, and a local log records what the servers returned
+to the model.
+
+**It is not a privacy feature.** Beyond the credential redaction that applies
+in every mode, it masks, hides and removes nothing. Host names, user names, IP
+addresses, alert titles and every other field in a finding reach the provider
+exactly as they would reach a local model.
+
+### The switch
+
+One environment variable, read by every server:
+
+```
+F0_MODEL_BOUNDARY=local   # the default, also when unset or empty: everything above holds
+F0_MODEL_BOUNDARY=cloud   # tool results will be sent to a hosted model
+```
+
+Any other value, including a typing mistake, is treated as `cloud`, the
+stricter of the two. The name is about where the model runs, not how capable it
+is: a frontier-class model served on your own hardware is `local`.
+
+**The variable is a declaration by you, not detection.** A server cannot tell
+which model is calling it. If you point a hosted model at the servers without
+setting the variable, you get the default behaviour: no egress log, and writes
+governed by the write flags alone. An unset variable, or an empty log, is not
+evidence that data stayed on the host.
+
+The variable must be in the environment of the server process. It has no effect
+inside a `.env.<platform>` file, because those files only inject their own
+platform's `<PLATFORM>_*` keys. The same is true of `F0_EGRESS_DIR` and
+`F0_EGRESS_LOG_PAYLOAD` below. Each [runtime guide](../user-guide/README.md)
+shows how to set it.
+
+### What `cloud` changes
+
+Three things, all implemented once in `core/`. Tool names, descriptions,
+argument schemas and page sizes are the same in both modes, and so is every
+finding a tool returns, except a refused write and a withheld result.
+
+1. **Every tool result is logged before it is returned.** `guarded_tool`
+   (`core/redaction/boundary.py`), which wraps every registered tool, appends
+   one line per call to the egress log described below. Error and degradation
+   findings are logged the same way; they leave the host too. If the line
+   cannot be written, the result is withheld: the tool returns one posture
+   finding instead ("… temporarily unavailable — result withheld, egress log
+   not writable"), which carries only the exception's type. That finding is the
+   only thing returned without a log line.
+2. **Every gated write is refused, on its first call,** whatever the platform's
+   write flag or confirm mode says. The tool returns one `action` finding: the
+   action was not taken, and it should be done in the vendor console or from a
+   session started without `F0_MODEL_BOUNDARY=cloud`. No platform call is made,
+   reads included; no pending request is written; no token or watcher approval
+   is consumed. `GatedAction._authorize` refuses as well (`CloudBoundaryDenied`),
+   so a script that builds its own `GatedAction` cannot execute either, as long
+   as the variable is in that script's environment.
+3. **Each server says so at start-up,** in one line on stderr:
+
+   ```
+   f0-defender: F0_MODEL_BOUNDARY=cloud - tool output may reach a cloud model; gated writes are refused; every result is logged to ~/.f0sectools/egress/egress.log
+   ```
+
+   (The server prints the log path in full.) Most runtimes hide a stdio
+   server's stderr, so this line is for the runtime's logs. It is not what
+   makes you aware of the mode; setting the variable is.
+
+The servers still make no outbound call except to the security platforms you
+configured. It is the runtime that sends the results to the model provider.
+
+### The egress log
+
+One JSON line per tool call in `$F0_EGRESS_DIR/egress.log` (default
+`~/.f0sectools/egress/egress.log`):
+
+| Field | Content |
+|---|---|
+| `ts` | UTC time the line was written (ISO 8601) |
+| `server`, `tool` | which tool ran |
+| `args` | the arguments the call was made with, after the standard redaction (a `confirmation_token` is never written in clear) |
+| `findings` | how many findings were returned |
+| `bytes` | size of the returned list in the canonical form below |
+| `sha256` | SHA-256 of the same canonical form |
+
+The directory is created with mode `0700` and the files with mode `0600`; a
+directory or file that already exists keeps its permissions. The log is local
+and nothing ships it anywhere. It is a record, not tamper evidence: any process
+running as your user, including a hosted model with a shell, can edit or
+delete it.
+
+**Recomputing a hash.** The log hashes the list of findings the tool returned,
+not the bytes on the wire. The canonical form is the whole list as compact,
+key-sorted UTF-8 JSON, one hash per call. To check a result from a runtime
+transcript, save the findings one call returned as a JSON list (here
+`findings.json`) and run:
+
+```bash
+python - findings.json <<'EOF'
+import hashlib, json, sys
+findings = json.load(open(sys.argv[1]))          # the list of findings one call returned
+body = json.dumps(findings, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+print(len(body), hashlib.sha256(body).hexdigest())
+EOF
+```
+
+The two numbers should equal the line's `bytes` and `sha256`. A hash of raw
+transcript bytes will not match, because the MCP SDK sends each finding as its
+own indented block.
+
+**Keeping the payloads.** By default the log holds only the hash. With
+`F0_EGRESS_LOG_PAYLOAD=true` each returned payload is also written, in the
+canonical form, to `$F0_EGRESS_DIR/payloads/<sha256>.json`; identical results
+share one file. It is off by default because it creates a second store of
+sensitive security data on disk. It is the only way to answer "exactly what did
+the provider see" after the fact: the hash alone only proves a match against a
+copy kept elsewhere. If you turn it on, protect and expire that directory as
+you would the platform data itself. With payloads on, a payload that cannot be
+written withholds the result in the same way as a log line that cannot.
+
+### What the mode covers, and what it does not
+
+Both guarantees, the log and the write refusal, cover **the MCP tool surface
+only**: results the servers return, and gated actions invoked through them.
+
+They do not cover anything a model does through a shell:
+
+- The scripts in `scripts/` (`gen_report.py`, `report_gather.py`,
+  `agent_inventory.py`, the `live_smoke_*.py` files) call the tool functions
+  directly, not through `guarded_tool`, and some print findings. A hosted model
+  that runs one and reads its output receives platform data with no log line.
+- A model with a shell can unset the variable, start servers its own way, or
+  edit the log.
+
+So the log is complete only if the hosted model has no shell, or is denied the
+repository's `scripts/`. Denying `scripts/` closes the obvious ways around the
+log, not every way: a model with an unrestricted shell can also import the tool
+code itself or start a server without the variable. No code in this repository
+can prevent that. Use the runtime's own permission rules or sandbox.
+
+### Credentials
+
+The mode does nothing to protect your `.env.<platform>` credential files from a
+model that has a shell. A runtime whose model can run commands in the checkout
+can read them. Move them out of the checkout into a directory of their own and
+point `$F0_SECTOOLS_ENV_DIR` at it (that directory is searched first; a copy
+left in the checkout would still be found). Where the runtime has permission
+rules, deny the agent `.env*` files and `scripts/confirm_action.py`. Moving the
+files keeps them out of the checkout; it is not a barrier against a shell
+running as your user. The runtime's rules or sandbox are.
+
+### What to require of the provider
+
+Real identities reach the provider in this mode. Use it only where the provider
+keeps nothing you send and does not train on it, or where the model is hosted
+in your own cloud tenancy. Check this against your own agreement with the
+provider. This project makes no statement about any provider's terms.
+
 ## Verifying the claims yourself
 
 - `uv run pytest` — contract tests include: gate refuses without flag; gate
@@ -180,6 +347,20 @@ arguments are additionally validated by strict bounded-charset checks
   paths; pagination bounds hold under large mocked result sets.
 - `uv run python scripts/demo_mock_findings.py` — a full tool call offline;
   inspect the redacted output shape.
+- `uv run pytest core/tests/test_egress.py core/tests/test_tool_boundary.py core/tests/test_gating.py`
+  — the hosted-model mode: with the variable unset nothing changes and no file
+  is written; with `cloud` each call writes one line whose hash matches the
+  returned payload, an error finding is logged too, a `confirmation_token` is
+  never written, an unwritable log withholds the result, and `GatedAction`
+  refuses a valid token, a stored approval and a chat-confirm alike, leaving
+  the token and the approval unused. The gated tools' own tests
+  (`servers/defender-mcp/tests/test_tools.py` and
+  `servers/projectachilles-actions-mcp/tests/`) check that in `cloud` a first
+  call makes no platform call and writes no pending request, and that a valid
+  token stays valid. The code is three short files:
+  [`egress/mode.py`](../../core/f0_sectools_core/egress/mode.py),
+  [`egress/log.py`](../../core/f0_sectools_core/egress/log.py) and
+  [`gating/cloud.py`](../../core/f0_sectools_core/gating/cloud.py).
 - Read one file: [`core/f0_sectools_core/gating/actions.py`](../../core/f0_sectools_core/gating/actions.py)
   (~290 lines) is the entire write-path authority.
 - Design history: [gating approvals](../superpowers/specs/2026-07-18-gating-approvals-design.md),

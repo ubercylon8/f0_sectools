@@ -2,7 +2,11 @@
 
 Re-gathers findings deterministically via report_gather (no MCP round-trip),
 parses the agent-authored narrative, builds the report, writes <out>.md and
-optionally <out>.pdf. Local-only; nothing leaves the host."""
+optionally <out>.pdf. The script makes no call except to the configured
+security platforms. Output it prints or writes that a hosted model then reads
+does leave the host, and it is not in the egress log that
+F0_MODEL_BOUNDARY=cloud keeps: the script calls the tool functions directly,
+not through the MCP servers."""
 from __future__ import annotations
 
 import argparse

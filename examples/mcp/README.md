@@ -10,8 +10,17 @@ in the repo root (never committed — see `.env.<platform>.example`).
 Claude Code `mcp__f0-defender__list_incidents`.
 
 - `mcp.json` — canonical multi-server config (all ten servers) for a generic
-  MCP client / Claude Desktop.
-- `claude-code.mcp.json` — a Claude Code `.mcp.json` wiring one server (Tenable).
+  MCP client / Claude Desktop. It leaves `F0_MODEL_BOUNDARY` unset, because a
+  generic client may run a local model. If the client's model is hosted by a
+  provider, set `F0_MODEL_BOUNDARY=cloud` in every server's environment (in
+  Claude Code's format that is `"env": {"F0_MODEL_BOUNDARY": "cloud"}`, as in
+  `claude-code.mcp.json`; check your client's documentation for its key). Tool
+  results are then logged locally before they are returned, and gated writes
+  are refused. See
+  [running behind a hosted model](../../docs/explanation/security-model.md#running-behind-a-hosted-model-opt-in).
+- `claude-code.mcp.json` — a Claude Code `.mcp.json` wiring one server
+  (Tenable). It sets `F0_MODEL_BOUNDARY=cloud` in the server's `env`, because
+  Claude Code always runs a hosted model.
 - `generic-stdio.json` — a runtime-agnostic single stdio server entry to adapt.
 
 Replace the `/ABSOLUTE/PATH/TO/sec-tools` placeholder with your checkout path.

@@ -35,6 +35,27 @@ Prerequisite: finish [getting started](../getting-started.md).
 Ask the same questions as any runtime — "list high-severity incidents", "as a
 CISO, summarize posture". Open WebUI shows the tool calls and results inline.
 
+## Running behind a hosted model
+
+If the model Open WebUI uses with these tools is hosted by a provider rather
+than served locally, set `F0_MODEL_BOUNDARY=cloud` for every f0 server, so each
+server logs every tool result locally before returning it and refuses every
+gated write. Read
+[running behind a hosted model](../../explanation/security-model.md#running-behind-a-hosted-model-opt-in)
+first; the data leaves the host on purpose in this mode.
+
+On Linux and macOS, the form that always works is to set the variable in
+the server command that `mcpo` starts, with `/usr/bin/env`:
+
+```bash
+uvx mcpo --port 8000 -- /usr/bin/env F0_MODEL_BOUNDARY=cloud uv run --directory /home/you/sec-tools f0-defender-mcp
+```
+
+Whether `mcpo` passes its own environment on to the server it starts has not
+been verified for this guide, so do not rely on exporting the variable before
+running `mcpo`. The variable must be in the server's process environment; it
+has no effect inside a `.env.<platform>` file.
+
 ## Notes
 
 - Small models can struggle with multi-step tool use in Open WebUI; the system

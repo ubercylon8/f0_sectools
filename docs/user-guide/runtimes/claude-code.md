@@ -13,14 +13,31 @@ Prerequisite: finish [getting started](../getting-started.md).
 From the repo root:
 
 ```bash
-claude mcp add f0-defender -- uv run --directory "$(pwd)" f0-defender-mcp
-claude mcp add f0-entra    -- uv run --directory "$(pwd)" f0-entra-mcp
+claude mcp add f0-defender -e F0_MODEL_BOUNDARY=cloud -- uv run --directory "$(pwd)" f0-defender-mcp
+claude mcp add f0-entra    -e F0_MODEL_BOUNDARY=cloud -- uv run --directory "$(pwd)" f0-entra-mcp
 ```
 
+`F0_MODEL_BOUNDARY=cloud` is set unconditionally here because Claude Code always
+sends tool results to a hosted model. With it, each server logs every tool
+result locally before returning it and refuses every gated write; see
+[running behind a hosted model](../../explanation/security-model.md#running-behind-a-hosted-model-opt-in)
+for what that does and does not cover. The variable must be in the server's
+process environment (`-e`, or `env` in `.mcp.json`); it has no effect inside a
+`.env.<platform>` file.
+
 Or add a project-scoped `.mcp.json` (same `mcpServers` format as
-[`examples/mcp/mcp.json`](../../../examples/mcp/mcp.json)).
+[`examples/mcp/mcp.json`](../../../examples/mcp/mcp.json)), with
+`"env": {"F0_MODEL_BOUNDARY": "cloud"}` in every server entry, as in
+[`examples/mcp/claude-code.mcp.json`](../../../examples/mcp/claude-code.mcp.json).
 
 Tools appear as `mcp__f0-defender__list_incidents`, etc.
+
+**Shell access.** Claude Code gives the model a shell. The egress log is then
+complete only if you deny it the repository's `scripts/` (they call the tools
+without going through the log), and the mode does nothing to keep the model
+away from your `.env.<platform>` files. Keep those outside the checkout with
+`$F0_SECTOOLS_ENV_DIR`, and deny `.env*` and `scripts/` in Claude Code's
+permission settings.
 
 ## Use the skills
 

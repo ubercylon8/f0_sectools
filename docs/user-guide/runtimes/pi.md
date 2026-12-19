@@ -204,6 +204,43 @@ you re-invoke the lens on later turns to keep it.
 # → defender-threat-hunt skill → mcp_f0_defender_run_hunting_query (KQL, bounded).
 ```
 
+## Running behind a hosted model
+
+pi can run hosted models. If you select one for a session that uses these
+servers, set `F0_MODEL_BOUNDARY=cloud` for every f0 server, so each server
+logs every tool result locally before returning it and refuses every gated
+write. Read
+[running behind a hosted model](../../explanation/security-model.md#running-behind-a-hosted-model-opt-in)
+first; the data leaves the host on purpose in this mode.
+
+On Linux and macOS, the form that always works is to set the variable in
+each server's own command, with `/usr/bin/env`, in `<checkout>/.pi/mcp.json`:
+
+```json
+"f0-defender": {
+  "command": "/usr/bin/env",
+  "args": ["F0_MODEL_BOUNDARY=cloud", "/home/you/.local/bin/uv", "run", "--directory", "/home/you/sec-tools", "f0-defender-mcp"],
+  "transport": "stdio",
+  "lifecycle": "eager"
+}
+```
+
+Do the same for every `f0-` entry. Notes:
+
+- `scripts/sync_pi_config.py` rewrites every entry that points at this
+  checkout, so running it (or the `post-merge` hook) removes the change.
+  Re-apply it after each sync while you work with a hosted model.
+- Whether pi or `pi-mcp-extension` passes pi's own environment on to the
+  servers has not been verified for this guide, so do not rely on exporting the
+  variable before launching pi. If the extension documents a per-server
+  environment key, that is an alternative; this guide does not name one.
+- The variable must be in the server's process environment. It has no effect
+  inside a `.env.<platform>` file.
+- If the model can run shell commands, the log is complete only if it is
+  denied the repository's `scripts/`, and the mode does not protect your
+  `.env.<platform>` files; see the security model's
+  [credentials](../../explanation/security-model.md#credentials) advice.
+
 ## Notes
 
 - Everything is read-only; no gated write actions are exposed.

@@ -80,6 +80,7 @@ f0_sectools/
     paging/                 # pagination, truncation, rate-limiting
     smallmodel/             # tool helpers: flat-arg builders, enum guards, arg validation
     gating/                 # gated write-action machinery + audit log
+    egress/                 # cloud-model boundary switch + local egress log
     renderers/              # persona renderers (analyst/engineer/ciso/hunter/detection-engineer)
     reports/                # persona posture reports: builder, emit, pdf, theme, i18n
   servers/                  # one thin MCP server per platform
@@ -194,6 +195,15 @@ A small local model **must never be able to isolate a host or disable an account
 **Chat-confirm's honest caveat:** unlike the watcher and token surfaces, chat-confirm's "confirmation" is text the model itself can see and echo back — there is no out-of-band channel the model is locked out of. A misaligned or jailbroken model could, in principle, fabricate the operator's "approved" and confirm its own action. It exists only as a low-friction convenience for supervised, reversible operations (e.g. running a validation test) where the operator is watching every turn — it is off by default, must stay opt-in per platform, and **must never be wired to a destructive or irreversible action** (isolate host, disable user, quarantine file, close incident, delete anything). If in doubt, use the watcher or token surface instead. It is also **not single-use or time-limited**: `confirmation_token == target` authorizes *every* call while the write flag is on, including a silent re-execute if the model retries a failed run with the same arguments — the operator must give a fresh "approved" before each re-call, and the model must never reuse the echo to retry a failed execution. This is by design (making it single-use would reintroduce a token and defeat the point of chat mode), so chat-confirm suits supervised sessions only, never unattended operation.
 
 Note: the gate's guarantee holds only when confirm_action.py runs in a terminal the model cannot drive — in runtimes where the model has shell access, treat the approval CLI (especially --approve) as operator-only and keep write flags off.
+
+---
+
+## Cloud-model boundary
+
+The opt-in exception to "nothing leaves the host". The operator sets `F0_MODEL_BOUNDARY=cloud` in the servers' process environment when a hosted model will receive tool results (unset, empty or `local` is the default; any other value counts as `cloud`). In `cloud`, `guarded_tool` logs every tool result to a local egress log (`$F0_EGRESS_DIR`, default `~/.f0sectools/egress/`) before returning it and withholds any result it cannot log, and every gated write is refused on its first call. It is a declaration, not detection, and it is not a privacy feature: the data leaves the host on purpose. Both guarantees cover the MCP tool surface only, not a model with a shell running `scripts/`. The operator-facing account and its limits: [security-model.md § running behind a hosted model](docs/explanation/security-model.md#running-behind-a-hosted-model-opt-in).
+
+- **All of it lives in `core/`** (`core/egress/`, `core/redaction/boundary.py`, `core/gating/cloud.py`, `GatedAction._authorize`). Servers only call it: each gated tool asks `cloud_refusal` first, before any argument resolution or platform read, and each `main()` calls `announce_boundary`.
+- **The tool surface must not fork.** Tool names, descriptions, argument schemas, page sizes and finding content are identical in both modes. No larger pages, extra tools or raw queries "for frontier models".
 
 ---
 
@@ -343,6 +353,7 @@ git add <specific-files> && git commit -m "feat(wazuh): add read-only alert quer
 |---|---|
 | Adding a platform | Create `servers/<platform>-mcp/`, import `core/`, define ≤~8 flat read tools first |
 | Adding a write action | Route through `core/gating/`; require flag + confirmation token; audit it |
+| Adding a gated tool, or touching the cloud boundary | Call `cloud_refusal` first in the gated tool; keep the logic in `core/`; never fork the tool surface by mode |
 | Returning data | Emit the findings schema; let `core/redaction/` and `core/renderers/` do the rest |
 | Designing a tool arg | Flat scalar, descriptive name, short closed enum — never nested/objects |
 | Tempted to dump platform JSON | Paginate, bound, summarize — protect the context window |
