@@ -128,6 +128,41 @@ def test_short_log_write_raises(tmp_path, monkeypatch):
         record_egress("defender", "t", {"limit": 1}, [{"a": 1}])
 
 
+def test_line_after_a_torn_fragment_starts_on_its_own_line(tmp_path):
+    """A failed write can leave a partial line with no newline. Its result was
+    withheld; the next result's line must still be readable on its own."""
+    log = tmp_path / "egress.log"
+    log.write_bytes(b'{"ts": "2026-01-02T03:04:05+00:00", "serv')
+    record_egress("defender", "list_things", {"limit": 1}, [{"a": 1}])
+    lines = _lines(tmp_path)
+    assert lines[0] == '{"ts": "2026-01-02T03:04:05+00:00", "serv'
+    assert len(lines) == 2
+    assert json.loads(lines[1])["tool"] == "list_things"
+
+
+def test_a_short_write_does_not_swallow_the_next_line(tmp_path, monkeypatch):
+    real_write = os.write
+
+    def half(fd, data):
+        return real_write(fd, bytes(data)[: len(data) // 2])
+
+    with monkeypatch.context() as full_disk:
+        # Half the line lands, as when the disk fills mid-write.
+        full_disk.setattr(os, "write", half)
+        with pytest.raises(OSError):
+            record_egress("defender", "first", {}, [{"a": 1}])
+    record_egress("defender", "second", {}, [{"a": 2}])
+    record_egress("defender", "third", {}, [{"a": 3}])
+    parsed = []
+    for line in _lines(tmp_path):
+        try:
+            parsed.append(json.loads(line)["tool"])
+        except json.JSONDecodeError:
+            pass
+    assert parsed == ["second", "third"]
+    assert "" not in _lines(tmp_path)  # the repair adds no blank line
+
+
 def test_repeated_payload_keeps_the_stored_copy_when_the_rewrite_fails(
     tmp_path, monkeypatch
 ):
@@ -165,7 +200,10 @@ def test_concurrent_appends_do_not_interleave(tmp_path):
         t.start()
     for t in threads:
         t.join()
-    lines = _lines(tmp_path)
+    # An empty line is allowed: the fragment check can catch another writer
+    # mid-write and start on a fresh line (see _append_line). What must hold is
+    # that all 500 records are there and each one parses.
+    lines = [ln for ln in _lines(tmp_path) if ln]
     assert len(lines) == 500
     for ln in lines:
         json.loads(ln)

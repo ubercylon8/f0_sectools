@@ -39,10 +39,26 @@ def _write_once(fd: int, data: bytes) -> None:
         raise OSError(f"short write: {written} of {len(data)} bytes")
 
 
-def _write_private(path: Path, data: bytes, flags: int) -> None:
-    fd = os.open(path, flags, 0o600)
+def _append_line(path: Path, line: bytes) -> None:
+    """Append one line with a single write.
+
+    A failed write can leave the file ending in a partial line with no newline.
+    That result was withheld, so the fragment stays as the trace of it, but the
+    next line must not be glued onto it: start on a fresh line instead.
+
+    The check is not atomic with the write. A concurrent writer caught
+    mid-write looks like a fragment, and the extra newline then leaves an empty
+    line. That is harmless and rare; a lock here would be a new way for the
+    log, and so for every tool call, to fail. Readers skip empty lines.
+    """
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
     try:
-        _write_once(fd, data)
+        size = os.fstat(fd).st_size
+        if size:
+            os.lseek(fd, size - 1, os.SEEK_SET)
+            if os.read(fd, 1) != b"\n":
+                line = b"\n" + line
+        _write_once(fd, line)  # O_APPEND: lands at the end wherever the offset is
     finally:
         os.close(fd)
 
@@ -88,8 +104,4 @@ def record_egress(
         "sha256": digest,
     }
     line = json.dumps(entry, default=str, ensure_ascii=False) + "\n"
-    _write_private(
-        directory / "egress.log",
-        line.encode("utf-8"),
-        os.O_WRONLY | os.O_APPEND | os.O_CREAT,
-    )
+    _append_line(directory / "egress.log", line.encode("utf-8"))
