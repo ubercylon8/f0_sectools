@@ -430,6 +430,11 @@ def test_safe_folder_never_returns_an_account_name():
         out = _safe_folder(raw)
         assert "ada.lovelace" not in out
         assert out.startswith("user profile/")
+    for raw in ("c:\\users\\\\ada.lovelace\\x", "c:/users//ada.lovelace/x",
+                "c:\\users\\ada.lovelace", "C:\\USERS\\\\\\ada.lovelace\\tools"):
+        out = _safe_folder(raw)
+        assert "ada.lovelace" not in out, raw
+        assert out.startswith("user profile/"), raw
     assert _safe_folder("") == "path not classified"
     assert _safe_folder("program files/vendor tool") == "program files/vendor tool"
     assert _safe_folder("user profile/tools") == "user profile/tools"

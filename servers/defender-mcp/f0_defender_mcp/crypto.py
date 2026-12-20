@@ -315,7 +315,7 @@ def _platform_class(os_platform: str, build: str) -> str:
     return "not_classified"
 
 
-_PROFILE = re.compile(r"users[\\/][^\\/]+(?:[\\/]|$)", re.IGNORECASE)
+_PROFILE = re.compile(r"users[\\/]+[^\\/]+(?:[\\/]|$)", re.IGNORECASE)
 
 
 def _safe_folder(folder: str) -> str:
