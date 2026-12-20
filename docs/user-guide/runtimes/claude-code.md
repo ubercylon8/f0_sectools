@@ -96,9 +96,13 @@ ln -s "$(pwd)/skills/defender/triage-incident"  .claude/skills/triage-defender-i
 Claude Code gives the model a shell. The egress log is then complete only if
 the model cannot run the repository's `scripts/` (they call the tools without
 going through the log), and cloud mode does nothing to keep the model away from
-your `.env.<platform>` files. `claude-f0`'s settings deny both, but a deny rule
-matches command prefixes and file patterns: it stops the obvious routes, not a
-determined workaround. Keep the `.env` files outside the checkout with
+your `.env.<platform>` files. `claude-f0` covers both twice: the session prompt
+tells the model not to, and `f0-settings.json` denies reading or editing any
+`.env*` file anywhere on disk (`Read(//**/.env*)`; a pattern without `//` only
+covers the working directory) and any command that runs `scripts/`
+(`Bash(* scripts/*)` and the forms with no space before it). Those rules were
+probed in headless sessions and block every form tried, but they match
+patterns: a determined model can still get around them (`cd scripts && …`). Keep the `.env` files outside the checkout with
 `$F0_SECTOOLS_ENV_DIR` as well.
 
 ## Personas

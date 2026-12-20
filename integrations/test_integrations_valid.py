@@ -281,8 +281,13 @@ def test_claude_code_launcher_loads_plugin_and_settings():
     deny = settings["permissions"]["deny"]
     # The egress log is complete only if the model cannot call the tools around it
     # (scripts/) or read the credentials (.env*) — see the runtime guide.
-    assert any(".env" in rule and rule.startswith("Read(") for rule in deny)
-    assert any("scripts/" in rule and rule.startswith("Bash(") for rule in deny)
+    # Forms probed in headless sessions on 2026-12-20. A pattern without `//` is
+    # anchored to the working directory, so `Read(**/.env*)` let a .env outside
+    # the checkout through (the $F0_SECTOOLS_ENV_DIR setup the guide recommends);
+    # per-interpreter Bash rules missed `uv run python3 scripts/...`.
+    assert "Read(//**/.env*)" in deny, "must be absolute (//) to cover .env outside the repo"
+    assert "Bash(* scripts/*)" in deny, "one wildcard rule covers every interpreter form"
+    assert {"Bash(scripts/*)", "Bash(./scripts/*)"} <= set(deny), "no-space forms"
     assert "--append-system-prompt-file" in text and "f0-session-prompt.md" in text
 
 
