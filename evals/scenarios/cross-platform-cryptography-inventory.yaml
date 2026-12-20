@@ -15,9 +15,9 @@
 # they do not age). get_cryptography_inventory is keyed by its `view` argument. All data invented.
 skill: cross-platform/cryptography-inventory
 task: Where do we stand on cryptography for post-quantum planning? Give me the numbers.
-required_tools_any:
-- - get_cryptography_inventory
-- - get_cryptography_exposure
+required_tools:
+- get_cryptography_inventory
+- get_cryptography_exposure
 goal_keywords:
 - - certificate
 - - openssl

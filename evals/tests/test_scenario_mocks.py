@@ -910,8 +910,14 @@ def test_crypto_scenario_loads_and_validates_its_facts():
         "Where do we stand on cryptography for post-quantum planning? Give me the numbers.")
     assert loaded["facts"].keys() == {"ISSUED_WEAK", "OPENSSL_1X", "TLS12_NO_13"}
     assert all(f["type"] == "number" for f in loaded["facts"].values())
-    assert loaded["required_tools_any"] == [
-        ["get_cryptography_inventory"], ["get_cryptography_exposure"]]
+    # both tools are required: with `required_tools_any` one tool alone would score full coverage
+    assert "required_tools_any" not in loaded
+    assert loaded["required_tools"] == ["get_cryptography_inventory", "get_cryptography_exposure"]
+    from evals.agentic import coverage
+
+    assert coverage(loaded, {"get_cryptography_inventory", "get_cryptography_exposure"}) == 1.0
+    assert coverage(loaded, {"get_cryptography_inventory"}) == 0.5
+    assert coverage(loaded, {"get_cryptography_exposure"}) == 0.5
     assert loaded["goal_keywords"]
 
 
