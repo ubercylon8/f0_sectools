@@ -253,11 +253,11 @@ async def test_row_severity_is_tenables_highest_for_the_host():
 
 @pytest.mark.asyncio
 async def test_plugin_output_text_is_never_returned():
-    secret = "SECRET-BANNER-9f3a user=jdoe path=C:\\Users\\jdoe\\key.pem"
-    out = await run({p: payload([asset(1)], text=secret)
+    banner = "PLUGIN-BANNER-9f3a user=jdoe path=C:\\Users\\jdoe\\key.pem"
+    out = await run({p: payload([asset(1)], text=banner)
                      for p in (P10, P11, P12, P13, PRSA, PHASH, PSSH)})
     blob = " ".join(f.model_dump_json() for f in out)
-    assert "SECRET-BANNER" not in blob
+    assert "PLUGIN-BANNER" not in blob
     assert "jdoe" not in blob
 
 

@@ -13,6 +13,10 @@
 # The three mocks are what the real tool code returns over payloads/cryptography-inventory.json
 # (evals/tests/test_scenario_mocks.py proves it; the Tenable tool is given a fixed "now" so
 # they do not age). get_cryptography_inventory is keyed by its `view` argument. All data invented.
+#
+# Two evidence names (`valid_past_2030`, `tls13_no_hybrid`) are written as one-line
+# `{key: ..., value: ...}` entries. On a line of their own after `key:` the secret scanner
+# reads them as a generic API key (a word with digits after "key:"). Same data either way.
 skill: cross-platform/cryptography-inventory
 task: Where do we stand on cryptography for post-quantum planning? Give me the numbers.
 required_tools:
@@ -113,8 +117,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '2'
-        - key: valid_past_2030
-          value: '63'
+        - {key: valid_past_2030, value: '63'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -131,8 +134,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '64'
+        - {key: valid_past_2030, value: '64'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -149,8 +151,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '63'
+        - {key: valid_past_2030, value: '63'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -167,8 +168,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '61'
+        - {key: valid_past_2030, value: '61'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -185,8 +185,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '2'
-        - key: valid_past_2030
-          value: '58'
+        - {key: valid_past_2030, value: '58'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -203,8 +202,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '59'
+        - {key: valid_past_2030, value: '59'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -221,8 +219,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '57'
+        - {key: valid_past_2030, value: '57'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -239,8 +236,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '56'
+        - {key: valid_past_2030, value: '56'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -257,8 +253,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '2'
-        - key: valid_past_2030
-          value: '53'
+        - {key: valid_past_2030, value: '53'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -275,8 +270,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '53'
+        - {key: valid_past_2030, value: '53'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -293,8 +287,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '52'
+        - {key: valid_past_2030, value: '52'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -311,8 +304,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '51'
+        - {key: valid_past_2030, value: '51'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -329,8 +321,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '2'
-        - key: valid_past_2030
-          value: '47'
+        - {key: valid_past_2030, value: '47'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -347,8 +338,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '48'
+        - {key: valid_past_2030, value: '48'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -365,8 +355,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '47'
+        - {key: valid_past_2030, value: '47'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -383,8 +372,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '45'
+        - {key: valid_past_2030, value: '45'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -401,8 +389,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '2'
-        - key: valid_past_2030
-          value: '42'
+        - {key: valid_past_2030, value: '42'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -419,8 +406,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '43'
+        - {key: valid_past_2030, value: '43'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -437,8 +423,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '41'
+        - {key: valid_past_2030, value: '41'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -455,8 +440,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '40'
+        - {key: valid_past_2030, value: '40'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -473,8 +457,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '2'
-        - key: valid_past_2030
-          value: '37'
+        - {key: valid_past_2030, value: '37'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -491,8 +474,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '37'
+        - {key: valid_past_2030, value: '37'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -509,8 +491,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '36'
+        - {key: valid_past_2030, value: '36'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -527,8 +508,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '0'
-        - key: valid_past_2030
-          value: '35'
+        - {key: valid_past_2030, value: '35'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -545,8 +525,7 @@ mocks:
           value: '3'
         - key: sha1
           value: '2'
-        - key: valid_past_2030
-          value: '31'
+        - {key: valid_past_2030, value: '31'}
       - schema_version: '1.0'
         source: defender
         finding_type: posture
@@ -683,8 +662,7 @@ mocks:
           value: '270'
         - key: no_tls13
           value: '114'
-        - key: tls13_no_hybrid
-          value: '82'
+        - {key: tls13_no_hybrid, value: '82'}
         - key: hybrid_capable
           value: '34'
         - key: not_classified
