@@ -15,6 +15,14 @@ explicitly enabled and human-confirmed.
 | `list_alerts` | `/security/alerts_v2` | `SecurityAlert.Read.All` |
 | `run_hunting_query` | `/security/runHuntingQuery` | `ThreatHunting.Read.All` |
 | `hunt` | `/security/runHuntingQuery` (guided — the server builds the KQL from a `category` + `indicator`) | `ThreatHunting.Read.All` |
+| `get_cryptography_inventory` | `/security/runHuntingQuery` (fixed queries; `view` picks `certificates`, `libraries` or `platforms`) | `ThreatHunting.Read.All` |
+
+`get_cryptography_inventory` gives current-state counts for post-quantum planning in
+three views: `certificates` (weak, SHA-1 and long-lived certificates on Windows devices),
+`libraries` (OpenSSL copies by version) and `platforms` (operating systems by the TLS they
+can negotiate). The `certificates` view needs Defender Vulnerability Management (the
+`DeviceTvmCertificateInfo` table); without it the tool says so rather than reporting none found.
+Only `certificates` is implemented so far.
 
 Every tool returns `f0_sectools_core` findings and is **permission-aware**: if a
 permission is not granted, the tool returns a posture finding naming the missing

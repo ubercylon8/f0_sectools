@@ -89,3 +89,11 @@
 - prompt: "Which of our devices did ada.lovelace log on to in the last day?"
   expect_tool: hunt  # NOT f0-entra.list_sign_ins: logons on devices, not cloud sign-ins
   expect_args: { category: logon }
+
+- prompt: "How many of our certificates are signed with SHA-1 or have short keys?"
+  expect_tool: get_cryptography_inventory
+  expect_args: { view: certificates }
+
+- prompt: "Give me the certificate inventory for post-quantum planning."
+  expect_tool: get_cryptography_inventory
+  expect_args: { view: certificates }

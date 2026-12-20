@@ -2,14 +2,14 @@
 
 # Tool reference
 
-**67 tools across 10 MCP servers**, harvested from the live FastMCP registries. Every tool returns the normalized [findings schema](../../explanation/findings-schema.md); every server follows the [thin-server pattern](../../explanation/architecture.md#the-server-pattern).
+**68 tools across 10 MCP servers**, harvested from the live FastMCP registries. Every tool returns the normalized [findings schema](../../explanation/findings-schema.md); every server follows the [thin-server pattern](../../explanation/architecture.md#the-server-pattern).
 
 Skills refer to tools by base name (`list_incidents`); runtimes prefix them (Hermes `mcp_f0-defender_list_incidents`, Claude Code `mcp__f0-defender__list_incidents`).
 
 | Server | Platform module | Tools | Gated writes |
 |---|---|---|---|
 | [`f0-agents`](agents.md) | `f0_agents_mcp.server` | 4 | — |
-| [`f0-defender`](defender.md) | `f0_defender_mcp.server` | 8 | 2 |
+| [`f0-defender`](defender.md) | `f0_defender_mcp.server` | 9 | 2 |
 | [`f0-entra`](entra.md) | `f0_entra_mcp.server` | 8 | — |
 | [`f0-intune`](intune.md) | `f0_intune_mcp.server` | 6 | — |
 | [`f0-limacharlie`](limacharlie.md) | `f0_limacharlie_mcp.server` | 6 | — |

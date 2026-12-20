@@ -21,7 +21,7 @@ from f0_sectools_core.redaction.redact import redact_finding
 from f0_sectools_core.schema.findings import Finding
 from mcp.server import MCPServer
 
-from . import tools
+from . import crypto, tools
 
 # Locate .env.defender by searching upward from the working directory (no-op if absent).
 load_platform_env("defender")
@@ -172,6 +172,18 @@ async def hunt(
     cfg = PlatformConfig.from_env("DEFENDER")
     async with GraphClient(cfg) as gc:
         return _render(await tools.hunt(gc, category, indicator, time_window_hours))
+
+
+@mcp.tool()
+@guarded_tool("defender")
+async def get_cryptography_inventory(
+    view: Literal["certificates", "libraries", "platforms"],
+    limit: int = 25,
+) -> list[dict[str, Any]]:
+    """Cryptography inventory from Defender device data, for post-quantum planning. `view` picks one: certificates on Windows devices (weak, SHA-1, still valid past 2030), OpenSSL copies by version, or operating systems by the TLS they can negotiate. The first finding is the summary with the counts. This is current state, not events: to search activity in a time window use hunt."""  # noqa: E501
+    cfg = PlatformConfig.from_env("DEFENDER")
+    async with GraphClient(cfg) as gc:
+        return _render(await crypto.get_cryptography_inventory(gc, view, limit))
 
 
 @mcp.tool()
