@@ -10,9 +10,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import httpx
 from f0_sectools_core.auth.graph import GraphClient, GraphError
 from f0_sectools_core.graph_errors import map_graph_error
-from f0_sectools_core.paging import clamp_limit, more_available_finding, summary_finding
+from f0_sectools_core.paging import (
+    MAX_LIMIT,
+    clamp_limit,
+    more_available_finding,
+    summary_finding,
+)
 from f0_sectools_core.schema.findings import (
     Evidence,
     Finding,
@@ -31,6 +37,19 @@ _TABLES = {
     "platforms": "DeviceInfo",
 }
 _NOT_READ = "not read"
+# clamp_limit's maximum is MAX_LIMIT; the default hint names filters this tool lacks.
+_MORE_HINT = f"Raise limit (max {MAX_LIMIT}) for more rows; the counts are in the summary."
+# A failure of a view's second query: the summary from the first is kept.
+_SECOND_FAILED = (GraphError, httpx.HTTPError)
+_MESSAGE_MAX = 300
+_NONE_REPORTS = {
+    "certificates": "Certificates on Windows devices: no device reports certificates to "
+                    "Defender Vulnerability Management; this is not \"none found\"",
+    "libraries": "OpenSSL copies: no device reports OpenSSL in the software inventory; "
+                 "this is not \"none found\"",
+    "platforms": "Operating systems: no device reported in the last seven days; "
+                 "this is not \"none found\"",
+}
 
 _QUERIES: dict[str, str] = {
     "cert_groups": r"""DeviceTvmCertificateInfo
@@ -122,10 +141,16 @@ def _ev(key: str, value: str) -> Evidence:
 
 
 _NEEDS = {
-    "certificates": "which comes with Defender Vulnerability Management",
-    "libraries": "which comes with Defender Vulnerability Management",
-    "platforms": "which comes with Microsoft Defender for Endpoint",
+    "certificates": ("the certificate table needs the Defender Vulnerability Management add-on "
+                     "or standalone plan, or Defender for Servers Plan 2"),
+    "libraries": ("the software inventory is in the core plan and needs no "
+                  "Vulnerability Management add-on"),
+    "platforms": "the device table comes with Microsoft Defender for Endpoint",
 }
+
+
+def _bounded(message: str) -> str:
+    return message if len(message) <= _MESSAGE_MAX else message[:_MESSAGE_MAX] + "\u2026"
 
 
 def _unreadable(e: GraphError, view: str) -> list[Finding]:
@@ -141,9 +166,10 @@ def _unreadable(e: GraphError, view: str) -> list[Finding]:
             severity=Severity.info,
             title=f"Defender cryptography inventory: the {view} view could not be read",
             recommended_action=RecommendedAction(summary=(
-                f"The view needs the table {_TABLES[view]}, {_NEEDS[view]}. "
+                f"The query on {_TABLES[view]} was rejected. The usual cause is that the "
+                f"table is not available with the tenant's licence: {_NEEDS[view]}. "
                 "This is not \"none found\". "
-                f"{e.message}"
+                f"Platform message: {_bounded(e.message)}"
             )),
         )]
     raise e
@@ -156,7 +182,7 @@ async def _certificates(gc: GraphClient, limit: int) -> list[Finding]:
         return _unreadable(e, "certificates")
     try:
         totals = await _groups(gc, "cert_totals")
-    except GraphError:
+    except _SECOND_FAILED:
         totals = None
     cut = len(groups) >= _BOUND
 
@@ -243,12 +269,10 @@ async def _certificates(gc: GraphClient, limit: int) -> list[Finding]:
             evidence.append(_ev(f"algorithm_{i + 1}", "none"))
     evidence.append(_ev("groups_complete", "no" if cut else "yes"))
 
-    findings = [summary_finding(
-        "defender",
+    title = _NONE_REPORTS["certificates"] if distinct == 0 else (
         f"Certificates on Windows devices: {n(weak[False])} of {n(issued)} issued "
-        f"certificates are weak; {n(past_2030)} stay valid past 2030",
-        evidence,
-    )]
+        f"certificates are weak; {n(past_2030)} stay valid past 2030")
+    findings = [summary_finding("defender", title, evidence)]
     ordered = sorted(issuers.items(), key=lambda kv: (-kv[1]["certs"], kv[0]))
     for name, r in ordered[:limit]:
         findings.append(Finding(
@@ -266,7 +290,8 @@ async def _certificates(gc: GraphClient, limit: int) -> list[Finding]:
             ],
         ))
     if len(ordered) > limit:
-        findings.append(more_available_finding("defender", shown=limit, total=len(ordered)))
+        findings.append(more_available_finding(
+            "defender", shown=limit, total=len(ordered), hint=_MORE_HINT))
     return findings
 
 
@@ -315,7 +340,11 @@ def _platform_class(os_platform: str, build: str) -> str:
     return "not_classified"
 
 
-_PROFILE = re.compile(r"users[\\/]+[^\\/]+(?:[\\/]|$)", re.IGNORECASE)
+# A profile root (Users, Documents and Settings, home) as a whole segment, one or more
+# separators, then the account-name segment. A profile redirected elsewhere is not seen.
+_PROFILE = re.compile(
+    r"(?:^|(?<=[\\/:]))(?:users|documents and settings|home)[\\/]+[^\\/]+(?:[\\/]+|$)",
+    re.IGNORECASE)
 
 
 def _safe_folder(folder: str) -> str:
@@ -353,7 +382,7 @@ async def _libraries(gc: GraphClient, limit: int) -> list[Finding]:
         return _unreadable(e, "libraries")
     try:
         files: list[dict[str, Any]] | None = await _groups(gc, "openssl_files")
-    except GraphError:
+    except _SECOND_FAILED:
         files = None
     cut = len(sets) >= _BOUND
 
@@ -414,11 +443,9 @@ async def _libraries(gc: GraphClient, limit: int) -> list[Finding]:
             evidence.append(_ev(f"platform_{i + 1}", "none"))
     evidence.append(_ev("sets_complete", "no" if cut else "yes"))
 
-    findings = [summary_finding(
-        "defender",
-        f"OpenSSL: {n(old)} of {n(total)} devices hold a 1.x copy; {n(only_pq)} hold only 3.5 or later",
-        evidence,
-    )]
+    title = _NONE_REPORTS["libraries"] if total == 0 else (
+        f"OpenSSL: {n(old)} of {n(total)} devices hold a 1.x copy; {n(only_pq)} hold only 3.5 or later")
+    findings = [summary_finding("defender", title, evidence)]
     ordered = sorted(folders.items(), key=lambda kv: (-kv[1][0], kv[0]))
     for name, (devs, nfiles, merged) in ordered[:limit]:
         shown = f"at least {devs}" if (merged or files_cut) else str(devs)
@@ -428,7 +455,8 @@ async def _libraries(gc: GraphClient, limit: int) -> list[Finding]:
             _ev("files", _count(nfiles, files_cut)),
         ]))
     if len(ordered) > limit:
-        findings.append(more_available_finding("defender", shown=limit, total=len(ordered)))
+        findings.append(more_available_finding(
+            "defender", shown=limit, total=len(ordered), hint=_MORE_HINT))
     return findings
 
 
@@ -456,7 +484,12 @@ async def _platforms(gc: GraphClient, limit: int) -> list[Finding]:
         facing[cls] += f
         built.append((d, plat, build, cls, f))
 
-    evidence = [_ev("devices_seen", n(seen))]
+    evidence = [
+        _ev("scope", "built-in Windows TLS by operating-system build; the latest record per "
+            "device in the last seven days; applications that ship their own TLS library are "
+            "not covered"),
+        _ev("devices_seen", n(seen)),
+    ]
     evidence += [_ev(k, n(devices[k])) for k in _LABELS]
     evidence += [_ev(f"internet_facing_{k}", n(facing[k])) for k in _LABELS]
     evidence.append(_ev(
@@ -464,12 +497,11 @@ async def _platforms(gc: GraphClient, limit: int) -> list[Finding]:
         "hybrid groups are off by default and need a cumulative update this inventory does not check"))
     evidence.append(_ev("builds_complete", "no" if cut else "yes"))
 
-    findings = [summary_finding(
-        "defender",
-        f"Operating systems: {n(devices['no_tls13'])} of {n(seen)} devices cannot use TLS 1.3; "
-        f"{n(devices['hybrid_capable'])} can use hybrid key exchange once it is turned on",
-        evidence,
-    )]
+    title = _NONE_REPORTS["platforms"] if seen == 0 else (
+        f"Operating systems: {n(devices['no_tls13'])} of {n(seen)} devices run a Windows build "
+        f"whose built-in TLS has no TLS 1.3; {n(devices['hybrid_capable'])} run a build that "
+        "supports hybrid key exchange once it is turned on")
+    findings = [summary_finding("defender", title, evidence)]
     built.sort(key=lambda t: (-t[0], t[1], t[2]))
     for d, plat, build, cls, f in built[:limit]:
         label = _LABELS[cls]
@@ -481,7 +513,8 @@ async def _platforms(gc: GraphClient, limit: int) -> list[Finding]:
             _ev("internet_facing", _count(f, cut)),
         ]))
     if len(built) > limit:
-        findings.append(more_available_finding("defender", shown=limit, total=len(built)))
+        findings.append(more_available_finding(
+            "defender", shown=limit, total=len(built), hint=_MORE_HINT))
     return findings
 
 

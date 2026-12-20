@@ -563,7 +563,7 @@ mocks:
         - key: total
           value: '40'
         recommended_action:
-          summary: Add a filter (severity_min, hostname) or raise limit to page further.
+          summary: Raise limit (max 100) for more rows; the counts are in the summary.
           confidence: medium
       libraries:
       - schema_version: '1.0'
@@ -668,14 +668,17 @@ mocks:
         source: defender
         finding_type: posture
         severity: info
-        title: 'Operating systems: 114 of 270 devices cannot use TLS 1.3; 34 can use hybrid key exchange
-          once it is turned on'
+        title: 'Operating systems: 114 of 270 devices run a Windows build whose built-in TLS has no TLS
+          1.3; 34 run a build that supports hybrid key exchange once it is turned on'
         entity:
           kind: tenant
           id: defender
         evidence:
         - key: part
           value: summary
+        - key: scope
+          value: built-in Windows TLS by operating-system build; the latest record per device in the last
+            seven days; applications that ship their own TLS library are not covered
         - key: devices_seen
           value: '270'
         - key: no_tls13

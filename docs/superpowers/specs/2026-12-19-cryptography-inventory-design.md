@@ -276,9 +276,15 @@ How the class is read, from what the probe found in `OSPlatform` and `OSBuild`:
 
 A Windows name that is in no row is not classified; the tool does not guess.
 
-Summary evidence: `devices_seen`, `no_tls13`, `tls13_no_hybrid`, `hybrid_capable`,
-`not_classified`, and the same four counted again for internet-facing devices
-(`internet_facing_no_tls13`, …).
+Summary title: `Operating systems: N of M devices run a Windows build whose built-in
+TLS has no TLS 1.3; K run a build that supports hybrid key exchange once it is turned
+on`. A class is read from the build, so the title claims no more than the build shows.
+
+Summary evidence: first `scope` ("built-in Windows TLS by operating-system build; the
+latest record per device in the last seven days; applications that ship their own TLS
+library are not covered"), then `devices_seen`, `no_tls13`, `tls13_no_hybrid`,
+`hybrid_capable`, `not_classified`, and the same four counted again for
+internet-facing devices (`internet_facing_no_tls13`, …).
 
 Rows: one per operating system and build, most devices first, with its class,
 devices and internet-facing devices.
@@ -433,3 +439,6 @@ the few disk paths that fit no rule look like.
 15. Rules in code, grouping in queries, with a bound of 5,000 groups a query.
 16. Weak and SHA-1 are separate marks, not exclusive classes as in the hand run.
 17. The existing Tenable host-list tool's first-character defect is fixed here.
+18. The `platforms` headline says devices "run a Windows build whose built-in TLS has
+    no TLS 1.3", not that they "cannot use TLS 1.3": a build shows only what Windows'
+    own TLS supports, not applications that ship their own TLS library.

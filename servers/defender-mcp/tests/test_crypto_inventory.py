@@ -288,8 +288,12 @@ async def test_server_registers_get_cryptography_inventory():
 # ---- libraries and platforms ----
 
 
+NO_RESULTS_KEY = object()  # a 200 answer with no `results` key
+
+
 def _mock_q(router, answers, seen=None):
-    """answers: query name -> list of rows, or an int HTTP status for a failure."""
+    """answers: query name -> list of rows, an int HTTP status for a failure, a
+    (status, message) pair, an exception to raise, or NO_RESULTS_KEY."""
     router.post(TOKEN_URL).mock(
         return_value=httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
     )
@@ -300,6 +304,12 @@ def _mock_q(router, answers, seen=None):
         if seen is not None:
             seen.append(kql)
         got = by_text.get(kql, [])
+        if isinstance(got, Exception):
+            raise got
+        if got is NO_RESULTS_KEY:
+            return httpx.Response(200, json={"@odata.context": "x"})
+        if isinstance(got, tuple):
+            return httpx.Response(got[0], json={"error": {"message": got[1]}})
         if isinstance(got, int):
             return httpx.Response(got, json={"error": {"message": "nope"}})
         return httpx.Response(200, json={"results": got})
@@ -543,14 +553,17 @@ async def test_platforms_summary_and_internet_facing_counts():
     summary = findings[0]
     ev = _ev(summary)
     assert [e.key for e in summary.evidence] == [
-        "part", "devices_seen", "no_tls13", "tls13_no_hybrid", "hybrid_capable",
+        "part", "scope", "devices_seen", "no_tls13", "tls13_no_hybrid", "hybrid_capable",
         "not_classified", "internet_facing_no_tls13", "internet_facing_tls13_no_hybrid",
         "internet_facing_hybrid_capable", "internet_facing_not_classified",
         "hybrid_note", "builds_complete",
     ]
     assert summary.title == (
-        "Operating systems: 50 of 492 devices cannot use TLS 1.3; "
-        "108 can use hybrid key exchange once it is turned on")
+        "Operating systems: 50 of 492 devices run a Windows build whose built-in TLS has "
+        "no TLS 1.3; 108 run a build that supports hybrid key exchange once it is turned on")
+    assert ev["scope"] == (
+        "built-in Windows TLS by operating-system build; the latest record per device in "
+        "the last seven days; applications that ship their own TLS library are not covered")
     assert ev["devices_seen"] == "492"
     assert ev["no_tls13"] == "50"
     assert ev["tls13_no_hybrid"] == "320"
@@ -600,3 +613,158 @@ async def test_platforms_cut_reads_at_least_and_odd_rows_do_not_raise():
     assert ev["builds_complete"] == "no"
     assert ev["no_tls13"] == f"at least {_BOUND - 1}"
     assert len(findings) == 1 + 2 + 1
+
+
+# ---- final-review fixes ----
+
+SECOND = {"certificates": ("cert_groups", GROUPS, "cert_totals"),
+          "libraries": ("openssl_sets", SETS, "openssl_files")}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("view", ["certificates", "libraries"])
+async def test_transport_failure_on_the_second_query_keeps_the_summary(view):
+    first, rows, second = SECOND[view]
+    with respx.mock as router:
+        _mock_q(router, {first: rows, second: httpx.ReadTimeout("timed out")})
+        findings = await _run(view=view)
+    ev = _ev(findings[0])
+    assert ev["part"] == "summary"
+    if view == "certificates":
+        assert ev["devices_reporting"] == "not read"
+        assert ev["certificate_records"] == "not read"
+        assert ev["issued_weak"] == "12"
+        assert _ev(findings[1])["devices"] == "not read"
+    else:
+        assert ev["devices_with_1x_located"] == "not read"
+        assert ev["devices_with_1x"] == "80"
+        assert len(findings) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("view,first", [("certificates", "cert_groups"),
+                                        ("libraries", "openssl_sets"),
+                                        ("platforms", "platform_builds")])
+async def test_transport_failure_on_the_first_query_is_raised(view, first):
+    with respx.mock as router:
+        _mock_q(router, {first: httpx.ReadTimeout("timed out")})
+        with pytest.raises(httpx.ReadTimeout):
+            await _run(view=view)
+
+
+EMPTY_TITLES = {
+    "certificates": ("cert_groups", "Certificates on Windows devices: no device reports "
+                     "certificates to Defender Vulnerability Management; this is not "
+                     "\"none found\""),
+    "libraries": ("openssl_sets", "OpenSSL copies: no device reports OpenSSL in the "
+                  "software inventory; this is not \"none found\""),
+    "platforms": ("platform_builds", "Operating systems: no device reported in the last "
+                  "seven days; this is not \"none found\""),
+}
+FULL = {"certificates": {"cert_groups": GROUPS}, "libraries": {"openssl_sets": SETS},
+        "platforms": {"platform_builds": BUILDS}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("view", ["certificates", "libraries", "platforms"])
+@pytest.mark.parametrize("answer", ["no rows", "no results key"])
+async def test_empty_inventory_title_says_nothing_reports(view, answer):
+    first, title = EMPTY_TITLES[view]
+    with respx.mock as router:
+        _mock_q(router, FULL[view])
+        full = await _run(view=view)
+    with respx.mock as router:
+        _mock_q(router, {first: [] if answer == "no rows" else NO_RESULTS_KEY})
+        findings = await _run(view=view)
+    assert findings[0].title == title
+    assert [e.key for e in findings[0].evidence] == [e.key for e in full[0].evidence]
+
+
+@pytest.mark.asyncio
+async def test_platforms_rows_with_zero_devices_read_as_nothing_reported():
+    with respx.mock as router:
+        _mock_q(router, {"platform_builds": [_b("Windows11", "26100", 0, 0)]})
+        findings = await _run(view="platforms")
+    assert findings[0].title == EMPTY_TITLES["platforms"][1]
+
+
+def _more_cases():
+    issuers = [_g(False, "sha256rsa", 2048, f"Corp Example CA {i:02d}", "to_2030", 1 + i)
+               for i in range(6)]
+    folders = [{"Kind": "located", "Devices": 3, "Folder": "", "Files": 0}] + [
+        _folder(f"program files/tool{i:02d}", 3, 3) for i in range(6)]
+    return [("certificates", {"cert_groups": issuers}),
+            ("libraries", {"openssl_sets": SETS, "openssl_files": folders}),
+            ("platforms", {"platform_builds": BUILDS})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("view,answers", _more_cases())
+async def test_more_available_note_names_no_argument_the_tool_lacks(view, answers):
+    import re
+
+    from f0_defender_mcp import server
+
+    with respx.mock as router:
+        _mock_q(router, answers)
+        findings = await _run(view=view, limit=2)
+    note = findings[-1]
+    assert _ev(note)["part"] == "note"
+    text = f"{note.title} {note.recommended_action.summary}"
+    tools = await server.mcp.list_tools()
+    others = {p for t in tools for p in t.input_schema.get("properties", {})} - {"view", "limit"}
+    words = set(re.findall(r"[A-Za-z_]+", text))
+    assert not (words & others), words & others
+    assert note.recommended_action.summary == (
+        "Raise limit (max 100) for more rows; the counts are in the summary.")
+
+
+@pytest.mark.parametrize("raw", [
+    r"home\ada.lovelace", "home/ada.lovelace", r"HOME\\ada.lovelace", "home//ada.lovelace/",
+    r"c:\home\ada.lovelace\tools", "/home/ada.lovelace/openssl/bin",
+    r"documents and settings\ada.lovelace", "Documents and Settings/ada.lovelace/tools",
+    r"c:\DOCUMENTS AND SETTINGS\\ada.lovelace\x", "documents and settings//ada.lovelace",
+    r"users\ada.lovelace", "Users/ada.lovelace",
+])
+def test_safe_folder_recognises_every_profile_root(raw):
+    out = _safe_folder(raw)
+    assert "ada.lovelace" not in out.lower(), raw
+    assert out.startswith("user profile/"), raw
+
+
+def test_safe_folder_keeps_the_tail_after_any_profile_root():
+    assert _safe_folder(r"home\ada.lovelace\tools") == "user profile/tools"
+    assert _safe_folder("documents and settings/ada.lovelace/bin") == "user profile/bin"
+    # a root is a whole segment: "chrome" is not "home"
+    assert _safe_folder("programdata/chrome/bin") == "programdata/chrome/bin"
+
+
+@pytest.mark.asyncio
+async def test_rejected_query_bounds_the_platform_message():
+    long = "x" * 5000
+    with respx.mock as router:
+        _mock_q(router, {"platform_builds": (400, long)})
+        findings = await _run(view="platforms")
+    action = findings[0].recommended_action.summary
+    assert "x" * 300 + "…" in action
+    assert "x" * 301 not in action
+    assert len(action) < 1000
+    assert "rejected" in action
+    assert "licence" in action
+
+
+@pytest.mark.asyncio
+async def test_rejected_query_names_each_views_licence():
+    actions = {}
+    for view, query in (("certificates", "cert_groups"), ("libraries", "openssl_sets"),
+                        ("platforms", "platform_builds")):
+        with respx.mock as router:
+            _mock_q(router, {query: 400})
+            actions[view] = (await _run(view=view))[0].recommended_action.summary
+    assert "Defender Vulnerability Management add-on" in actions["certificates"]
+    assert "Defender for Servers Plan 2" in actions["certificates"]
+    assert "core plan" in actions["libraries"]
+    assert "comes with Defender Vulnerability Management" not in actions["libraries"]
+    assert "Microsoft Defender for Endpoint" in actions["platforms"]
+    for action in actions.values():
+        assert "this is not \"none found\"" in action.lower()
