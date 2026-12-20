@@ -50,6 +50,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the count. A filter the platform refuses (HTTP 400) is a finding. Skills
   `entra/identity-risk-review` and `entra/privileged-access-review` gain steps for
   them, and there are three new answer scenarios.
+
+  Measured on two local models: each of the six facts the scenarios ask for is
+  right in 10 runs of 10, and tool routing is no worse than with three neutral
+  tools in their places. One collision is open: on one model a question about
+  logons on a device goes to `list_sign_ins`. Tables, the live check and known
+  limits: `evals/AGENTIC.md`, "Entra identity depth".
 - **`GraphClient.get_up_to`** (core) — reads pages until a cap and says whether the
   platform had more, for tools that scan a bounded window. It makes at most 50
   requests and never follows the same next link twice.

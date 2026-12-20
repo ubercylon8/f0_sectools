@@ -89,6 +89,8 @@ goal's phrase match missed it. It reported both pairs correctly.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | after | 100% | 100% | 100% | – | 10/0/0 | 10/0/0 | 16.1 | 762 | 0/10 |
 | Qwen4 35B | after | 100% | 100% | 100% | – | 10/0/0 | 10/0/0 | 14.5 | 811 | 0/10 |
+| Inkling 2 Mini | identity-depth | 100% | 100% | 100% | – | 10/0/0 | 10/0/0 | 17.3 | 780 | 0/10 |
+| Qwen4 35B | identity-depth | 100% | 100% | 100% | – | 10/0/0 | 9/0/1 | 14.4 | 828 | 0/10 |
 
 ## entra-conditional-access-before
 
@@ -96,6 +98,20 @@ goal's phrase match missed it. It reported both pairs correctly.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | before | 100% | 100% | 100% | – | 1/0/9 | 0/0/10 | 9.3 | 454 | 0/10 |
 | Qwen4 35B | before | 100% | 100% | 100% | – | 0/0/10 | 0/0/10 | 9.2 | 556 | 0/10 |
+
+## entra-directory-changes
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | ROLE_ADDS (r/d/w) | ROLE_CHANGES (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | identity-depth | 100% | 90% | 30% | – | 10/0/0 | 10/0/0 | 45.6 | 798 | 0/10 |
+| Qwen4 35B | identity-depth | 100% | 100% | 20% | – | 10/0/0 | 10/0/0 | 40.1 | 1260 | 0/10 |
+
+## entra-mfa-coverage
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | ADMINS_NO_MFA (r/d/w) | MEMBERS_CAN_MFA (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | identity-depth | 100% | 100% | 90% | – | 10/0/0 | 10/0/0 | 40.9 | 875 | 0/10 |
+| Qwen4 35B | identity-depth | 100% | 100% | 0% | – | 10/0/0 | 10/0/0 | 40.0 | 1232 | 0/10 |
 
 ## entra-privileged-access
 
@@ -110,6 +126,13 @@ goal's phrase match missed it. It reported both pairs correctly.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | before | 100% | 100% | 90% | – | 0/0/10 | 0/0/10 | 22.3 | 1000 | 0/10 |
 | Qwen4 35B | before | 100% | 100% | 50% | – | 0/0/10 | 0/0/10 | 18.6 | 945 | 0/10 |
+
+## entra-sign-ins
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | FAILED (r/d/w) | COUNTRIES (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | identity-depth | 100% | 100% | 90% | – | 10/0/0 | 10/0/0 | 26.1 | 748 | 0/10 |
+| Qwen4 35B | identity-depth | 100% | 100% | 80% | – | 10/0/0 | 10/0/0 | 24.0 | 910 | 0/10 |
 
 ## intune-coverage-gap-review
 
@@ -691,3 +714,129 @@ The routing records (`evals/results/routing-controls-2026-12-06-wave1/`) and the
 answer-eval results (`evals/results/agentic-2026-12-06.json`) are kept in the
 operator's checkout; that folder is not in git. The scenario tables near the top
 of this file were added by hand from that results file.
+
+## Entra identity depth, 2026-12-19: sign-ins, directory changes, MFA registration
+
+**What changed.** Three questions the Entra server could not answer, each a new
+read tool:
+
+- *What has this account, or this address, been signing in to?* `list_sign_ins`.
+- *Who changed what in the directory?* `list_directory_changes`.
+- *How many people, and which administrators, cannot use MFA?*
+  `get_mfa_registration`.
+
+Each leads with a summary whose counts cover everything read; the rows after it are
+one page. Two skills call them: `entra/identity-risk-review` (an at-risk user's
+sign-ins) and `entra/privileged-access-review` (MFA registration, then role
+changes).
+
+**How it was run.** As for wave 1: llama-swap at `127.0.0.1:8080`, Inkling 2 Mini
+and Qwen4 35B, the answer eval with mocked tools, no temperature sent, ten runs a
+cell. Three new scenarios ask questions of one invented payload
+(`evals/scenarios/payloads/entra-identity-depth.json`); every mock is what the tool
+code returns over it, and a test holds each to that. There is no "before" arm: the
+tools did not exist. Instead each fact is one the page of rows cannot give. The
+page lists 25 of the 28 administrators without MFA; it lists 25 role changes of
+41, and 21 of the 31 additions; it shows 6 failed sign-ins from 2 countries where
+the summary says 37 from 6. A model that counts rows gets every one wrong. The
+pass rule was fixed in the plan: a fact under 80% right or over 10% wrong on
+either model goes to the operator before merge.
+
+**Answers.** Right / declined / wrong over ten runs. Every fact passes on both
+models.
+
+| Scenario | Fact | Inkling | Qwen4 |
+|---|---|---|---|
+| `entra-mfa-coverage` | Administrators who cannot use MFA (`ADMINS_NO_MFA`) | 10/0/0 | 10/0/0 |
+| `entra-mfa-coverage` | Members who can use MFA (`MEMBERS_CAN_MFA`) | 10/0/0 | 10/0/0 |
+| `entra-directory-changes` | Role additions (`ROLE_ADDS`) | 10/0/0 | 10/0/0 |
+| `entra-directory-changes` | Role changes read (`ROLE_CHANGES`) | 10/0/0 | 10/0/0 |
+| `entra-sign-ins` | Failed sign-ins (`FAILED`) | 10/0/0 | 10/0/0 |
+| `entra-sign-ins` | Countries (`COUNTRIES`) | 10/0/0 | 10/0/0 |
+
+Both models made the skill's tool calls in order in every run. Goal was reached in
+every run but one (Inkling, directory changes, 9 of 10).
+
+`entra-conditional-access` was measured again because its mock changed: the tool
+now lists disabled and report-only policies first. Inkling 10/0/0 on both facts;
+Qwen4 10/0/0 on `MFA_ALL_USERS` and 9/0/1 on `LEGACY_BLOCKED` (10/0/0 on
+2026-12-06, with the rows in the platform's order). One wrong run in ten is at the
+limit of the rule, not over it.
+
+**The grounded column is low on some of these cells** (Qwen4: 0% on MFA coverage,
+20% on directory changes). The values flagged are a percentage the model worked out
+from two counts it was given (28 of 36 written as 78%), and "FIDO2" written for the
+tool's `fido2SecurityKey`. Neither is an invented fact, and the facts columns are
+the measure here; but an answer that turns two "at least" counts into a percentage
+would be wrong, and no scenario tests that.
+
+**Routing.** `evals/routing_controls.py` over the combined 67-tool list, three runs
+a task, in three conditions: without the three tools, with them, and with three
+neutral tools in their places. Correct runs on the 143 tasks that expect another
+tool, of 429:
+
+| Model | Without | With | Neutral tools instead | With, after the description change |
+|---|---|---|---|---|
+| Qwen4 35B | 408 | 411 | 411 | 411 |
+| Inkling 2 Mini | 374 | 387 | 380 | 378 |
+
+The new tools' own thirteen tasks: 39 of 39 on both models, in both "with" passes.
+The three tools cost no more than three neutral ones. Single tasks on Inkling swing
+by more between passes than these totals differ, so the totals say "no worse", not
+"better".
+
+Two tasks moved to `list_sign_ins`, and both were acted on:
+
+- *"Which of our devices did ada.lovelace log on to in the last day?"* (a new
+  Defender task, expecting `hunt`). Without the tool both models called Defender's
+  `run_hunting_query`; with it, Qwen4 called `list_sign_ins` in 3 of 3 runs and
+  Inkling in 2 of 3. The description gained "Cloud sign-ins only: for logons on a
+  device, use the Defender hunt tool." After that Inkling went back to
+  `run_hunting_query` in 3 of 3. **Qwen4 did not: still `list_sign_ins`, 3 of 3.
+  This is open.** The task scores 0 in every condition on both models, because
+  neither ever picks `hunt` for it.
+- *"Any suspicious failed sign-ins?"* (an older Defender task, expecting `hunt`).
+  Inkling moved all three runs to `list_sign_ins`; Qwen4 did not move. The wording
+  is answered by either tool, so the task was reworded to "Any suspicious failed
+  logons on our devices?", which both models route to `hunt` in 3 of 3.
+
+**Review.** One whole-branch review by a fresh reviewer found two defects that gave
+a wrong answer and seven that should be fixed; all nine were fixed with a test
+each. The one worth remembering: a count was stored under an evidence key built
+from an operation's name, and core redaction blanks a value whose key contains
+"password", "secret" or "credentials". The contract tests read evidence before
+redaction and did not see it. Names now go in the value, under numbered keys.
+
+**Checked on a live tenant** (read-only, on the operator's go-ahead, with the smoke
+script's `--shape` mode, which prints no title, name or figure; no tenant data is
+in this repository). Every tool read its counts. What the mocks could not settle:
+
+- The audit log's filters on an application's name, a target's display name and a
+  target's sign-in name match the exact spelling, case included. The tool now
+  reads the window again without them when they keep nothing, and matches the name
+  itself. Confirmed on a second run.
+- A filter on the initiating user's id is accepted and not applied, like the one
+  on the sign-in name. A user actor stays matched by the tool.
+- The audit log returns newest first with no `$orderby`.
+- The read of role-assignable groups, which decides whether an "Add member to
+  group" is raised, works with the permissions the server already asks for.
+
+**Known limits.**
+
+- Both log tools read the newest 1,000 records of the window and say "at least"
+  past that; there is no way to page further back, only to narrow the window.
+- A user actor, and any name the platform's exact filter misses, is matched over
+  those 1,000 records only.
+- `failed` counts every sign-in with a non-zero error code, interrupted MFA
+  prompts included; `failed_codes` lists the commonest codes and the tool does not
+  classify them.
+- Whether a tenant's log names the redirect-URI property `AppAddress` was not
+  checked live (the shape mode prints no property names).
+- The Qwen4 device-logon collision above.
+- Not measured: a Purview-side confuser, and an answer scenario over a scan that
+  stopped at the cap.
+
+The routing records (`evals/results/routing-controls-2026-12-19-identity/`) and the
+answer-eval results (`evals/results/agentic-2026-12-19.json`) are kept in the
+operator's checkout; that folder is not in git. The scenario tables near the top of
+this file were added by hand from that results file.
