@@ -8,6 +8,9 @@ from f0_defender_mcp.crypto import (
     _QUERIES,
     _cert_flags,
     _count,
+    _openssl_class,
+    _platform_class,
+    _safe_folder,
     get_cryptography_inventory,
 )
 from f0_sectools_core.auth.config import PlatformConfig
@@ -247,7 +250,7 @@ async def test_certificates_permission_missing_names_the_permission():
 
 
 @pytest.mark.asyncio
-async def test_other_views_are_bad_arg_for_now():
+async def test_view_outside_the_enum_is_a_bad_argument_finding():
     with respx.mock as router:
         _mock(router, GROUPS)
         findings = await _run(view="nonsense")
@@ -280,3 +283,315 @@ async def test_server_registers_get_cryptography_inventory():
     assert set(tool.input_schema["properties"]["view"]["enum"]) == {
         "certificates", "libraries", "platforms"}
     assert "limit" in tool.input_schema["properties"]
+
+
+# ---- libraries and platforms ----
+
+
+def _mock_q(router, answers, seen=None):
+    """answers: query name -> list of rows, or an int HTTP status for a failure."""
+    router.post(TOKEN_URL).mock(
+        return_value=httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
+    )
+    by_text = {_QUERIES[k]: v for k, v in answers.items()}
+
+    def answer(request):
+        kql = json.loads(request.content)["Query"]
+        if seen is not None:
+            seen.append(kql)
+        got = by_text.get(kql, [])
+        if isinstance(got, int):
+            return httpx.Response(got, json={"error": {"message": "nope"}})
+        return httpx.Response(200, json={"results": got})
+
+    router.post(HUNT).mock(side_effect=answer)
+
+
+def _set(os_platform, versions, devices):
+    return {"OSPlatform": os_platform, "VersionSet": versions, "Devices": devices}
+
+
+def _folder(folder, devices, files):
+    return {"Kind": "folder", "Folder": folder, "Devices": devices, "Files": files}
+
+
+SETS = [
+    _set("Windows11", "1.1.1k|3.5.0", 30),
+    _set("Windows11", "3.0.2", "200"),
+    _set("Windows11", "3.5.1", 190),
+    _set("Ubuntu", "1:1.1.1k-12.el8_9", 50),
+    _set("Ubuntu", "unknown", 4),
+]
+FILES = [
+    {"Kind": "located", "Devices": 61, "Folder": "", "Files": 0},
+    _folder("program files/vendor tool", 40, 90),
+    _folder("windows/system32", 21, 25),
+]
+
+
+def test_openssl_class_table():
+    assert _openssl_class("1.1.1k-12.el8_9") == "old"
+    assert _openssl_class("1:1.1.1k-12.el8_9") == "old"
+    assert _openssl_class("1:3.5.1-1.el9") == "pq"
+    assert _openssl_class("3.0.2-0ubuntu1.18") == "mid"
+    assert _openssl_class("3.4.0.0") == "mid"
+    assert _openssl_class("3.5.0") == "pq"
+    assert _openssl_class("4.1.0") == "pq"
+    assert _openssl_class("0.9.8") == "old"
+    assert _openssl_class("") == "unread"
+    assert _openssl_class("unknown") == "unread"
+
+
+@pytest.mark.asyncio
+async def test_libraries_summary_counts_a_device_once_per_class():
+    with respx.mock as router:
+        _mock_q(router, {"openssl_sets": SETS, "openssl_files": FILES})
+        findings = await _run(view="libraries")
+    summary = findings[0]
+    ev = _ev(summary)
+    assert [e.key for e in summary.evidence] == [
+        "part", "devices_with_openssl", "devices_with_1x", "devices_with_3_0_to_3_4",
+        "devices_with_3_5_or_later", "devices_only_3_5_or_later",
+        "devices_with_unread_version", "devices_with_1x_located",
+        "platform_1", "platform_2", "platform_3", "platform_4", "platform_5", "sets_complete",
+    ]
+    assert ev["devices_with_openssl"] == "474"
+    assert ev["devices_with_1x"] == "80"
+    assert ev["devices_with_3_0_to_3_4"] == "200"
+    assert ev["devices_with_3_5_or_later"] == "220"
+    # the 1.1.1|3.5.0 set is in both 1.x and 3.5+, so it is not "only" 3.5+
+    assert ev["devices_only_3_5_or_later"] == "190"
+    assert ev["devices_with_unread_version"] == "4"
+    assert ev["platform_1"] == "Windows11: 420 with OpenSSL, 30 of them with 1.x"
+    assert ev["platform_2"] == "Ubuntu: 54 with OpenSSL, 50 of them with 1.x"
+    assert ev["platform_3"] == "none"
+    assert ev["sets_complete"] == "yes"
+    assert summary.title == (
+        "OpenSSL: 80 of 474 devices hold a 1.x copy; 190 hold only 3.5 or later")
+
+
+@pytest.mark.asyncio
+async def test_libraries_located_and_rows_come_from_the_files_query():
+    with respx.mock as router:
+        _mock_q(router, {"openssl_sets": SETS, "openssl_files": FILES})
+        findings = await _run(view="libraries")
+    assert _ev(findings[0])["devices_with_1x_located"] == "61"
+    rows = findings[1:]
+    assert [r.title for r in rows] == [
+        "OpenSSL 1.x copy in: program files/vendor tool",
+        "OpenSSL 1.x copy in: windows/system32",
+    ]
+    assert [e.key for e in rows[0].evidence] == ["folder", "devices", "files"]
+    assert _ev(rows[0]) == {"folder": "program files/vendor tool", "devices": "40", "files": "90"}
+    assert rows[0].entity is None
+    assert rows[0].finding_type.value == "posture" and rows[0].severity.value == "info"
+
+
+@pytest.mark.asyncio
+async def test_libraries_files_failure_leaves_summary_and_says_not_read():
+    with respx.mock as router:
+        _mock_q(router, {"openssl_sets": SETS, "openssl_files": 500})
+        findings = await _run(view="libraries")
+    assert len(findings) == 1
+    assert _ev(findings[0])["devices_with_1x_located"] == "not read"
+    assert _ev(findings[0])["devices_with_1x"] == "80"
+
+
+@pytest.mark.asyncio
+async def test_libraries_folders_that_become_the_same_text_merge():
+    files = [
+        {"Kind": "located", "Devices": 9, "Folder": "", "Files": 0},
+        _folder("c:/users/ada.lovelace/tools", 3, 4),
+        _folder("d:\\data\\users\\grace.hopper\\bin", 5, 6),
+    ]
+    with respx.mock as router:
+        _mock_q(router, {"openssl_sets": SETS, "openssl_files": files})
+        findings = await _run(view="libraries")
+    rows = findings[1:]
+    assert len(rows) == 2  # tools / bin are different texts
+    files = [
+        _folder("users\\ada.lovelace\\x", 3, 4),
+        _folder("users/grace.hopper/x", 5, 6),
+    ]
+    with respx.mock as router:
+        _mock_q(router, {"openssl_sets": SETS, "openssl_files": files})
+        findings = await _run(view="libraries")
+    rows = findings[1:]
+    assert len(rows) == 1
+    ev = _ev(rows[0])
+    assert ev["folder"] == "user profile/x"
+    assert ev["files"] == "10"
+    assert ev["devices"] == "at least 5"
+
+
+def test_safe_folder_never_returns_an_account_name():
+    for raw in (r"c:\users\ada.lovelace\tools", "C:/Users/ada.lovelace/x",
+                r"d:\data\users\ada.lovelace\openssl"):
+        out = _safe_folder(raw)
+        assert "ada.lovelace" not in out
+        assert out.startswith("user profile/")
+    assert _safe_folder("") == "path not classified"
+    assert _safe_folder("program files/vendor tool") == "program files/vendor tool"
+    assert _safe_folder("user profile/tools") == "user profile/tools"
+    assert "ada.lovelace" not in _safe_folder(r"c:\users\ada.lovelace")
+
+
+@pytest.mark.asyncio
+async def test_libraries_rows_pass_through_safe_folder():
+    files = [
+        {"Kind": "located", "Devices": 2, "Folder": "", "Files": 0},
+        _folder(r"c:\users\ada.lovelace\tools", 2, 2),
+        _folder("", 1, 1),
+    ]
+    with respx.mock as router:
+        _mock_q(router, {"openssl_sets": SETS, "openssl_files": files})
+        findings = await _run(view="libraries")
+    text = json.dumps([f.model_dump() for f in findings], default=str)
+    assert "ada.lovelace" not in text
+    assert "OpenSSL 1.x copy in: user profile/tools" in text
+    assert "OpenSSL 1.x copy in: path not classified" in text
+
+
+@pytest.mark.asyncio
+async def test_libraries_cut_sets_read_at_least_and_rows_are_bounded():
+    sets = [_set("Windows11", "1.1.1k", 1) for _ in range(_BOUND)]
+    files = [{"Kind": "located", "Devices": 3, "Folder": "", "Files": 0}] + [
+        _folder(f"program files/tool{i:02d}", 3, 3) for i in range(8)]
+    with respx.mock as router:
+        _mock_q(router, {"openssl_sets": sets, "openssl_files": files})
+        findings = await _run(view="libraries", limit=3)
+    ev = _ev(findings[0])
+    assert ev["sets_complete"] == "no"
+    assert ev["devices_with_1x"] == f"at least {_BOUND}"
+    assert "at least" in findings[0].title
+    assert len(findings) == 1 + 3 + 1
+    assert "Showing 3 of 8" in findings[-1].title
+
+
+@pytest.mark.asyncio
+async def test_libraries_and_platforms_failures_are_findings():
+    for view, query, table in (("libraries", "openssl_sets", "DeviceTvmSoftwareInventory"),
+                               ("platforms", "platform_builds", "DeviceInfo")):
+        with respx.mock as router:
+            _mock_q(router, {query: 400})
+            findings = await _run(view=view)
+        assert len(findings) == 1
+        assert findings[0].title == (
+            f"Defender cryptography inventory: the {view} view could not be read")
+        action = findings[0].recommended_action.summary
+        assert table in action and "none found" in action and "nope" in action
+        with respx.mock as router:
+            _mock_q(router, {query: 403})
+            findings = await _run(view=view)
+        assert "ThreatHunting.Read.All" in json.dumps(findings[0].model_dump(), default=str)
+
+
+def test_files_query_and_code_agree_on_what_is_1x():
+    q = _QUERIES["openssl_files"]
+    assert 'replace_regex(SoftwareVersion, @"^\\d+:", "")' in q
+    assert "< 3" in q
+    assert _openssl_class("1:2.9") == "old" and _openssl_class("3.0") == "mid"
+
+
+def test_platform_class_table():
+    for name in ("Windows10", "Windows10WVD", "WindowsServer2016", "WindowsServer2019",
+                 "Windows7", "Windows8", "Windows8.1", "WindowsServer2008",
+                 "WindowsServer2008R2", "WindowsServer2012", "WindowsServer2012R2",
+                 "windows10", "WINDOWSSERVER2019"):
+        assert _platform_class(name, "") == "no_tls13", name
+    assert _platform_class("WindowsServer2022", "") == "tls13_no_hybrid"
+    assert _platform_class("WindowsServer2025", "") == "hybrid_capable"
+    for name in ("Windows11", "Windows11WVD", "windows11"):
+        assert _platform_class(name, "26100") == "hybrid_capable"
+        assert _platform_class(name, "27000") == "hybrid_capable"
+        assert _platform_class(name, "26099") == "tls13_no_hybrid"
+        assert _platform_class(name, "1") == "tls13_no_hybrid"
+        assert _platform_class(name, "") == "not_classified"
+        assert _platform_class(name, "0") == "not_classified"
+        assert _platform_class(name, "abc") == "not_classified"
+    assert _platform_class("Windows", "26100") == "not_classified"
+    assert _platform_class("Linux", "") == "not_classified"
+    assert _platform_class("macOS", "14") == "not_classified"
+
+
+def _b(os_platform, build, devices, facing):
+    return {"OSPlatform": os_platform, "Build": build, "Devices": devices,
+            "InternetFacing": facing}
+
+
+BUILDS = [
+    _b("Windows11", "26100", 100, 4),
+    _b("Windows11", "22631", "300", "10"),
+    _b("Windows10", "19045", 50, 5),
+    _b("WindowsServer2025", "26100", 8, 1),
+    _b("WindowsServer2022", "20348", 20, 2),
+    _b("Linux", "", 12, 3),
+    _b("Windows11", "", 2, 0),
+]
+
+
+@pytest.mark.asyncio
+async def test_platforms_summary_and_internet_facing_counts():
+    with respx.mock as router:
+        _mock_q(router, {"platform_builds": BUILDS})
+        findings = await _run(view="platforms")
+    summary = findings[0]
+    ev = _ev(summary)
+    assert [e.key for e in summary.evidence] == [
+        "part", "devices_seen", "no_tls13", "tls13_no_hybrid", "hybrid_capable",
+        "not_classified", "internet_facing_no_tls13", "internet_facing_tls13_no_hybrid",
+        "internet_facing_hybrid_capable", "internet_facing_not_classified",
+        "hybrid_note", "builds_complete",
+    ]
+    assert summary.title == (
+        "Operating systems: 50 of 492 devices cannot use TLS 1.3; "
+        "108 can use hybrid key exchange once it is turned on")
+    assert ev["devices_seen"] == "492"
+    assert ev["no_tls13"] == "50"
+    assert ev["tls13_no_hybrid"] == "320"
+    assert ev["hybrid_capable"] == "108"
+    assert ev["not_classified"] == "14"
+    assert ev["internet_facing_no_tls13"] == "5"
+    assert ev["internet_facing_tls13_no_hybrid"] == "12"
+    assert ev["internet_facing_hybrid_capable"] == "5"
+    assert ev["internet_facing_not_classified"] == "3"
+    assert ev["hybrid_note"] == (
+        "hybrid groups are off by default and need a cumulative update this inventory "
+        "does not check")
+    assert ev["builds_complete"] == "yes"
+
+
+@pytest.mark.asyncio
+async def test_platforms_rows_name_the_class():
+    with respx.mock as router:
+        _mock_q(router, {"platform_builds": BUILDS})
+        findings = await _run(view="platforms")
+    rows = findings[1:]
+    assert [r.title for r in rows] == [
+        "Windows11 build 22631: TLS 1.3, no hybrid groups",
+        "Windows11 build 26100: hybrid-capable",
+        "Windows10 build 19045: no TLS 1.3",
+        "WindowsServer2022 build 20348: TLS 1.3, no hybrid groups",
+        "Linux build not reported: not classified",
+        "WindowsServer2025 build 26100: hybrid-capable",
+        "Windows11 build not reported: not classified",
+    ]
+    assert [e.key for e in rows[0].evidence] == [
+        "platform", "build", "class", "devices", "internet_facing"]
+    assert _ev(rows[0]) == {"platform": "Windows11", "build": "22631",
+                            "class": "TLS 1.3, no hybrid groups", "devices": "300",
+                            "internet_facing": "10"}
+    assert rows[0].entity is None and rows[0].severity.value == "info"
+
+
+@pytest.mark.asyncio
+async def test_platforms_cut_reads_at_least_and_odd_rows_do_not_raise():
+    rows = [_b("Windows10", str(i), 1, 0) for i in range(_BOUND)]
+    rows[0] = {"OSPlatform": None, "Build": None, "Devices": "x", "InternetFacing": None}
+    with respx.mock as router:
+        _mock_q(router, {"platform_builds": rows})
+        findings = await _run(view="platforms", limit=2)
+    ev = _ev(findings[0])
+    assert ev["builds_complete"] == "no"
+    assert ev["no_tls13"] == f"at least {_BOUND - 1}"
+    assert len(findings) == 1 + 2 + 1

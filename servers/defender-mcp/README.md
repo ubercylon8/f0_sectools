@@ -22,7 +22,11 @@ three views: `certificates` (weak, SHA-1 and long-lived certificates on Windows 
 `libraries` (OpenSSL copies by version) and `platforms` (operating systems by the TLS they
 can negotiate). The `certificates` view needs Defender Vulnerability Management (the
 `DeviceTvmCertificateInfo` table); without it the tool says so rather than reporting none found.
-Only `certificates` is implemented so far.
+The `libraries` view counts devices by the OpenSSL versions they hold (1.x, 3.0 to 3.4, 3.5 or
+later) and lists the folders where 1.x copies sit; paths under a user profile never carry the
+account name. The `platforms` view counts devices by the TLS their operating system can
+negotiate (no TLS 1.3, TLS 1.3 without hybrid groups, hybrid-capable, not classified), with the
+internet-facing count for each; whether hybrid groups are switched on is not checked.
 
 Every tool returns `f0_sectools_core` findings and is **permission-aware**: if a
 permission is not granted, the tool returns a posture finding naming the missing
