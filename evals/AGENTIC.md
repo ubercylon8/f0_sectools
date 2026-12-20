@@ -968,13 +968,28 @@ count that depends on it reads `not computed`); and a response of the wrong shap
 was read as an empty list, so "could not read" became "zero hosts" (it is now
 `not read`).
 
-**Checked on a live tenant so far** (read-only, on the operator's go-ahead, before
-the tools were written; no tenant data is in this repository): the shape of the
-three Defender tables and of Tenable's host list for a plugin, and that the five
-fixed queries answer unchanged with the columns the code reads, none at the
-5,000-group bound. The finished tools have not been run against a live tenant; the
-smoke scripts' `--crypto-shape` mode, which prints no title, name or figure, is
-there for that.
+**Checked on a live tenant** (read-only, on the operator's go-ahead; no tenant
+data is in this repository). Before the tools were written: the shape of the three
+Defender tables and of Tenable's host list for a plugin, and that the five fixed
+queries answer unchanged with the columns the code reads. After the review's
+fixes, on 2026-12-20: both smoke scripts in `--crypto-shape` mode, which prints
+each finding's type and the kind of each evidence value (number, `at least`,
+`not read`, `not computed`, text) and no title, name or figure.
+
+- All three Defender views and the Tenable tool returned their summary, and every
+  count in all four summaries is a plain number: no query was cut, no list was
+  unread, nothing was `not computed`.
+- Each call returned a full page of rows and the note that says more are
+  available, with a total.
+- The certificate summary named five algorithm and key-size pairs. Some rows of
+  the `platforms` view carry a build that is not a number, and the tool classed
+  them without error.
+- Seven Tenable lists, read one after another, took a few seconds on this tenant.
+
+What that run could not settle, because the shape mode prints no values: whether
+`devices_with_1x_located` is at most `devices_with_1x`; whether OpenSSL appears
+under a third software name; and what Tenable answers for a plugin with no hosts
+(every check returned a number, and the mode does not say whether one was zero).
 
 **Known limits.**
 
@@ -984,11 +999,12 @@ there for that.
   source code, cloud key services or network gear is seen.
 - The `platforms` view is built-in Windows TLS by build. It does not check whether
   hybrid key exchange is turned on, and says so.
-- Open until the live run: what Tenable answers for a plugin with no hosts; what
-  an unlicensed tenant answers for the certificate table; whether Tenable's 5,000
-  cap counts hosts or entries (the tool treats either as a cut).
-- Seven Tenable lists are read one after another; how long that takes on a large
-  tenant is not measured.
+- Still open after the live run: what Tenable answers for a plugin with no hosts;
+  what an unlicensed tenant answers for the certificate table; whether Tenable's
+  5,000 cap counts hosts or entries (the tool treats either as a cut). No list on
+  the tenant checked was near the cap.
+- Seven Tenable lists are read one after another; how long that takes on a tenant
+  with lists near the cap is not measured.
 - Not measured: an answer scenario where a list is cut or unread, so no model has
   been scored on carrying `at least` or `not computed` into its answer.
 - The Inkling routing losses above.
