@@ -2,7 +2,7 @@
 
 # `f0-defender` tool reference
 
-Module `f0_defender_mcp.server` · **8 tools** (6 read + 2 gated write) · [server README](../../../servers/defender-mcp/README.md)
+Module `f0_defender_mcp.server` · **9 tools** (7 read + 2 gated write) · [server README](../../../servers/defender-mcp/README.md)
 
 > 🔒 Gated write tools require the platform write flag **and** a per-action human confirmation — see the [security model](../../explanation/security-model.md#gated-write-actions).
 
@@ -116,7 +116,18 @@ custom KQL.
 | `indicator` | `string` | `""` |
 | `time_window_hours` | `integer` | `24` |
 
-Used by skills: [`defender-threat-hunt`](../../../skills/defender/threat-hunt/SKILL.md), [`investigate-lc-endpoint`](../../../skills/limacharlie/endpoint-investigation/SKILL.md), [`limacharlie-threat-hunt`](../../../skills/limacharlie/threat-hunt/SKILL.md), [`data-source-coverage`](../../../skills/sentinel/data-source-coverage/SKILL.md)
+Used by skills: [`inventory-cryptography`](../../../skills/cross-platform/cryptography-inventory/SKILL.md), [`defender-threat-hunt`](../../../skills/defender/threat-hunt/SKILL.md), [`investigate-lc-endpoint`](../../../skills/limacharlie/endpoint-investigation/SKILL.md), [`limacharlie-threat-hunt`](../../../skills/limacharlie/threat-hunt/SKILL.md), [`data-source-coverage`](../../../skills/sentinel/data-source-coverage/SKILL.md)
+
+## `get_cryptography_inventory`
+
+Cryptography inventory from Defender device data, for post-quantum planning. `view` picks one: certificates on Windows devices (weak, SHA-1, still valid past 2030), OpenSSL copies by version, or operating systems by the TLS they can negotiate. The first finding is the summary with the counts. This is current state, not events: to search activity in a time window use hunt.
+
+| Parameter | Type | Default |
+|---|---|---|
+| `view` | `"certificates"` \| `"libraries"` \| `"platforms"` | *(required)* |
+| `limit` | `integer` | `25` |
+
+Used by skills: [`inventory-cryptography`](../../../skills/cross-platform/cryptography-inventory/SKILL.md)
 
 ## `isolate_host` 🔒 *(gated write)*
 

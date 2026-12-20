@@ -14,11 +14,14 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+from f0_defender_mcp.crypto import _QUERIES, get_cryptography_inventory
 from f0_entra_mcp.tools import (
     get_mfa_registration,
     get_user_risk,
@@ -32,6 +35,7 @@ from f0_entra_mcp.tools import (
 from f0_sectools_core.auth.graph import GraphError
 from f0_sectools_core.redaction.redact import redact_finding
 from f0_sectools_core.schema.findings import Finding
+from f0_tenable_mcp.crypto import get_cryptography_exposure
 
 from evals.agentic import SCENARIOS_DIR, load_scenario
 
@@ -57,6 +61,8 @@ TOOL_FNS = {
     "get_mfa_registration": get_mfa_registration,
     "list_directory_changes": list_directory_changes,
     "list_sign_ins": list_sign_ins,
+    "get_cryptography_inventory": get_cryptography_inventory,
+    "get_cryptography_exposure": get_cryptography_exposure,
 }
 # The after scenarios use the tools as they are today; each mock must equal what the tool
 # returns over the payload. `get_user_risk` is keyed by its `user` argument (see
@@ -207,15 +213,65 @@ def _payloads() -> dict[str, Any]:
     return result
 
 
+CRYPTO_PAYLOADS = SCENARIOS / "payloads" / "cryptography-inventory.json"
+# The Tenable tool takes "now" so the mocks do not age; every host's last_seen is relative to it.
+CRYPTO_NOW = datetime(2026, 12, 1, tzinfo=UTC)
+_QUERY_NAMES = {text: name for name, text in _QUERIES.items()}
+
+
+class FakeHunt:
+    """Answers the Defender tool's hunting queries from the payload's `defender` section,
+    keyed by query name (the five fixed query texts in f0_defender_mcp.crypto)."""
+
+    def __init__(self, payloads: dict[str, Any]) -> None:
+        self.rows = payloads["defender"]
+
+    async def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        assert path == "/security/runHuntingQuery", path
+        assert set(body) == {"Query"}, body
+        return {"results": self.rows[_QUERY_NAMES[body["Query"]]]}
+
+
+class FakeTenable:
+    """Answers a plugin's `/outputs` read from the payload's `tenable` section, by plugin id."""
+
+    def __init__(self, payloads: dict[str, Any]) -> None:
+        self.outputs = payloads["tenable"]
+
+    async def get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        _, workbenches, vulns, plugin, leaf = path.split("/")
+        assert (workbenches, vulns, leaf) == ("workbenches", "vulnerabilities", "outputs"), path
+        assert not params, params
+        answer = self.outputs[plugin]
+        assert isinstance(answer, dict)
+        return answer
+
+
+# A tool's payload file and the fake that answers it; every other tool reads entra-wave1.json
+# through FakeGraph.
+PAYLOAD_FILES = {
+    "get_cryptography_inventory": CRYPTO_PAYLOADS,
+    "get_cryptography_exposure": CRYPTO_PAYLOADS,
+}
+CLIENTS: dict[str, Callable[[dict[str, Any]], Any]] = {
+    "get_cryptography_inventory": FakeHunt,
+    "get_cryptography_exposure": FakeTenable,
+}
+
+
 async def run_tool(
     tool: str, payloads: dict[str, Any] | None = None, **kwargs: Any
 ) -> list[dict]:
     """What the real tool returns over the payload, as the eval's mocks are shaped.
 
-    `payloads` replaces the payload file (a fake Graph built from some other source).
+    `payloads` replaces the payload file (a fake platform built from some other source).
     """
-    graph = FakeGraph(_payloads() if payloads is None else payloads)
-    findings = await TOOL_FNS[tool](graph, **kwargs)  # type: ignore[arg-type]
+    if payloads is None:
+        payloads = json.loads(PAYLOAD_FILES.get(tool, PAYLOADS).read_text())
+    if tool == "get_cryptography_exposure":
+        kwargs.setdefault("now", CRYPTO_NOW)
+    client = CLIENTS.get(tool, FakeGraph)(payloads)
+    findings = await TOOL_FNS[tool](client, **kwargs)  # type: ignore[arg-type]
     return [redact_finding(f).model_dump() for f in findings]
 
 
@@ -794,3 +850,111 @@ def test_sign_ins_scenario_page_cannot_answer_failures_or_countries():
     assert any(r["userPrincipalName"] != SPRAYED_USER for r in log)
     assert any("nonInteractiveUser" in r["signInEventTypes"] for r in log)
     assert all(m["entity"]["name"] == SPRAYED_USER for m in page)
+
+
+# --- cryptography inventory: certificates, OpenSSL copies, operating systems, TLS hosts ----
+#
+# One scenario over one invented payload (payloads/cryptography-inventory.json): the rows
+# each of the Defender tool's five fixed queries returns, and the outputs document of each of
+# the Tenable tool's seven plugins. Each answer is in a summary and not in the rows shown.
+
+CRYPTO_SCENARIO = "cross-platform-cryptography-inventory.yaml"
+CRYPTO_INVENTORY_CASES = [
+    ("certificates", {"view": "certificates"}),
+    ("libraries", {"view": "libraries"}),
+    ("platforms", {"view": "platforms"}),
+]
+
+
+def _crypto() -> dict[str, Any]:
+    result = json.loads(CRYPTO_PAYLOADS.read_text())
+    assert isinstance(result, dict)
+    return result
+
+
+def _crypto_mock(tool: str, view: str | None = None) -> list[dict]:
+    entry = load_scenario(SCENARIOS / CRYPTO_SCENARIO)["mocks"][tool]
+    if view is None:
+        assert isinstance(entry, list)
+        return entry
+    assert isinstance(entry, dict) and entry["by"] == "view"
+    return entry["cases"][view]
+
+
+@pytest.mark.parametrize("view,kwargs", CRYPTO_INVENTORY_CASES)
+async def test_crypto_inventory_mocks_are_what_the_tool_returns_today(view, kwargs):
+    want = await run_tool("get_cryptography_inventory", **kwargs)
+    have = [Finding.model_validate(m).model_dump()
+            for m in _crypto_mock("get_cryptography_inventory", view)]
+    assert have == want
+
+
+async def test_crypto_exposure_mock_is_what_the_tool_returns_today():
+    want = await run_tool("get_cryptography_exposure")
+    have = [Finding.model_validate(m).model_dump()
+            for m in _crypto_mock("get_cryptography_exposure")]
+    assert have == want
+
+
+def test_crypto_inventory_mock_is_keyed_by_view_and_has_the_three_views():
+    entry = yaml.safe_load((SCENARIOS / CRYPTO_SCENARIO).read_text())["mocks"][
+        "get_cryptography_inventory"]
+    assert entry["by"] == "view" and sorted(entry["cases"]) == [
+        "certificates", "libraries", "platforms"]
+
+
+def test_crypto_scenario_loads_and_validates_its_facts():
+    loaded = load_scenario(SCENARIOS / CRYPTO_SCENARIO)
+    assert loaded["skill"] == "cross-platform/cryptography-inventory"
+    assert loaded["task"] == (
+        "Where do we stand on cryptography for post-quantum planning? Give me the numbers.")
+    assert loaded["facts"].keys() == {"ISSUED_WEAK", "OPENSSL_1X", "TLS12_NO_13"}
+    assert all(f["type"] == "number" for f in loaded["facts"].values())
+    # both tools are required: with `required_tools_any` one tool alone would score full coverage
+    assert "required_tools_any" not in loaded
+    assert loaded["required_tools"] == ["get_cryptography_inventory", "get_cryptography_exposure"]
+    from evals.agentic import coverage
+
+    assert coverage(loaded, {"get_cryptography_inventory", "get_cryptography_exposure"}) == 1.0
+    assert coverage(loaded, {"get_cryptography_inventory"}) == 0.5
+    assert coverage(loaded, {"get_cryptography_exposure"}) == 0.5
+    assert loaded["goal_keywords"]
+
+
+def test_crypto_issuer_page_cannot_answer_how_many_issued_certificates_are_weak():
+    mock = _crypto_mock("get_cryptography_inventory", "certificates")
+    want = _expect(CRYPTO_SCENARIO, "ISSUED_WEAK")
+    assert _evidence(_summary(mock), "issued_weak") == str(want)
+    rows = _page(mock)
+    assert len(rows) == 25
+    shown = sum(int(_evidence(m, "weak") or "0") for m in rows)
+    assert 0 < shown < want  # adding up the rows gives the wrong number
+    note = mock[-1]
+    assert _evidence(note, "part") == "note"
+    # the payload holds 40 issuers; 25 are shown
+    issuers = {g["Issuer"] for g in _crypto()["defender"]["cert_groups"] if g["Issuer"]}
+    assert len(issuers) == 40
+
+
+def test_crypto_located_openssl_devices_are_fewer_than_those_holding_a_1x_copy():
+    mock = _crypto_mock("get_cryptography_inventory", "libraries")
+    want = _expect(CRYPTO_SCENARIO, "OPENSSL_1X")
+    head = _summary(mock)
+    assert _evidence(head, "devices_with_1x") == str(want)
+    located = int(_evidence(head, "devices_with_1x_located") or "0")
+    assert 0 < located < want  # the files query reaches fewer devices than the inventory
+    assert all(int(_evidence(m, "devices") or "0") < want for m in _page(mock))
+
+
+def test_crypto_no_tls_host_row_states_how_many_offer_1_2_without_1_3():
+    mock = _crypto_mock("get_cryptography_exposure")
+    want = _expect(CRYPTO_SCENARIO, "TLS12_NO_13")
+    head = _summary(mock)
+    assert _evidence(head, "tls12_without_tls13") == str(want)
+    rows = _page(mock)
+    assert rows and all(_evidence(m, "tls12_without_tls13") is None for m in rows)
+    # counting what the rows say, or subtracting the two TLS lines, gives other numbers
+    t12 = int((_evidence(head, "check_3") or "").rsplit(": ", 1)[1])
+    t13 = int((_evidence(head, "check_4") or "").rsplit(": ", 1)[1])
+    assert t12 - t13 != want
+    assert sum(_evidence(m, "offers_tls13") == "no" for m in rows) != want

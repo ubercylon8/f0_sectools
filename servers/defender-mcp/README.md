@@ -15,6 +15,23 @@ explicitly enabled and human-confirmed.
 | `list_alerts` | `/security/alerts_v2` | `SecurityAlert.Read.All` |
 | `run_hunting_query` | `/security/runHuntingQuery` | `ThreatHunting.Read.All` |
 | `hunt` | `/security/runHuntingQuery` (guided — the server builds the KQL from a `category` + `indicator`) | `ThreatHunting.Read.All` |
+| `get_cryptography_inventory` | `/security/runHuntingQuery` (fixed queries; `view` picks `certificates`, `libraries` or `platforms`) | `ThreatHunting.Read.All` |
+
+`get_cryptography_inventory` gives current-state counts for post-quantum planning in
+three views: `certificates` (weak, SHA-1 and long-lived certificates on Windows devices),
+`libraries` (OpenSSL copies by version) and `platforms` (operating systems by the TLS they
+can negotiate). The `certificates` view needs the Defender Vulnerability Management add-on or
+standalone plan, or Defender for Servers Plan 2 (the `DeviceTvmCertificateInfo` table); without
+it the tool says so rather than reporting none found. The `libraries` view reads the software
+inventory, which is in the core plan; it counts devices by the OpenSSL versions they hold (1.x,
+3.0 to 3.4, 3.5 or later) and lists the folders where 1.x copies sit. A folder under a profile
+root it recognises (`Users`, `Documents and Settings` or `home`, in any case and with either
+slash) never carries the account name; a profile redirected to another folder is not
+recognised, so its folder row can then carry its second segment. The `platforms` view counts
+devices seen in the last seven days by the TLS their Windows build's built-in TLS can negotiate
+(no TLS 1.3, TLS 1.3 without hybrid groups, hybrid-capable, not classified), with the
+internet-facing count for each; applications that ship their own TLS library are not covered,
+and whether hybrid groups are switched on is not checked.
 
 Every tool returns `f0_sectools_core` findings and is **permission-aware**: if a
 permission is not granted, the tool returns a posture finding naming the missing

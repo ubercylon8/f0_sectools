@@ -3,11 +3,15 @@
 Usage:
     1. Copy servers/defender-mcp/.env.defender.example to ./.env.defender
        and fill in DEFENDER_TENANT_ID / DEFENDER_CLIENT_ID / DEFENDER_CLIENT_SECRET.
-    2. uv run python scripts/live_smoke_defender.py
+    2. uv run python scripts/live_smoke_defender.py [--crypto-shape]
 
 This calls each read tool against live Microsoft Graph and prints REDACTED
 findings. Secrets are never printed. A missing permission/license shows up as a
 posture finding (graceful degradation), not a crash.
+
+With --crypto-shape only get_cryptography_inventory runs (all three views) and nothing from
+the tenant is printed: per finding, its type, whether it is the summary, and each evidence
+key with the kind of its value (number, at-least, not-read, not-computed, text).
 """
 from __future__ import annotations
 
@@ -15,14 +19,13 @@ import argparse
 import asyncio
 import json
 
-from f0_defender_mcp import tools
+from crypto_shape import crypto_shape_lines
+from f0_defender_mcp import crypto, tools
 from f0_sectools_core.auth.config import PlatformConfig
 from f0_sectools_core.auth.env import load_platform_env
 from f0_sectools_core.auth.graph import GraphClient
 from f0_sectools_core.redaction.redact import redact_finding
 from f0_sectools_core.renderers import Persona, render_findings
-
-load_platform_env("defender")
 
 # A harmless, bounded hunting query to validate ThreatHunting.Read.All.
 SMOKE_KQL = "DeviceInfo | take 1"
@@ -38,8 +41,25 @@ def _show(label: str, findings, persona: str | None = None) -> None:
         print(render_findings(findings, persona))
 
 
-async def main(persona: str | None = None) -> None:
+
+async def crypto_shape(cfg: PlatformConfig) -> None:
+    async with GraphClient(cfg) as gc:
+        for view in ("certificates", "libraries", "platforms"):
+            try:
+                findings = await crypto.get_cryptography_inventory(gc, view)
+            except Exception as e:  # noqa: BLE001 — smoke test: report and continue
+                print(f"{view}: error {type(e).__name__}")
+                continue
+            for line in crypto_shape_lines(view, findings):
+                print(line)
+
+
+async def main(persona: str | None = None, shape: bool = False) -> None:
+    load_platform_env("defender")
     cfg = PlatformConfig.from_env("DEFENDER")  # raises clearly if creds missing
+    if shape:
+        await crypto_shape(cfg)
+        return
     print(f"Tenant {cfg.tenant_id[:8]}…  client {cfg.client_id[:8]}…  (secrets not shown)")
     async with GraphClient(cfg) as gc:
         for label, coro in [
@@ -99,5 +119,11 @@ if __name__ == "__main__":
         default=None,
         help="Also print findings rendered for this persona (raw JSON is always shown).",
     )
+    parser.add_argument(
+        "--crypto-shape",
+        action="store_true",
+        help="Run only get_cryptography_inventory and print the shape of its findings, "
+             "never a title, name or figure.",
+    )
     args = parser.parse_args()
-    asyncio.run(main(args.persona))
+    asyncio.run(main(args.persona, args.crypto_shape))

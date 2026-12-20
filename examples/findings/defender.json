@@ -1,20 +1,110 @@
-{
-  "schema_version": "1.0",
-  "source": "defender",
-  "finding_type": "incident",
-  "severity": "high",
-  "title": "Defender incident: Multi-stage attack on web-01 (3 correlated alerts)",
-  "entity": { "kind": "host", "id": "web-01", "name": "web-01.corp.local" },
-  "evidence": [
-    { "key": "alerts", "value": "3" },
-    { "key": "first_activity", "value": "2026-06-28T09:55:12Z" },
-    { "key": "classification", "value": "truePositive" }
-  ],
-  "recommended_action": {
-    "summary": "Triage the correlated alerts; isolate the host if activity is ongoing.",
-    "gated_action": "isolate_host",
-    "confidence": "medium"
+[
+  {
+    "schema_version": "1.0",
+    "source": "defender",
+    "finding_type": "incident",
+    "severity": "high",
+    "title": "Defender incident: Multi-stage attack on web-01 (3 correlated alerts)",
+    "entity": {
+      "kind": "host",
+      "id": "web-01",
+      "name": "web-01.corp.local"
+    },
+    "evidence": [
+      {
+        "key": "alerts",
+        "value": "3"
+      },
+      {
+        "key": "first_activity",
+        "value": "2026-06-28T09:55:12Z"
+      },
+      {
+        "key": "classification",
+        "value": "truePositive"
+      }
+    ],
+    "recommended_action": {
+      "summary": "Triage the correlated alerts; isolate the host if activity is ongoing.",
+      "gated_action": "isolate_host",
+      "confidence": "medium"
+    },
+    "references": [
+      {
+        "type": "mitre",
+        "id": "T1110",
+        "url": null
+      }
+    ],
+    "observed_at": "2026-06-28T10:00:00Z"
   },
-  "references": [ { "type": "mitre", "id": "T1110", "url": null } ],
-  "observed_at": "2026-06-28T10:00:00Z"
-}
+  {
+    "schema_version": "1.0",
+    "source": "defender",
+    "finding_type": "posture",
+    "severity": "info",
+    "title": "OpenSSL: 63 of 175 devices hold a 1.x copy; 14 hold only 3.5 or later",
+    "entity": {
+      "kind": "tenant",
+      "id": "defender"
+    },
+    "evidence": [
+      {
+        "key": "part",
+        "value": "summary"
+      },
+      {
+        "key": "devices_with_openssl",
+        "value": "175"
+      },
+      {
+        "key": "devices_with_1x",
+        "value": "63"
+      },
+      {
+        "key": "devices_with_3_0_to_3_4",
+        "value": "107"
+      },
+      {
+        "key": "devices_with_3_5_or_later",
+        "value": "14"
+      },
+      {
+        "key": "devices_only_3_5_or_later",
+        "value": "14"
+      },
+      {
+        "key": "devices_with_unread_version",
+        "value": "3"
+      },
+      {
+        "key": "devices_with_1x_located",
+        "value": "41"
+      },
+      {
+        "key": "platform_1",
+        "value": "Linux: 84 with OpenSSL, 21 of them with 1.x"
+      },
+      {
+        "key": "platform_2",
+        "value": "Windows11: 52 with OpenSSL, 12 of them with 1.x"
+      },
+      {
+        "key": "platform_3",
+        "value": "Windows10: 24 with OpenSSL, 21 of them with 1.x"
+      },
+      {
+        "key": "platform_4",
+        "value": "WindowsServer2019: 9 with OpenSSL, 9 of them with 1.x"
+      },
+      {
+        "key": "platform_5",
+        "value": "WindowsServer2022: 6 with OpenSSL, 0 of them with 1.x"
+      },
+      {
+        "key": "sets_complete",
+        "value": "yes"
+      }
+    ]
+  }
+]

@@ -3,11 +3,15 @@
 Usage:
     1. Copy servers/tenable-mcp/.env.tenable.example to ./.env.tenable and fill in
        TENABLE_ACCESS_KEY and TENABLE_SECRET_KEY.
-    2. uv run python scripts/live_smoke_tenable.py [--persona ciso]
+    2. uv run python scripts/live_smoke_tenable.py [--persona ciso] [--crypto-shape]
 
 Calls each read tool against live Tenable and prints REDACTED findings. Secrets are
 never printed. Auth / permission / rate-limit issues show up as posture findings
 (graceful degradation), not crashes.
+
+With --crypto-shape only get_cryptography_exposure runs and nothing from the instance is
+printed: per finding, its type, whether it is the summary, and each evidence key with the
+kind of its value (number, at-least, not-read, not-computed, text).
 """
 from __future__ import annotations
 
@@ -15,14 +19,13 @@ import argparse
 import asyncio
 import json
 
+from crypto_shape import crypto_shape_lines
 from f0_sectools_core.auth.config import TenableConfig
 from f0_sectools_core.auth.env import load_platform_env
 from f0_sectools_core.redaction.redact import redact_finding
 from f0_sectools_core.renderers import Persona, render_findings
-from f0_tenable_mcp import tools
+from f0_tenable_mcp import crypto, tools
 from f0_tenable_mcp.client import TenableClient
-
-load_platform_env("tenable")
 
 
 def _show(label: str, findings, persona: str | None = None) -> None:
@@ -36,8 +39,20 @@ def _show(label: str, findings, persona: str | None = None) -> None:
         print(render_findings(findings, persona))
 
 
-async def main(persona: str | None = None) -> None:
+
+async def main(persona: str | None = None, shape: bool = False) -> None:
+    load_platform_env("tenable")
     cfg = TenableConfig.from_env()  # raises clearly if creds missing
+    if shape:
+        async with TenableClient(cfg) as tio:
+            try:
+                findings = await crypto.get_cryptography_exposure(tio)
+            except Exception as e:  # noqa: BLE001 — smoke test: report and continue
+                print(f"exposure: error {type(e).__name__}")
+                return
+        for line in crypto_shape_lines("exposure", findings):
+            print(line)
+        return
     print(f"Instance {cfg.base_url}  (api keys not shown)")
     async with TenableClient(cfg) as tio:
         # get an asset id for the per-asset call from the asset list
@@ -85,5 +100,11 @@ if __name__ == "__main__":
         default=None,
         help="Also print findings rendered for this persona (raw JSON is always shown).",
     )
+    parser.add_argument(
+        "--crypto-shape",
+        action="store_true",
+        help="Run only get_cryptography_exposure and print the shape of its findings, "
+             "never a title, name or figure.",
+    )
     args = parser.parse_args()
-    asyncio.run(main(args.persona))
+    asyncio.run(main(args.persona, args.crypto_shape))

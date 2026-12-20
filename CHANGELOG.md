@@ -7,8 +7,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Cryptography inventory for post-quantum planning** (two read tools and a skill;
+  Defender goes from eight tools to nine, Tenable from seven to eight, the library
+  to 69). Both lead with a summary whose counts cover everything read, not the rows
+  after it; a count from a cut list reads `at least N`, and one that needs a list
+  that was not read or is cut reads `not computed`. Neither returns a verdict or a score.
+  - **`get_cryptography_inventory`** (Defender) — `view` picks one of three:
+    `certificates` (weak, SHA-1, expired and valid-past-2030 certificates by issuer,
+    from the local-machine stores of Windows devices that report to Defender
+    Vulnerability Management), `libraries` (OpenSSL copies by version, with the
+    folders that hold a 1.x copy) or `platforms` (devices seen in the last seven days
+    by the TLS their Windows build's built-in TLS can negotiate). A path under a
+    profile root it recognises (`Users`, `Documents and Settings`, `home`) never
+    returns the account name. Needs `ThreatHunting.Read.All`; the `certificates` view
+    also needs the Defender Vulnerability Management add-on or standalone plan, or
+    Defender for Servers Plan 2. The software inventory behind `libraries` is in the
+    core plan, and `platforms` reads `DeviceInfo`, which comes with Microsoft Defender
+    for Endpoint.
+  - **`get_cryptography_exposure`** (Tenable) — fresh hosts per weak-cryptography
+    plugin (TLS 1.0 and 1.1 offered, TLS 1.2 and 1.3 offered, short RSA keys, weak
+    certificate hashes, weak SSH key exchange), counted from the whole host list of
+    each plugin and not from a page. `max_age_days` leaves out hosts not seen
+    recently; plugin output text is never returned.
+  - **Skill `inventory-cryptography`** — four calls, reported under storage, runtime
+    and network (code is not covered), with what the inventory does not see stated
+    at the end. A scenario in the agentic eval holds the three counts a model gets
+    wrong when it adds up rows.
 - **Three Entra tools for identity depth** (the server goes from five tools to eight;
-  the library has 67). All three lead with a summary whose counts cover everything
+  67 in the library at that point). All three lead with a summary whose counts cover everything
   read. They need the application permission `AuditLog.Read.All` on the Entra app
   registration (a new requirement for this server; the server README lists it per
   tool); without it each returns the standard permission-missing finding.
@@ -220,6 +246,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   evidence of `get_incident`.
 
 ### Fixed
+- **`list_vulnerability_assets` returned only the first character of a host's address
+  and domain name** when the platform sent them as text and not as a list. It now
+  returns the whole text.
 - **`get_user_risk` keeps its answer when its re-check fails** — when the read by
   sign-in name found no risk record and the follow-up read by object id failed, the
   tool reported a missing permission that had just worked, or raised. It now says no

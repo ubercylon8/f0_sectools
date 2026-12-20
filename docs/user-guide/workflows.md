@@ -366,6 +366,20 @@ inventory: it shows what is present and configured, not what an agent did.
 The skill answers with `list_endpoint_agents` with `risk` `auto_approve`;
 servers sort first. Only devices onboarded to Defender appear.
 
+## Cryptography inventory (CISO / security engineer) — post-quantum planning
+
+> **Prompt:** "Where do we stand on cryptography for post-quantum planning? Give
+> me the numbers."
+
+The `inventory-cryptography` skill makes four calls, one at a time: Defender's
+`get_cryptography_inventory` with `view` set to `certificates`, then `libraries`,
+then `platforms`, and Tenable's `get_cryptography_exposure`. It reports each
+summary's counts under storage (certificates), runtime (OpenSSL copies and
+operating-system builds) and network (what Tenable scans), says that code is not
+covered, and gives no verdict or score. Counts come from each summary finding,
+not from adding up rows, and `at least`, `not read` and `not computed` are
+reported in those words. The skill ends with what the inventory does not see.
+
 ## Cross-platform incident triage (SOC analyst / threat hunter)
 
 > **Prompt:** "Triage this Defender incident and give me the full picture."

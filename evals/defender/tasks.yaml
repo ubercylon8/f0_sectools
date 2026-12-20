@@ -89,3 +89,28 @@
 - prompt: "Which of our devices did ada.lovelace log on to in the last day?"
   expect_tool: hunt  # NOT f0-entra.list_sign_ins: logons on devices, not cloud sign-ins
   expect_args: { category: logon }
+
+- prompt: "How many of our certificates are signed with SHA-1 or have short keys?"
+  expect_tool: get_cryptography_inventory
+  expect_args: { view: certificates }
+
+- prompt: "Give me the certificate inventory for post-quantum planning."
+  expect_tool: get_cryptography_inventory
+  expect_args: { view: certificates }
+
+- prompt: "Which devices still have OpenSSL 1.x, and where does it sit?"
+  expect_tool: get_cryptography_inventory
+  expect_args: { view: libraries }
+
+- prompt: "How many of our Windows machines cannot negotiate TLS 1.3?"
+  expect_tool: get_cryptography_inventory
+  expect_args: { view: platforms }
+
+# Confusers for the cryptography tool: each stays on its old tool.
+- prompt: "Any outbound connections to tls.badhost.example in the last day?"
+  expect_tool: hunt  # NOT get_cryptography_inventory: activity in a window, not current state
+  expect_args: { category: network }
+  expect_args_contains: { indicator: tls.badhost.example }
+
+- prompt: "Was there an alert about an expired certificate this week?"
+  expect_tool: list_alerts  # NOT get_cryptography_inventory: an alert, not the certificate stores

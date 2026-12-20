@@ -23,3 +23,43 @@ c63fb2b6d3c1de0ab5ee62b5ce60051889282021:examples/transcripts/gated-run-test.md:
 # file now builds a low-entropy value so the pattern can't recur; this entry only
 # clears the historical commit, which gitleaks re-scans on every PR containing it.
 f77a9ab4359d9c914603e43229990518cdaf218a:scripts/test_agent_inventory.py:generic-api-key:16
+
+# Invented plugin-output text in the Tenable cryptography test, held in a variable
+# named `secret` to prove that plugin output never reaches a finding. Not a
+# credential. The live test now names the variable `banner`, so the pattern can't
+# recur; this entry only clears the historical commit, which gitleaks re-scans on
+# every PR containing it.
+189d9926f4bbdaa21c208a582a6da3514eccace5:servers/tenable-mcp/tests/test_crypto_exposure.py:generic-api-key:255
+
+# Evidence key NAMES in the cryptography-inventory eval scenario (`valid_past_2030`
+# on 25 issuer rows, `tls13_no_hybrid` once): a word with digits on the line after
+# `key:` reads as a generic API key. They are field names from the tool's output,
+# not credentials. The live file now writes those entries on one line as
+# `{key: ..., value: ...}`, which the rule does not match; these entries only clear
+# the historical commit, which gitleaks re-scans on every PR containing it.
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:116
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:134
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:152
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:170
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:188
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:206
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:224
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:242
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:260
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:278
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:296
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:314
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:332
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:350
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:368
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:386
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:404
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:422
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:440
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:458
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:476
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:494
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:512
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:530
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:548
+19a661b082eaac3ec1eba20139b37106464f27bf:evals/scenarios/cross-platform-cryptography-inventory.yaml:generic-api-key:683

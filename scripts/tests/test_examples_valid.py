@@ -24,6 +24,10 @@ def test_samples_exist():
 @pytest.mark.parametrize("path", SAMPLES, ids=lambda p: p.name)
 def test_sample_is_schema_valid(path):
     data = json.loads(path.read_text(encoding="utf-8"))
-    finding = Finding.model_validate(data)
-    assert finding.schema_version == "1.0"
-    assert finding.title
+    # A file holds one finding, or a list of them when a server has more than one worth showing.
+    samples = data if isinstance(data, list) else [data]
+    assert samples
+    for sample in samples:
+        finding = Finding.model_validate(sample)
+        assert finding.schema_version == "1.0"
+        assert finding.title

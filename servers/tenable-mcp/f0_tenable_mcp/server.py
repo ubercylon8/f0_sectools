@@ -14,7 +14,7 @@ from f0_sectools_core.redaction.redact import redact_finding
 from f0_sectools_core.schema.findings import Finding
 from mcp.server import MCPServer
 
-from . import tools
+from . import crypto, tools
 from .client import TenableClient
 
 load_platform_env("tenable")
@@ -113,6 +113,16 @@ async def list_scans(limit: int = 25) -> list[dict[str, Any]]:
     """Tenable scan inventory — each scan's status and last-run time (coverage freshness)."""
     async with _client() as tio:
         return _render(await tools.list_scans(tio, limit))
+
+
+@mcp.tool()
+@guarded_tool("tenable")
+async def get_cryptography_exposure(
+    max_age_days: int = 30, limit: int = 25
+) -> list[dict[str, Any]]:
+    """Cryptography exposure seen by Tenable's network scans, for post-quantum planning: hosts still offering TLS 1.0 or 1.1, hosts offering TLS 1.2 without 1.3, certificates with short keys or weak hashes, and weak SSH key exchange. Only hosts seen within `max_age_days` count. The first finding is the summary with the counts."""  # noqa: E501
+    async with _client() as tio:
+        return _render(await crypto.get_cryptography_exposure(tio, max_age_days, limit))
 
 
 def main() -> None:

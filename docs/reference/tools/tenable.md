@@ -2,7 +2,7 @@
 
 # `f0-tenable` tool reference
 
-Module `f0_tenable_mcp.server` · **7 tools** (all read-only) · [server README](../../../servers/tenable-mcp/README.md)
+Module `f0_tenable_mcp.server` · **8 tools** (all read-only) · [server README](../../../servers/tenable-mcp/README.md)
 
 ## `get_vulnerability_summary`
 
@@ -81,7 +81,7 @@ Use after list_top_vulnerabilities to see WHICH assets carry a finding.
 | `plugin_id` | `string` | *(required)* |
 | `limit` | `integer` | `25` |
 
-Used by skills: [`triage-host-vulnerabilities`](../../../skills/tenable/host-vulnerability-triage/SKILL.md)
+Used by skills: [`inventory-cryptography`](../../../skills/cross-platform/cryptography-inventory/SKILL.md), [`triage-host-vulnerabilities`](../../../skills/tenable/host-vulnerability-triage/SKILL.md)
 
 ## `list_scans`
 
@@ -92,3 +92,14 @@ Tenable scan inventory — each scan's status and last-run time (coverage freshn
 | `limit` | `integer` | `25` |
 
 Used by skills: [`review-exposure-posture`](../../../skills/tenable/exposure-posture-review/SKILL.md), [`review-scan-coverage`](../../../skills/tenable/scan-coverage-review/SKILL.md)
+
+## `get_cryptography_exposure`
+
+Cryptography exposure seen by Tenable's network scans, for post-quantum planning: hosts still offering TLS 1.0 or 1.1, hosts offering TLS 1.2 without 1.3, certificates with short keys or weak hashes, and weak SSH key exchange. Only hosts seen within `max_age_days` count. The first finding is the summary with the counts.
+
+| Parameter | Type | Default |
+|---|---|---|
+| `max_age_days` | `integer` | `30` |
+| `limit` | `integer` | `25` |
+
+Used by skills: [`inventory-cryptography`](../../../skills/cross-platform/cryptography-inventory/SKILL.md)
