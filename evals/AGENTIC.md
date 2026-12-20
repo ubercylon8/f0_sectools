@@ -1153,12 +1153,20 @@ exact, including a clean zero for an empty list (the summary now carries
 `device_list_matches_compliance_counts`); an unread list gave no reason; `days` of
 zero or less called every device stale.
 
-**Not yet checked on a live tenant.** `scripts/live_smoke_intune.py --shape` prints
-the kind of value in each summary field and yes/no answers, with no title, name or
-figure. It will settle what the invented fleet cannot: whether the device list and
-the platform's counts agree, whether any operating system other than Linux never
-reads as encrypted, whether devices carry a default or unreadable sync date, and
-how long the summary's read takes.
+**Checked on a live tenant** (read-only, on the operator's go-ahead, with
+`scripts/live_smoke_intune.py --shape`, which prints the kind of value in each
+summary field and yes/no answers; no tenant data is in this repository). Every new
+summary field held a plain number, with nothing cut and nothing unread. The device
+list was read whole and matched the platform's own compliance counts. No operating
+system other than Linux read "not encrypted" on all its devices, so the rule that
+only Linux is set apart held there. No device had a default or unreadable sync
+date. Every stale row carried its gaps and was older than the cutoff, and the stale
+note's total equalled the summary's stale count. The summary took under three
+seconds and the stale list under one.
+
+What one tenant cannot settle: a fleet larger than the cap, a tenant whose device
+list and compliance counts disagree, and an operating system that behaves as Linux
+does.
 
 **Known limits.** No tool lists unencrypted devices that are not stale, and no list
 pages past 100 rows; a tool for devices with several gaps was deferred until this

@@ -186,6 +186,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     device stale).
   - `scripts/live_smoke_intune.py --shape` prints the kind of value in each summary
     field and yes/no answers, with no title, name or figure from the tenant.
+  - Measured on two local models and shape-checked on a live tenant; see the wave 2
+    section of `evals/AGENTIC.md`.
 - **`list_conditional_access_policies` returns one page** — it takes `limit` (default
   25, maximum 100) and adds a "showing M of N" note when there are more policies. The
   summary still counts every policy. A caller that read every policy from this tool
