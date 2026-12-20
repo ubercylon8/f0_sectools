@@ -169,6 +169,7 @@ async def test_get_compliance_summary_counts():
             "compliantDeviceCount": 40, "nonCompliantDeviceCount": 5,
             "inGracePeriodCount": 2, "unknownDeviceCount": 3, "errorDeviceCount": 0,
             "conflictDeviceCount": 0, "notApplicableDeviceCount": 1}))
+        router.get(DEV).mock(return_value=httpx.Response(200, json={"value": []}))
         async with GraphClient(CFG) as gc:
             findings = await get_compliance_summary(gc)
     assert findings[0].finding_type.value == "posture"
@@ -250,7 +251,7 @@ def _params(router, path):
 @pytest.mark.asyncio
 async def test_managed_devices_disclose_truncation_via_next_link():
     # Live-probed: managedDevices echoes the PAGE size in @odata.count (3 rows ->
-    # count=3 on a 1507-device tenant), so a count that equals what we fetched
+    # count=3 on a tenant of over a thousand devices), so a count that equals what we fetched
     # must NOT be read as "that is everything". nextLink is the reliable signal.
     with respx.mock as router:
         _token(router)
@@ -319,13 +320,411 @@ async def test_configuration_profiles_ignore_a_page_echoing_count():
 
 
 @pytest.mark.asyncio
-async def test_stale_devices_disclose_truncation():
+async def test_stale_devices_read_past_the_first_page_and_disclose_truncation():
+    # The stale list is read whole (the platform cannot order it), so the next link is
+    # followed and the note states how many stale devices there are.
     with respx.mock as router:
         _token(router)
+        router.get(GRAPH + "/next").mock(return_value=httpx.Response(
+            200, json=_page([_device("OLD-3", last_sync="2019-01-01T00:00:00Z")])))
         router.get(DEV).mock(return_value=httpx.Response(
             200, json=_page([_device("OLD-1", last_sync="2020-01-01T00:00:00Z"),
                              _device("OLD-2", last_sync="2020-02-01T00:00:00Z")],
                             next_link=True)))
         async with GraphClient(CFG) as gc:
             findings = await list_stale_devices(gc, days=30, limit=2)
+    assert [f.entity.name for f in findings[:2]] == ["OLD-3", "OLD-1"]   # longest out first
+    assert findings[-1].title.startswith("Showing 2 of 3")
+
+
+# ---- Phase 3 wave 2: fleet counts in the summary, gaps on each row, stale worst first ----
+
+from f0_intune_mcp import tools as intune_tools  # noqa: E402
+
+SUMMARY = GRAPH + "/deviceManagement/deviceCompliancePolicyDeviceStateSummary"
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+SIX = {"compliantDeviceCount": 3, "nonCompliantDeviceCount": 2, "inGracePeriodCount": 0,
+       "unknownDeviceCount": 0, "errorDeviceCount": 0, "conflictDeviceCount": 0}
+
+
+def _at(days: int) -> str:
+    """A Graph timestamp `days` before the fixed NOW these tests pass to the tools."""
+    return (NOW - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _dev(name, *, os="Windows", compliance="compliant", encrypted=True, days=1,
+         owner="company", dev_id=None):
+    return {"id": dev_id or name.lower(), "deviceName": name, "operatingSystem": os,
+            "osVersion": "1", "complianceState": compliance, "isEncrypted": encrypted,
+            "managedDeviceOwnerType": owner, "lastSyncDateTime": _at(days),
+            "userPrincipalName": "ada@corp.example"}
+
+
+async def _summary(devices, *, dev_response=None, six=None):
+    with respx.mock as router:
+        _token(router)
+        router.get(SUMMARY).mock(return_value=httpx.Response(200, json=six or SIX))
+        router.get(DEV).mock(return_value=dev_response or httpx.Response(
+            200, json={"value": devices}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_compliance_summary(gc, now=NOW)
+    assert len(findings) == 1
+    return findings[0], {e.key: e.value for e in findings[0].evidence}
+
+
+def test_gaps_rule_names_each_gap_in_a_fixed_order():
+    cutoff = NOW - timedelta(days=30)
+    worst = _dev("A", encrypted=False, days=90, compliance="noncompliant")
+    assert intune_tools._gaps(worst, cutoff) == ("unencrypted", "stale", "noncompliant")
+    assert intune_tools._gaps(_dev("B"), cutoff) == ()
+    assert intune_tools._gaps(_dev("C", days=31), cutoff) == ("stale",)
+    assert intune_tools._gaps(_dev("D", days=29), cutoff) == ()
+    assert intune_tools._gaps(_dev("E", compliance="unknown"), cutoff) == ()
+
+
+def test_linux_and_a_missing_value_are_encryption_not_reported_never_unencrypted():
+    cutoff = NOW - timedelta(days=30)
+    linux = _dev("L", os="Linux", encrypted=False)
+    missing = _dev("M", encrypted=None)
+    assert intune_tools._encryption(linux) == "not reported"
+    assert intune_tools._encryption(missing) == "not reported"
+    assert intune_tools._encryption(_dev("W", encrypted=False)) == "unencrypted"
+    assert intune_tools._encryption(_dev("X", os="macOS", encrypted=True)) == "encrypted"
+    assert "unencrypted" not in intune_tools._gaps(linux, cutoff)
+    assert "unencrypted" not in intune_tools._gaps(missing, cutoff)
+
+
+def test_a_sync_date_without_a_zone_is_read_as_utc_and_does_not_raise():
+    cutoff = NOW - timedelta(days=30)
+    d = _dev("N")
+    d["lastSyncDateTime"] = "2020-01-01T00:00:00"
+    assert intune_tools._gaps(d, cutoff) == ("stale",)
+    d["lastSyncDateTime"] = "not a date"
+    assert intune_tools._gaps(d, cutoff) == ()
+
+
+@pytest.mark.asyncio
+async def test_summary_counts_come_from_the_whole_device_list():
+    devices = [
+        _dev("W1", encrypted=False, days=90, compliance="noncompliant"),   # all three
+        _dev("W2", encrypted=False, days=60),                               # unencrypted + stale
+        _dev("W3", days=45, compliance="noncompliant"),                     # stale + noncompliant
+        _dev("M1", os="macOS", encrypted=False),                            # unencrypted
+        _dev("W4"),
+    ]
+    finding, ev = await _summary(devices)
+    assert finding.evidence[0].key == "headline"          # the report reads the first pair
+    assert ev["devices_total"] == "5" and ev["devices_noncompliant"] == "2"
+    assert ev["device_list"] == "complete" and ev["devices_in_list"] == "5"
+    assert ev["device_list_matches_compliance_counts"] == "yes"
+    assert ev["stale_window_days"] == "30"
+    assert ev["devices_stale"] == "3"
+    assert ev["devices_unencrypted"] == "3"
+    assert ev["unencrypted_by_os"] == "Windows: 2, macOS: 1"
+    assert ev["devices_encryption_not_reported"] == "0"
+    assert ev["stale_and_unencrypted"] == "2"
+    assert ev["stale_and_noncompliant"] == "2"
+    assert ev["unencrypted_and_noncompliant"] == "1"
+    assert ev["all_three_gaps"] == "1"
+    assert ev["devices_with_two_or_more_gaps"] == "3"
+    assert ev["devices_without_sync_date"] == "0"
+    assert "3 unencrypted, 3 stale" in finding.title
+    assert finding.title.startswith("Intune device compliance: 3/5 compliant, 2 non-compliant")
+
+
+@pytest.mark.asyncio
+async def test_summary_puts_linux_under_not_reported_and_says_why():
+    devices = [_dev("L1", os="Linux", encrypted=False), _dev("L2", os="linux", encrypted=False),
+               _dev("W1", encrypted=False), _dev("W2")]
+    _, ev = await _summary(devices)
+    assert ev["devices_unencrypted"] == "1"
+    assert ev["unencrypted_by_os"] == "Windows: 1"
+    assert ev["devices_encryption_not_reported"] == "2"
+    assert "Linux" in ev["encryption_note"]
+
+
+@pytest.mark.asyncio
+async def test_summary_counts_two_devices_with_one_name_as_two():
+    devices = [_dev("SAME", encrypted=False, dev_id="id-1"),
+               _dev("SAME", encrypted=False, dev_id="id-2")]
+    _, ev = await _summary(devices)
+    assert ev["devices_unencrypted"] == "2" and ev["devices_in_list"] == "2"
+
+
+@pytest.mark.asyncio
+async def test_summary_says_at_least_when_the_device_list_is_cut(monkeypatch):
+    monkeypatch.setattr(intune_tools, "_DEVICE_CAP", 2)
+    devices = [_dev("W1", encrypted=False, days=90), _dev("W2", encrypted=False), _dev("W3")]
+    finding, ev = await _summary(devices)
+    assert ev["device_list"] == "cut at 2 devices"
+    assert ev["devices_in_list"] == "at least 2"
+    assert ev["devices_unencrypted"] == "at least 2"
+    assert ev["unencrypted_by_os"] == "Windows: at least 2"       # never an exact figure
+    assert ev["device_list_matches_compliance_counts"] == "not checked"
+    assert ev["devices_stale"] == "at least 1"
+    assert ev["stale_and_unencrypted"] == "at least 1"
+    assert ev["all_three_gaps"] == "at least 0"
+    assert "at least 2 unencrypted" in finding.title
+    assert ev["devices_total"] == "5"                     # the platform's own counts are whole
+
+
+@pytest.mark.asyncio
+async def test_summary_keeps_its_six_counts_when_the_device_list_cannot_be_read():
+    finding, ev = await _summary([], dev_response=httpx.Response(400, json={"error": {
+        "code": "BadRequest", "message": "no"}}))
+    assert ev["devices_total"] == "5" and ev["devices_noncompliant"] == "2"
+    assert ev["device_list"] == "not read (HTTP 400)"            # the status, never the message
+    assert ev["device_list_matches_compliance_counts"] == "not checked"
+    for key in ("devices_in_list", "devices_stale", "devices_unencrypted", "unencrypted_by_os",
+                "devices_encryption_not_reported", "stale_and_unencrypted",
+                "stale_and_noncompliant", "unencrypted_and_noncompliant", "all_three_gaps",
+                "devices_with_two_or_more_gaps", "devices_without_sync_date"):
+        assert ev[key] == "not read", key
+    assert "unencrypted" not in finding.title             # no number, and no zero
+
+
+@pytest.mark.asyncio
+async def test_summary_keeps_its_six_counts_when_the_device_list_times_out():
+    with respx.mock as router:
+        _token(router)
+        router.get(SUMMARY).mock(return_value=httpx.Response(200, json=SIX))
+        router.get(DEV).mock(side_effect=httpx.ReadTimeout("slow"))
+        async with GraphClient(CFG) as gc:
+            findings = await get_compliance_summary(gc, now=NOW)
+    ev = {e.key: e.value for e in findings[0].evidence}
+    assert ev["devices_total"] == "5" and ev["devices_unencrypted"] == "not read"
+    assert ev["device_list"] == "not read (timeout)"
+
+
+def test_false_on_an_os_other_than_linux_is_unencrypted():
+    # Only Linux is known to report false by default; hiding another platform's false
+    # would hide a real gap, and unencrypted_by_os names the platform either way.
+    assert intune_tools._encryption(_dev("I", os="iPadOS", encrypted=False)) == "unencrypted"
+    assert intune_tools._encryption(_dev("C", os="ChromeOS", encrypted=False)) == "unencrypted"
+
+
+@pytest.mark.asyncio
+async def test_summary_names_three_operating_systems_and_sums_the_rest():
+    devices = ([_dev(f"W{i}", encrypted=False) for i in range(4)]
+               + [_dev(f"M{i}", os="macOS", encrypted=False) for i in range(3)]
+               + [_dev(f"A{i}", os="Android", encrypted=False) for i in range(2)]
+               + [_dev("I1", os="iOS", encrypted=False), _dev("P1", os="iPadOS", encrypted=False)])
+    _, ev = await _summary(devices)
+    assert ev["unencrypted_by_os"] == "Windows: 4, macOS: 3, Android: 2, other: 2"
+    assert ev["devices_unencrypted"] == "11"
+
+
+@pytest.mark.asyncio
+async def test_summary_reads_past_the_first_page_of_devices():
+    nxt = DEV + "?$skiptoken=abc"
+    with respx.mock as router:
+        _token(router)
+        router.get(SUMMARY).mock(return_value=httpx.Response(200, json=SIX))
+        router.get(url=nxt).mock(return_value=httpx.Response(
+            200, json={"value": [_dev("W2", encrypted=False)]}))
+        router.get(DEV).mock(return_value=httpx.Response(200, json={
+            "value": [_dev("W1", encrypted=False)], "@odata.nextLink": nxt}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_compliance_summary(gc, now=NOW)
+    ev = {e.key: e.value for e in findings[0].evidence}
+    assert ev["devices_unencrypted"] == "2" and ev["device_list"] == "complete"
+
+
+@pytest.mark.asyncio
+async def test_summary_evidence_keys_are_the_same_whatever_the_fleet_holds():
+    _, full = await _summary([_dev("W1", encrypted=False, days=90)])
+    _, empty = await _summary([])
+    assert list(full) == list(empty)
+    assert empty["unencrypted_by_os"] == "none" and empty["devices_stale"] == "0"
+
+
+@pytest.mark.asyncio
+async def test_device_row_names_its_gaps_and_linux_reads_not_reported():
+    devices = [_dev("W1", encrypted=False, days=90, compliance="noncompliant"),
+               _dev("L1", os="Linux", encrypted=False), _dev("W2")]
+    with respx.mock as router:
+        _token(router)
+        router.get(DEV).mock(return_value=httpx.Response(200, json={"value": devices}))
+        async with GraphClient(CFG) as gc:
+            findings = await list_managed_devices(gc, now=NOW)
+    ev = [{e.key: e.value for e in f.evidence} for f in findings]
+    assert ev[0]["gaps"] == "unencrypted, stale, noncompliant" and ev[0]["encrypted"] == "False"
+    assert ev[1]["gaps"] == "none" and ev[1]["encrypted"] == "not reported"
+    assert ev[2]["gaps"] == "none" and ev[2]["encrypted"] == "True"
+
+
+async def _stale(devices, *, limit=25, days=30, response=None):
+    with respx.mock as router:
+        _token(router)
+        route = router.get(DEV).mock(return_value=response or httpx.Response(
+            200, json={"value": devices}))
+        async with GraphClient(CFG) as gc:
+            findings = await list_stale_devices(gc, days=days, limit=limit, now=NOW)
+    return findings, route
+
+
+@pytest.mark.asyncio
+async def test_stale_devices_come_back_worst_first():
+    devices = [
+        _dev("S-ONLY-OLD", days=400),
+        _dev("SN", days=50, compliance="noncompliant"),
+        _dev("US-PERSONAL", encrypted=False, days=300, owner="personal"),
+        _dev("US-COMPANY-NEWER", encrypted=False, days=40),
+        _dev("US-COMPANY-OLDER", encrypted=False, days=80),
+        _dev("ALL-THREE", encrypted=False, days=35, compliance="noncompliant"),
+        _dev("LINUX", os="Linux", encrypted=False, days=500),
+    ]
+    findings, _ = await _stale(devices)
+    assert [f.entity.name for f in findings] == [
+        "ALL-THREE",            # three gaps
+        "US-COMPANY-OLDER",     # unencrypted + stale, company, longest since sync
+        "US-COMPANY-NEWER",
+        "US-PERSONAL",          # personal after company
+        "SN",                   # stale + noncompliant after unencrypted + stale
+        "LINUX",                # one gap: encryption not reported is not a gap; oldest first
+        "S-ONLY-OLD",
+    ]
+    gaps = {f.entity.name: {e.key: e.value for e in f.evidence}["gaps"] for f in findings}
+    assert gaps["ALL-THREE"] == "unencrypted, stale, noncompliant"
+    assert gaps["LINUX"] == "stale"
+    assert all(f.title.startswith("Stale device ") for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_stale_note_states_the_total_when_the_page_is_cut_by_limit():
+    devices = [_dev(f"OLD-{i}", days=40 + i) for i in range(5)]
+    findings, _ = await _stale(devices, limit=2)
+    assert len(findings) == 3
+    note = {e.key: e.value for e in findings[-1].evidence}
+    assert note["part"] == "note" and note["shown"] == "2" and note["total"] == "5"
+    # the two shown are the two longest out of contact
+    assert [f.entity.name for f in findings[:2]] == ["OLD-4", "OLD-3"]
+
+
+@pytest.mark.asyncio
+async def test_stale_list_has_no_note_when_every_stale_device_is_shown():
+    findings, _ = await _stale([_dev("OLD", days=90), _dev("FRESH", days=1)])
+    assert [f.entity.name for f in findings] == ["OLD"]
+
+
+@pytest.mark.asyncio
+async def test_stale_note_has_no_total_when_the_platform_list_is_cut(monkeypatch):
+    monkeypatch.setattr(intune_tools, "_DEVICE_CAP", 3)
+    devices = [_dev(f"OLD-{i}", days=40 + i) for i in range(5)]
+    findings, _ = await _stale(devices, limit=2)
+    note = {e.key: e.value for e in findings[-1].evidence}
+    assert note["part"] == "note" and "total" not in note
     assert "more results available" in findings[-1].title
+
+
+@pytest.mark.asyncio
+async def test_stale_uses_the_callers_window_for_the_stale_gap():
+    findings, route = await _stale([_dev("W", days=10)], days=7)
+    assert [f.entity.name for f in findings] == ["W"]
+    assert {e.key: e.value for e in findings[0].evidence}["gaps"] == "stale"
+    query = str(route.calls.last.request.url)
+    assert "lastSyncDateTime" in query and "orderby" not in query
+
+
+@pytest.mark.asyncio
+async def test_summary_stops_reading_devices_at_the_cap(monkeypatch):
+    # Cap 4 at 2 a request: two list requests and no third, though a next link is offered.
+    monkeypatch.setattr(intune_tools, "_DEVICE_CAP", 4)
+    monkeypatch.setattr(intune_tools, "_DEVICE_PAGE", 2)
+    page2, page3 = DEV + "?$skiptoken=2", DEV + "?$skiptoken=3"
+    with respx.mock as router:
+        _token(router)
+        router.get(SUMMARY).mock(return_value=httpx.Response(200, json=SIX))
+        third = router.get(url=page3).mock(return_value=httpx.Response(
+            200, json={"value": [_dev("W5", encrypted=False)]}))
+        second = router.get(url=page2).mock(return_value=httpx.Response(200, json={
+            "value": [_dev("W3", encrypted=False), _dev("W4")], "@odata.nextLink": page3}))
+        first = router.get(DEV).mock(return_value=httpx.Response(200, json={
+            "value": [_dev("W1", encrypted=False), _dev("W2")], "@odata.nextLink": page2}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_compliance_summary(gc, now=NOW)
+    assert first.call_count == 1 and second.call_count == 1 and third.call_count == 0
+    assert "top=2" in str(first.calls.last.request.url).replace("%24", "")
+    ev = {e.key: e.value for e in findings[0].evidence}
+    assert ev["device_list"] == "cut at 4 devices"
+    assert ev["devices_unencrypted"] == "at least 2"
+
+
+# ---- from the whole-branch review ----
+
+@pytest.mark.asyncio
+async def test_summary_says_when_the_device_list_and_the_compliance_counts_disagree():
+    # The platform's own counts say five devices; the list came back whole with three.
+    devices = [_dev("W1", encrypted=False), _dev("W2", compliance="noncompliant"),
+               _dev("W3", compliance="noncompliant")]
+    finding, ev = await _summary(devices)
+    assert ev["device_list"] == "complete" and ev["devices_in_list"] == "3"
+    assert ev["device_list_matches_compliance_counts"] == "no"
+    assert "differs from the compliance counts" in finding.title
+
+
+@pytest.mark.asyncio
+async def test_summary_says_no_match_when_only_the_noncompliant_counts_disagree():
+    # Five devices on both sides, but the list holds three non-compliant where the
+    # platform's count says two.
+    devices = [_dev(f"N{i}", compliance="noncompliant") for i in range(3)] + [
+        _dev("C1"), _dev("C2")]
+    _, ev = await _summary(devices)
+    assert ev["devices_in_list"] == "5" and ev["devices_noncompliant"] == "2"
+    assert ev["device_list_matches_compliance_counts"] == "no"
+
+
+@pytest.mark.asyncio
+async def test_an_empty_device_list_beside_nonzero_counts_is_not_a_clean_zero():
+    finding, ev = await _summary([])
+    assert ev["devices_total"] == "5" and ev["devices_in_list"] == "0"
+    assert ev["device_list_matches_compliance_counts"] == "no"
+    assert "0 unencrypted, 0 stale" not in finding.title.split("differs")[0]
+    assert "differs from the compliance counts" in finding.title
+
+
+@pytest.mark.asyncio
+async def test_summary_reads_not_read_when_a_later_page_of_devices_fails():
+    nxt = DEV + "?$skiptoken=abc"
+    with respx.mock as router:
+        _token(router)
+        router.get(SUMMARY).mock(return_value=httpx.Response(200, json=SIX))
+        router.get(url=nxt).mock(return_value=httpx.Response(403, json={"error": {
+            "code": "Forbidden", "message": "W1 denied"}}))
+        router.get(DEV).mock(return_value=httpx.Response(200, json={
+            "value": [_dev("W1", encrypted=False)], "@odata.nextLink": nxt}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_compliance_summary(gc, now=NOW)
+    ev = {e.key: e.value for e in findings[0].evidence}
+    # the first page is not presented as the fleet
+    assert ev["device_list"] == "not read (HTTP 403)"
+    assert ev["devices_unencrypted"] == "not read" and ev["devices_in_list"] == "not read"
+    assert "W1" not in " ".join(ev.values())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("days", [0, -5])
+async def test_stale_days_below_one_is_read_as_one(days):
+    findings, route = await _stale([_dev("TWO-DAYS", days=2), _dev("TODAY", days=0)], days=days)
+    assert [f.entity.name for f in findings] == ["TWO-DAYS"]
+    cutoff = (NOW - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert cutoff.replace(":", "%3A") in str(route.calls.last.request.url)
+
+
+@pytest.mark.asyncio
+async def test_stale_days_too_large_is_bounded_not_an_error():
+    findings, route = await _stale([_dev("OLD", days=4000), _dev("YOUNGER", days=3000)],
+                                   days=10**6)
+    assert [f.entity.name for f in findings] == ["OLD"]
+
+
+@pytest.mark.asyncio
+async def test_get_managed_device_row_carries_its_gaps():
+    with respx.mock as router:
+        _token(router)
+        router.get(DEV).mock(return_value=httpx.Response(200, json={"value": [
+            _device("PC-9", compliance="noncompliant", encrypted=False)]}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_managed_device(gc, "PC-9")
+    ev = {e.key: e.value for e in findings[0].evidence}
+    assert ev["gaps"] == "unencrypted, noncompliant"

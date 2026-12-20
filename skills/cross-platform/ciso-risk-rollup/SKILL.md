@@ -33,7 +33,7 @@ Claude Code `mcp__f0-<server>__<tool>`). One posture pillar each:
 - **Vulnerability exposure** — Tenable `get_vulnerability_summary` (open vulns
   by severity)
 - **Device compliance** — Intune `get_compliance_summary` (managed / compliant
-  / encrypted)
+  / unencrypted / stale)
 - **Data risk** — Purview `get_dlp_summary` (data-loss pressure)
 - **Endpoint coverage** — LimaCharlie `get_org_overview` (sensor coverage;
   note dormant `lc:sleeper` sensors, which collect nothing)

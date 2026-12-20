@@ -25,15 +25,19 @@ Read-only.
 
 ## Procedure
 
-1. Call `get_compliance_summary` to scope the fleet (how many devices, how many
-   noncompliant / unknown / unencrypted).
+1. Call `get_compliance_summary` to scope the fleet (`devices_total` is the
+   fleet size). Every count comes from here: `devices_noncompliant`,
+   `devices_unknown`, `devices_unencrypted`, `devices_stale`, and the overlaps
+   (`stale_and_unencrypted`, `all_three_gaps`, `devices_with_two_or_more_gaps`;
+   each pair includes the devices that have all three).
 2. Call `list_stale_devices` (`days: 30`) for devices that have stopped syncing —
-   a coverage-drift / possibly-abandoned signal.
+   a coverage-drift / possibly-abandoned signal. Rows come **worst first**, so
+   the first row is the device to remediate first (of the stale devices read: if
+   its note says more were not read, say so).
 3. Call `list_managed_devices` with `compliance: noncompliant` for the
    non-compliant list.
-4. Flag **unencrypted** devices from each device's `encrypted` evidence
-   (`encrypted: False`) — there is no dedicated tool; it comes from the device
-   finding.
+4. Read each device's `gaps` line (`unencrypted`, `stale`, `noncompliant`) for
+   what is wrong with it. `encrypted: not reported` (Linux) is not unencrypted.
 5. Produce a prioritized remediation list, worst first: stale + unencrypted +
    noncompliant devices lead; for each, name the device and the specific gap
    (not synced since <date> / not encrypted / failing compliance).
@@ -46,18 +50,17 @@ Read-only.
 
 ## Pitfalls
 
-- `list_stale_devices` is **bounded to `limit`** and uses a **server-side
-  `$filter`** on last-sync time, because `managedDevices` **ignores
-  `$orderby lastSyncDateTime`**. To widen the net, raise `limit` — do **not**
-  assume a "fetch everything then sort" model; the tool returns stale devices
-  directly, capped at `limit`.
-- Unencrypted status is the per-device `encrypted` evidence field, not a separate
-  query. `unknown` compliance is not the same as noncompliant — call it out
+- `list_stale_devices` returns one page (`limit`), worst first; when there are
+  more, its note states how many stale devices there are in all. **Never count
+  rows to get a total** — take counts from `get_compliance_summary`.
+- A count that reads `at least N` or `not read` is not a total: say it that way.
+- If `device_list_matches_compliance_counts` is `no`, the gap counts cover
+  `devices_in_list` devices, not `devices_total`: report both and say they differ.
+- `unknown` compliance is not the same as noncompliant — call it out
   separately.
 - Recommend fixes grounded in the findings; don't invent devices or policies.
 
 ## Verification
 
 Each flagged device maps to a `list_stale_devices` or `list_managed_devices`
-finding; stale comes from `last_sync`, unencrypted from `encrypted`, non-compliant
-from `compliance`. Counts reconcile with `get_compliance_summary`.
+finding and its `gaps` line. Every count is a `get_compliance_summary` value.

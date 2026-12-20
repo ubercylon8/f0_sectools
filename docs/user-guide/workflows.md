@@ -253,8 +253,9 @@ the confirmation flow (watcher, token, or opt-in chat-confirm).
 
 The `intune-device-compliance-review` skill runs `get_compliance_summary` and
 `list_compliance_policies` to report how many devices are compliant vs
-non-compliant/unknown, what the enforcing policies are, and the highest-value
-next step. Unknown means unevaluated, not "safe".
+non-compliant/unknown, how many are unencrypted or stale, what the enforcing
+policies are, and the highest-value next step. Unknown means unevaluated, not
+"safe".
 
 ## Intune coverage gaps (security engineer)
 
@@ -262,9 +263,10 @@ next step. Unknown means unevaluated, not "safe".
 
 The `intune-coverage-gap-review` skill uses `get_compliance_summary`,
 `list_stale_devices`, and `list_managed_devices` (non-compliant) to build a
-prioritized remediation list — stale (not syncing), unencrypted, and
-non-compliant devices first. (`list_stale_devices` is bounded to `limit`; raise
-it to widen the net.)
+prioritized remediation list. The counts (unencrypted, stale, devices with
+several gaps) come from the summary; `list_stale_devices` returns the worst
+devices first, each with its gaps, and says how many stale devices there are in
+all. Linux devices are reported as "encryption not reported", not unencrypted.
 
 ## Intune device triage (SOC analyst) — cross-platform pivot
 

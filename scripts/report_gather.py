@@ -270,7 +270,9 @@ async def _intune_stale_devices(window_hours: int) -> list[Finding]:
     cfg = PlatformConfig.from_env("INTUNE")
     async with GraphClient(cfg) as gc:
         # Deliberately NOT window_hours: "stale" is defined by the tool's own
-        # 30-day-default threshold, not by the report's lookback window.
+        # 30-day-default threshold, not by the report's lookback window. The tool
+        # returns the worst ten (most gaps first) and a note with the true total,
+        # which the group's tile shows as "10/N".
         return await tools.list_stale_devices(gc, limit=10)
 
 

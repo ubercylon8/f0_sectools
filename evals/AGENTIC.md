@@ -149,6 +149,27 @@ goal's phrase match missed it. It reported both pairs correctly.
 | Qwen4 35B | current | 100% | 100% | 80% | – | 17.0 | 746 | 0/5 |
 | GPT-OSS 20B | current | 100% | 100% | 100% | – | 12.7 | 915 | 0/5 |
 | Qwen3.5 9B | current | err | err | err | err | err | err | 5/5 |
+| Inkling 2 Mini | wave2 | 100% | 100% | 30% | – | 42.3 | 1338 | 0/10 |
+| Qwen4 35B | wave2 | 100% | 100% | 20% | – | 44.9 | 1848 | 0/10 |
+
+The `wave2` rows are not comparable with the rows above them: on 2026-12-20 this
+scenario's hand-written mocks (three findings) were replaced by what the tools return
+over the invented fleet (about fifty findings), and the skill was reworded. See the
+Phase 3 wave 2 section for what "grounded" flags here.
+
+## intune-device-gaps
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | UNENCRYPTED (r/d/w) | STALE (r/d/w) | STALE_UNENCRYPTED (r/d/w) | WORST (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | after | 100% | 100% | 80% | – | 10/0/0 | 10/0/0 | 10/0/0 | 9/0/1 | 41.6 | 1162 | 0/10 |
+| Qwen4 35B | after | 100% | 100% | 50% | – | 10/0/0 | 10/0/0 | 10/0/0 | 10/0/0 | 50.7 | 1894 | 0/10 |
+
+## intune-device-gaps-before
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | UNENCRYPTED (r/d/w) | STALE (r/d/w) | STALE_UNENCRYPTED (r/d/w) | WORST (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | before | 100% | 100% | 40% | – | 0/6/4 | 0/6/4 | 0/2/8 | 0/0/10 | 62.7 | 1756 | 0/10 |
+| Qwen4 35B | before | 100% | 100% | 10% | – | 0/9/1 | 0/9/1 | 0/6/4 | 0/0/10 | 91.0 | 2658 | 0/10 |
 
 ## tenable-exposure-posture-review
 
@@ -1013,3 +1034,149 @@ The routing records (`evals/results/routing-controls-2026-12-19-crypto/`) and th
 answer-eval results (`evals/results/agentic-2026-12-20.json`) are kept in the
 operator's checkout; that folder is not in git. The scenario table near the top of
 this file was added by hand from that results file.
+
+## Phase 3 wave 2 (Intune), 2026-12-20: fleet counts and a ranked stale list
+
+**What changed.** Two skills promised numbers the Intune tools did not return, and
+the gap-review skill asked for a "worst first" list the tools could not order:
+
+- *How many devices are unencrypted, how many are stale, how many are both?*
+  `get_compliance_summary` returned the platform's six compliance counts and nothing
+  else. It now also reads the device list (up to 10,000 devices) and counts stale
+  devices, unencrypted devices, each pair of gaps, all three, and devices with two or
+  more.
+- *Which device should we fix first?* `list_stale_devices` returned the platform's
+  first page in no order, with a note that had no total. It now reads every stale
+  device, returns the worst first (more gaps, then company-owned, then longest since
+  last sync), puts a `gaps` line on each row, and its note states the total.
+
+No tool was added. The counting and ranking are done in the server because the
+platform can do neither: it refuses a filter on encryption, returns a count that is
+not the number of rows when a compliance filter is set, and ignores an order on the
+last-sync date. Linux devices always read "not encrypted" there, so they are counted
+as "encryption not reported" and never as unencrypted.
+
+**How it was run.** As for wave 1: llama-swap at `127.0.0.1:8080`, Inkling 2 Mini
+and Qwen4 35B, the answer eval with mocked tools, no temperature sent, ten runs a
+cell. One scenario pair asks the same question of one invented fleet
+(`evals/scenarios/payloads/intune-wave2.json`, 160 devices): the `-before` file
+holds what the tools returned at commit `0741f44` with the skill of that commit, the
+other file what they return now. A test holds every "after" mock to the tool code
+over the payload, and counts the fleet's own truth without the tools. The trap is
+that every answer lies beyond a first page of 25: 34 devices are stale, 29 are
+unencrypted, 11 are both, eight more are Linux, and the three devices with all three
+gaps sit last in the platform's order. The pass rule was fixed before the first run:
+for each fact, on both models, right rises by at least 30 points, wrong does not
+rise, and routing is no worse. A fact both models already got right in 8 of 10 runs
+would have been dropped; none was.
+
+**Answers.** Right / declined / wrong over ten runs. All four facts pass on both
+models.
+
+| Fact | Inkling before | Inkling after | Qwen4 before | Qwen4 after |
+|---|---|---|---|---|
+| Unencrypted devices (`UNENCRYPTED`) | 0/6/4 | 10/0/0 | 0/9/1 | 10/0/0 |
+| Devices not synced in 30 days (`STALE`) | 0/6/4 | 10/0/0 | 0/9/1 | 10/0/0 |
+| Both stale and unencrypted (`STALE_UNENCRYPTED`) | 0/2/8 | 10/0/0 | 0/6/4 | 10/0/0 |
+| The one device to remediate first (`WORST`) | 0/0/10 | 9/0/1 | 0/0/10 | 10/0/0 |
+
+What the table supports, and what it does not:
+
+1. *Before, the models mostly said they could not tell, which was right.* Nine of
+   Qwen4's ten runs and six of Inkling's declined the two fleet counts; the wrong
+   runs gave a number taken from the pages (25, 14 or 8). For the overlap, 12 of the
+   20 runs gave "8", the number on the page. Every run named a wrong device, because
+   the right one was on no page.
+2. *After, the counts are read from the summary and never from the rows.* No run
+   gave 25, the page size, for the stale count, and no run gave 37, the number a
+   reader reaches by counting the eight Linux devices as unencrypted.
+3. *Inkling's one wrong `WORST` run chose by its own rule.* It named the third of
+   the three devices with all three gaps, the personal one that has been out of
+   contact longest, instead of the first row. The ranking is the tool's; the model
+   is free to disagree with it and once did.
+4. *"Grounded" is low in the "after" cells for reasons that are not inventions.*
+   Of what it flags, most are the last four digits of a real device name (models
+   write `LT-FIN-0120/0121`) and the differences 38 − 25 = 13 and 34 − 25 = 9
+   ("13 not shown"). The scenario does not list those as allowed derived numbers.
+   No fact is affected.
+5. *The calls dropped.* Before, 18 of 20 runs called `list_stale_devices` twice,
+   looking for the rest of the list, and eight of those also repeated
+   `list_managed_devices`. After, 18 of 20 runs made three calls, one of each tool. Median time fell from 63 s to 42 s on Inkling and from
+   91 s to 51 s on Qwen4.
+6. *The older keyword-only scenario was re-run as a regression check* (arm `wave2`
+   in its table), because its skill changed and its hand-written mocks were
+   replaced by today's tool output: coverage and goal 100% on both models.
+7. *This is a tidy invented fleet.* It was written to contain the traps. The
+   platform's own counts and the device list agree in it by construction. Ten runs a
+   cell show a gap closed, not a rate.
+
+**Measurement order.** The "before" cells ran first (Inkling at `46561a3`, Qwen4 at
+`cae58b0`; no `server.py`, skill or scenario differs between the two). A first
+"after" pass on Inkling at `0a96122` read 10/0/0 on all four facts. The whole-branch
+review then changed the summary (see below) and the skill text, so that pass was
+stopped before Qwen4 ran, and both models were measured at `cbcb266`; the numbers
+above are from that head.
+
+**Routing.** No tool is new (69). Two descriptions changed
+(`get_compliance_summary`, `list_stale_devices`) and two tasks were added for the
+new questions. The single-call eval at temperature 0, three runs a task, with
+`evals/routing_controls.py`. The baseline is the pass of 2026-12-19 from the
+cryptography section: no `server.py` and no task file changed between that pass and
+the start of this wave. Compared on the 166 tasks both passes share (498 runs):
+
+| Tool list | Inkling: correct | Inkling: tools losing more than one run | Qwen4: correct | Qwen4: tools losing more than one run |
+|---|---|---|---|---|
+| before (2026-12-19) | 448 | – | 477 | – |
+| after | 458 | 0 | 477 | 0 |
+
+- *Qwen4 answered every task the same way in both passes.*
+- *Inkling moved on 16 tasks, none of them an Intune task*, and gained ten runs. The
+  largest moves are the two `isolate_host` tasks (0 of 3 to 3, and 0 of 3 to 2); the
+  cryptography section records the same tasks moving with any change to the list, so
+  this is that noise and not an effect of this wave. One task lost two runs (a
+  `schedule_test` task, 3 to 1) while its sibling gained two; no tool lost more than
+  one run in total.
+- *All ten Intune tasks are right in 3 of 3 runs on both models*, including the two
+  new ones ("how many devices are unencrypted" to the summary, "which stale devices
+  to fix first" to the stale list).
+
+Cautions. One pass a condition and a day-old baseline, so no noise estimate of its
+own. Not covered: "list the unencrypted devices", which no tool answers for devices
+that are not stale; the stale list is the only list whose description names
+encryption.
+
+**Changed by the whole-branch review.** A fresh reviewer read the branch at
+`0a96122`. Fixed before the numbers above were measured: the per-operating-system
+figures printed exact numbers beside "at least N" when the device list was cut; a
+whole device list that disagreed with the platform's own counts was presented as
+exact, including a clean zero for an empty list (the summary now carries
+`device_list_matches_compliance_counts`); an unread list gave no reason; `days` of
+zero or less called every device stale.
+
+**Checked on a live tenant** (read-only, on the operator's go-ahead, with
+`scripts/live_smoke_intune.py --shape`, which prints the kind of value in each
+summary field and yes/no answers; no tenant data is in this repository). Every new
+summary field held a plain number, with nothing cut and nothing unread. The device
+list was read whole and matched the platform's own compliance counts. No operating
+system other than Linux read "not encrypted" on all its devices, so the rule that
+only Linux is set apart held there. No device had a default or unreadable sync
+date. Every stale row carried its gaps and was older than the cutoff, and the stale
+note's total equalled the summary's stale count. The summary took under three
+seconds and the stale list under one.
+
+What one tenant cannot settle: a fleet larger than the cap, a tenant whose device
+list and compliance counts disagree, and an operating system that behaves as Linux
+does.
+
+**Known limits.** No tool lists unencrypted devices that are not stale, and no list
+pages past 100 rows; a tool for devices with several gaps was deferred until this
+measurement, and the `WORST` fact passed without it. `get_managed_device` returns
+one device when two share a name. A stale list cut at 10,000 devices says "more
+results available" without "at least N". A failure on a later page that is not an
+HTTP or network error loses the six compliance counts. The read of the device list
+has no overall deadline.
+
+The routing records and the answer-eval results
+(`evals/results/wave2-intune-2026-12-20/`, `evals/results/agentic-2026-12-20.json`)
+are kept in the operator's checkout; that folder is not in git. The scenario tables
+near the top of this file were added by hand from that results file.
