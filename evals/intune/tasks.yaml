@@ -27,3 +27,10 @@
 
 - prompt: "Show the Intune configuration profiles pushed to devices."
   expect_tool: list_configuration_profiles
+
+# Phase 3 wave 2: the counts live in the summary, and the stale list is ranked.
+- prompt: "How many of our Intune devices are unencrypted?"
+  expect_tool: get_compliance_summary
+
+- prompt: "Which of the stale Intune devices should we fix first?"
+  expect_tool: list_stale_devices

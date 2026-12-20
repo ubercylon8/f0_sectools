@@ -13,8 +13,9 @@ Secrets are never printed. A missing permission/license shows up as a posture fi
 With --shape nothing from the tenant is printed: no title, no name, no figure. The
 compliance summary becomes one line naming each field and the kind of value it holds,
 followed by yes/no answers about what the mocks could not settle (was the device list
-read whole, does its count equal the platform's own compliance counts, is the stale list
-worst first with a total) and how long the two reads took. Use it when the output will be
+read whole, does it match the platform's own compliance counts, does any operating system
+other than Linux never read as encrypted, does the stale list state a total) and how long
+each of the two tool calls took. Use it when the output will be
 read by someone, or something, that should not see tenant data.
 """
 from __future__ import annotations
@@ -36,8 +37,6 @@ from f0_sectools_core.redaction.redact import redact_finding
 
 _NUMBER = re.compile(r"\d+")
 _AT_LEAST = re.compile(r"at least \d+")
-_SIX = ("devices_compliant", "devices_noncompliant", "devices_in_grace_period",
-        "devices_unknown", "devices_error", "devices_conflict")
 
 
 def _value_kind(value: str) -> str:
@@ -64,38 +63,67 @@ def _yes(flag: bool) -> str:
     return "yes" if flag else "no"
 
 
-async def shape_lines(gc: Any, now: datetime | None = None) -> list[str]:
-    """The summary's fields by kind, then short answers. No title, name or figure."""
+async def _fleet_checks(gc: Any) -> list[str]:
+    """Yes/no answers that need the device list itself. No name and no figure."""
+    try:
+        devices, _ = await tools._read_devices(gc)
+    except Exception as e:  # noqa: BLE001 - a smoke script reports and goes on
+        return [f"device list for the fleet checks: {_error(e)}"]
+    by_os: dict[str, list[bool]] = {}
+    for d in devices:
+        name = str(d.get("operatingSystem") or "").strip().lower()
+        if name and name != "linux" and isinstance(d.get("isEncrypted"), bool):
+            by_os.setdefault(name, []).append(d["isEncrypted"])
+    # five devices or more: one unencrypted laptop of a rare kind proves nothing
+    never = any(len(v) >= 5 and not any(v) for v in by_os.values())
+    dates = [tools._parse_dt(str(d.get("lastSyncDateTime") or "")) for d in devices]
+    return [
+        f"an OS other than Linux reads not-encrypted on all its devices: {_yes(never)}",
+        "a device has a sync date before this century: "
+        + _yes(any(dt is not None and dt.year < 2000 for dt in dates)),
+        f"a device has no readable sync date: {_yes(any(dt is None for dt in dates))}",
+    ]
+
+
+async def shape_lines(
+    gc: Any, now: datetime | None = None, timings: dict[str, float] | None = None,
+) -> list[str]:
+    """The summary's fields by kind, then short answers. No title, name or figure.
+
+    `timings`, if given, receives the seconds each of the two tool calls took.
+    """
     now = now or datetime.now(UTC)
+    timings = {} if timings is None else timings
+    started = time.monotonic()
     try:
         summary = (await tools.get_compliance_summary(gc, now=now))[0]
     except Exception as e:  # noqa: BLE001 - a smoke script reports and goes on
         return [f"get_compliance_summary: {_error(e)}"]
+    timings["get_compliance_summary"] = time.monotonic() - started
     kinds = " ".join(f"{e.key}={_value_kind(e.value)}" for e in summary.evidence)
     state = _ev(summary, "device_list")
     lines = [
         f"get_compliance_summary: {summary.finding_type.value} [{kinds}]",
         f"device list: {'cut' if state.startswith('cut') else state or 'no such field'}",
+        "device list matches the compliance counts: "
+        + (_ev(summary, "device_list_matches_compliance_counts") or "no such field"),
     ]
-    in_list = _ev(summary, "devices_in_list")
     if state == "complete":
-        six = [_ev(summary, k) for k in _SIX]
-        same = all(v.isdigit() for v in six) and in_list == str(sum(int(v) for v in six))
-        lines.append(f"device list count equals the compliance counts' total: {_yes(same)}")
+        lines += await _fleet_checks(gc)
+    started = time.monotonic()
     try:
         stale = await tools.list_stale_devices(gc, limit=25, now=now)
     except Exception as e:  # noqa: BLE001
         return [*lines, f"list_stale_devices: {_error(e)}"]
+    timings["list_stale_devices"] = time.monotonic() - started
     rows = [f for f in stale if is_row(f)]
     notes = [f for f in stale if not is_row(f)]
     if not rows:
         return [*lines, "list_stale_devices: no rows (a permission finding, or no stale device)"]
     cutoff = now - timedelta(days=tools.STALE_DAYS)
     gaps = [_ev(f, "gaps") for f in rows]
-    counts = [0 if g == "none" else len(g.split(", ")) for g in gaps]
     lines += [
         f"stale rows carry a gaps line: {_yes(all(gaps))}",
-        f"stale rows are worst first: {_yes(counts == sorted(counts, reverse=True))}",
         "every stale row is older than the cutoff: " + _yes(all(
             (tools._parse_dt(_ev(f, 'last_sync')) or now) < cutoff for f in rows)),
     ]
@@ -123,10 +151,10 @@ async def main() -> None:
     cfg = PlatformConfig.from_env("INTUNE")
     if shape:
         async with GraphClient(cfg) as gc:
-            started = time.monotonic()
-            lines = await shape_lines(gc)
-            print("\n".join(lines))
-            print(f"both reads took {time.monotonic() - started:.1f} s")
+            timings: dict[str, float] = {}
+            print("\n".join(await shape_lines(gc, timings=timings)))
+            for name, seconds in timings.items():
+                print(f"{name} took {seconds:.1f} s")
         return
     print(f"Tenant {cfg.tenant_id[:8]}…  client {cfg.client_id[:8]}…  (secrets not shown)")
     async with GraphClient(cfg) as gc:

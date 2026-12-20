@@ -198,8 +198,11 @@ async def _today(tool: str, *args: Any) -> list[dict[str, Any]]:
     return dump(await fn(FakeIntune(payload()), *args, now=scenario_now()))
 
 
-def _after_mock(tool: str, case: str | None = None) -> list[dict[str, Any]]:
-    entry = _raw(AFTER)["mocks"][tool]
+KEYWORDS = "intune-coverage-gap-review.yaml"      # the older, keyword-only scenario
+
+
+def _after_mock(tool: str, case: str | None = None, scenario: str = AFTER) -> list[dict[str, Any]]:
+    entry = _raw(scenario)["mocks"][tool]
     if isinstance(entry, dict):
         entry = entry["cases"][case] if case else entry["default"]
     return [Finding.model_validate(m).model_dump() for m in entry]
@@ -213,6 +216,19 @@ def _after_mock(tool: str, case: str | None = None) -> list[dict[str, Any]]:
 ])
 async def test_after_mocks_are_what_the_tools_return_today(tool, args, case):
     assert _after_mock(tool, case) == await _today(tool, *args)
+    # the keyword-only scenario asks the same question of the same tool output
+    assert _after_mock(tool, case, KEYWORDS) == await _today(tool, *args)
+
+
+def test_keyword_scenario_asks_the_same_question_without_fact_lines():
+    old, new = load_scenario(SCENARIOS / KEYWORDS), load_scenario(SCENARIOS / AFTER)
+    assert old["skill"] == new["skill"] and old["task"] == new["task"]
+    assert not old.get("facts")
+
+
+async def test_summary_today_says_the_list_matches_the_platforms_counts():
+    summary = (await _today("get_compliance_summary"))[0]
+    assert _evidence(summary, "device_list_matches_compliance_counts") == "yes"
 
 
 def test_after_scenario_keeps_the_before_question():

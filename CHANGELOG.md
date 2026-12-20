@@ -168,9 +168,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     and adds `devices_stale` (not synced in 30 days), `devices_unencrypted` with the
     largest operating systems, `devices_encryption_not_reported`, each pair of gaps,
     `all_three_gaps` and `devices_with_two_or_more_gaps`. A cut list reads `at least N`;
-    a list that could not be read reads `not read`, and the six compliance counts still
-    return. The title gains the unencrypted and stale counts. The call makes up to ten
-    more requests than before.
+    a list that could not be read reads `not read` (with the HTTP status or `timeout`),
+    and the six compliance counts still return. `device_list_matches_compliance_counts`
+    says `no` when a whole list disagrees with the platform's own counts. The title gains
+    the unencrypted and stale counts. The call makes up to ten more requests than before.
   - **Linux devices are never counted as unencrypted.** Intune reports "not encrypted"
     for every Linux device, so they are counted under
     `devices_encryption_not_reported`, and a Linux device row reads
@@ -181,7 +182,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - **`list_stale_devices`** reads every stale device, returns the worst first (more
     gaps, then company-owned, then longest since last sync) and its note states how many
     stale devices there are. It returned the platform's first page in no order, with a
-    note that had no total.
+    note that had no total. `days` is now bounded to 1 to 3650 (zero or less called every
+    device stale).
   - `scripts/live_smoke_intune.py --shape` prints the kind of value in each summary
     field and yes/no answers, with no title, name or figure from the tenant.
 - **`list_conditional_access_policies` returns one page** — it takes `limit` (default

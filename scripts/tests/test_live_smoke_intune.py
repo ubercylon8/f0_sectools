@@ -32,7 +32,9 @@ class Fake:
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         if path.endswith("StateSummary"):
-            return {"compliantDeviceCount": self.compliant, "nonCompliantDeviceCount": 0}
+            bad = sum(1 for d in self.devices if d["complianceState"] == "noncompliant")
+            return {"compliantDeviceCount": self.compliant - bad,
+                    "nonCompliantDeviceCount": bad}
         return {"value": self.devices[: int((params or {}).get("$top", 25))]}
 
     async def get_up_to(self, path: str, params: dict[str, Any] | None = None, *, cap: int,
@@ -70,23 +72,45 @@ async def test_shape_lines_name_each_summary_field_and_the_kind_of_its_value():
                   "devices_encryption_not_reported=number"):
         assert field in summary, field
     assert "device list: complete" in lines
-    assert "device list count equals the compliance counts' total: yes" in lines
+    assert "device list matches the compliance counts: yes" in lines
+    assert "an OS other than Linux reads not-encrypted on all its devices: no" in lines
+    assert "a device has a sync date before this century: no" in lines
+    assert "a device has no readable sync date: no" in lines
     assert "stale rows carry a gaps line: yes" in lines
-    assert "stale rows are worst first: yes" in lines
     assert "stale note states a total: yes, equal to the summary's stale count" in lines
 
 
 @pytest.mark.asyncio
 async def test_shape_lines_say_when_the_counts_do_not_reconcile():
     lines = await shape_lines(Fake(_fleet(), compliant=5), now=NOW)
-    assert "device list count equals the compliance counts' total: no" in lines
+    assert "device list matches the compliance counts: no" in lines
 
 
 @pytest.mark.asyncio
 async def test_shape_lines_report_a_device_list_that_could_not_be_read_without_its_message():
     lines = await shape_lines(Fake(_fleet(), fail_list=True), now=NOW)
     text = "\n".join(lines)
-    assert "device list: not read" in lines
+    assert "device list: not read (HTTP 400)" in lines
     assert "devices_stale=not-read" in lines[0]
     assert "HOST-" not in text and "refused" not in text
     assert any(line.startswith("list_stale_devices: error GraphError") for line in lines)
+
+
+@pytest.mark.asyncio
+async def test_shape_lines_flag_an_os_that_never_reads_encrypted_and_a_default_date():
+    fleet = _fleet() + [_dev(200 + i, os_name="ChromeOS", encrypted=False) for i in range(5)]
+    fleet[-1]["lastSyncDateTime"] = "0001-01-01T00:00:00Z"
+    fleet[-2]["lastSyncDateTime"] = ""
+    lines = await shape_lines(Fake(fleet), now=NOW)
+    assert "an OS other than Linux reads not-encrypted on all its devices: yes" in lines
+    assert "a device has a sync date before this century: yes" in lines
+    assert "a device has no readable sync date: yes" in lines
+    assert "ChromeOS" not in "\n".join(lines)
+
+
+@pytest.mark.asyncio
+async def test_shape_lines_time_the_summary_and_the_stale_list_apart():
+    timings: dict[str, float] = {}
+    await shape_lines(Fake(_fleet()), now=NOW, timings=timings)
+    assert set(timings) == {"get_compliance_summary", "list_stale_devices"}
+    assert all(t >= 0 for t in timings.values())

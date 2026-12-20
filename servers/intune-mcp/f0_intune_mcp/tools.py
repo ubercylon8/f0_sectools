@@ -56,10 +56,10 @@ def _sev(state: str) -> Severity:
 
 
 # Truncation signals differ PER ENDPOINT here, and @odata.count is a trap on two
-# of the three. Live-probed 2026-07-25 ($top=3 against a 1507-device tenant):
+# of the three. Live-probed 2026-07-25 ($top=3 against a tenant of over a thousand devices):
 #
 #   managedDevices            $top=3            -> count=3    (echoes the PAGE)
-#                             $top=3&$count=true-> count=1507 but ZERO rows
+#                             $top=3&$count=true-> the true total but ZERO rows
 #                             => count is unusable either way; nextLink is reliable.
 #   deviceConfigurations      $top=3&$count=true-> count=2 of 28 (echoes the page)
 #                             => count is unusable; nextLink is reliable.
@@ -67,7 +67,8 @@ def _sev(state: str) -> Severity:
 #                             and it never sends nextLink => count is required.
 #
 # So the "trust the count" decision is per call site, not a blanket parameter.
-# Believing the unasked count is what made a 5-of-1507 page report no truncation.
+# Believing the unasked count is what made a five-row page of a large fleet report no
+# truncation.
 _COUNTABLE = {"$count": "true"}
 
 
@@ -91,6 +92,9 @@ _DEVICE_PAGE = 1000
 # A device is stale when it has not synced for this many days (list_stale_devices takes
 # its own window; everywhere else this one applies and the summary states it).
 STALE_DAYS = 30
+# list_stale_devices bounds its `days` to 1..this: zero or less would call every device
+# stale, and a huge value overflows the date arithmetic.
+_MAX_STALE_DAYS = 3650
 
 _UNENCRYPTED, _STALE, _NONCOMPLIANT = "unencrypted", "stale", "noncompliant"
 # Worst first. More gaps come first; among two gaps, a device that is unencrypted and out
@@ -269,6 +273,7 @@ async def list_stale_devices(
     # them here and return the worst `limit`. The client-side cutoff check stays as a
     # defensive backstop.
     limit = clamp_limit(limit)
+    days = clamp_limit(days, default=STALE_DAYS, maximum=_MAX_STALE_DAYS)
     cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
     cutoff_iso = cutoff.strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
@@ -307,11 +312,14 @@ async def list_stale_devices(
 
 def _fleet_evidence(
     devices: list[dict[str, Any]] | None, more: bool, cutoff: datetime,
+    total: int, noncompliant: int, unread_reason: str = "",
 ) -> tuple[list[Evidence], str]:
     """Counts over the device list, and the words they add to the title.
 
     `devices` is None when the list could not be read: every count then reads "not read",
-    never a number. When the list was cut, every count reads "at least N".
+    never a number. When the list was cut, every count reads "at least N". `total` and
+    `noncompliant` are the platform's own compliance counts: a whole list that disagrees
+    with them is said to, because its counts then describe a different set of devices.
     """
     read = devices is not None
     devices = devices or []
@@ -332,19 +340,24 @@ def _fleet_evidence(
             os_name = str(d.get("operatingSystem") or "").strip() or "unknown"
             per_os[os_name] = per_os.get(os_name, 0) + 1
     ranked = sorted(per_os.items(), key=lambda kv: (-kv[1], kv[0]))
-    parts = [f"{name}: {n}" for name, n in ranked[:3]]
+    parts = [f"{name}: {show(n)}" for name, n in ranked[:3]]
     if len(ranked) > 3:
-        parts.append(f"other: {sum(n for _, n in ranked[3:])}")
-    by_os = (", ".join(parts) or "none") if read else _NOT_READ
+        parts.append(f"other: {show(sum(n for _, n in ranked[3:]))}")
     if not read:
-        state = _NOT_READ
+        state, by_os, matches = f"{_NOT_READ} ({unread_reason})", _NOT_READ, "not checked"
+    elif more:
+        state, matches = f"cut at {len(devices)} devices", "not checked"
+        by_os = ", ".join(parts) or "none in the devices read"
     else:
-        state = f"cut at {len(devices)} devices" if more else "complete"
+        state, by_os = "complete", ", ".join(parts) or "none"
+        same = len(devices) == total and having(_NONCOMPLIANT) == noncompliant
+        matches = "yes" if same else "no"
     unencrypted, stale = show(having(_UNENCRYPTED)), show(having(_STALE))
     evidence = [
         Evidence(key="device_list", value=state),
         Evidence(key="devices_in_list", value=show(len(devices))),
-        Evidence(key="stale_days", value=str(STALE_DAYS)),
+        Evidence(key="device_list_matches_compliance_counts", value=matches),
+        Evidence(key="stale_window_days", value=str(STALE_DAYS)),
         Evidence(key="devices_stale", value=stale),
         Evidence(key="devices_unencrypted", value=unencrypted),
         Evidence(key="unencrypted_by_os", value=by_os),
@@ -362,8 +375,22 @@ def _fleet_evidence(
         Evidence(key="devices_without_sync_date", value=show(sum(
             1 for d in devices if _parse_dt(str(d.get("lastSyncDateTime") or "")) is None))),
     ]
-    title = f"; {unencrypted} unencrypted, {stale} stale" if read else ""
+    if not read:
+        title = ""
+    elif matches == "no":
+        title = (f"; device list of {len(devices)} differs from the compliance counts: "
+                 f"{unencrypted} unencrypted, {stale} stale in it")
+    else:
+        title = f"; {unencrypted} unencrypted, {stale} stale"
     return evidence, title
+
+
+def _unread_reason(e: Exception) -> str:
+    """Why the device list was not read: a status or a kind, never the platform's text
+    (an error message can repeat a filter value back)."""
+    if isinstance(e, GraphError):
+        return f"HTTP {e.status}"
+    return "timeout" if isinstance(e, httpx.TimeoutException) else "network error"
 
 
 async def get_compliance_summary(gc: Any, now: datetime | None = None) -> list[Finding]:
@@ -377,12 +404,6 @@ async def get_compliance_summary(gc: Any, now: datetime | None = None) -> list[F
     # The six compliance counts are the platform's own. Encryption, staleness and their
     # overlaps are counted from the device list; if that read fails (a refusal, or a
     # timeout part-way through its pages) the six still return and the rest reads "not read".
-    devices: list[dict[str, Any]] | None
-    try:
-        devices, more = await _read_devices(gc)
-    except (GraphError, httpx.HTTPError):
-        devices, more = None, False
-    fleet, fleet_title = _fleet_evidence(devices, more, _default_cutoff(now))
     compliant = int(s.get("compliantDeviceCount", 0) or 0)
     noncompliant = int(s.get("nonCompliantDeviceCount", 0) or 0)
     grace = int(s.get("inGracePeriodCount", 0) or 0)
@@ -390,6 +411,14 @@ async def get_compliance_summary(gc: Any, now: datetime | None = None) -> list[F
     error = int(s.get("errorDeviceCount", 0) or 0)
     conflict = int(s.get("conflictDeviceCount", 0) or 0)
     total = compliant + noncompliant + grace + unknown + error + conflict
+    devices: list[dict[str, Any]] | None
+    reason = ""
+    try:
+        devices, more = await _read_devices(gc)
+    except (GraphError, httpx.HTTPError) as e:
+        devices, more, reason = None, False, _unread_reason(e)
+    fleet, fleet_title = _fleet_evidence(
+        devices, more, _default_cutoff(now), total, noncompliant, reason)
     sev = Severity.high if noncompliant else (Severity.low if (grace or unknown) else Severity.info)
     pct = round(compliant / total * 100) if total else 0
     return [

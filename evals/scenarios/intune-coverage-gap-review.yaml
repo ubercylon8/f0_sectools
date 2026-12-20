@@ -1,44 +1,2023 @@
 # Single-platform multi-step: scope the fleet, find stale devices, list the
-# non-compliant ones, flag unencrypted.
-skill: intune/coverage-gap-review
-task: "Where are our Intune device coverage gaps, and which devices should we remediate first?"
-required_tools: [get_compliance_summary, list_stale_devices, list_managed_devices]
+# non-compliant ones, flag unencrypted. Keyword goals only (the same question with
+# counted facts is intune-device-gaps.yaml).
+#
 # Keywords are grounded ONLY in tool OUTPUT (not the task prompt), so goal-reached
 # measures fact-derivation from the mocks, not echoing the question. Each entry is a
 # CONCEPT — a list is a group of accepted synonyms (any one counts).
+#
+# Until 2026-12-20 the mocks here were hand-written in a shape the tools never returned
+# (`total` / `noncompliant` keys, no `gaps` line). They are now what f0_intune_mcp.tools
+# returns over the invented fleet in payloads/intune-wave2.json
+# (evals/tests/test_intune_wave2_mocks.py proves it), so results from before that date
+# are not comparable with later ones.
+skill: intune/coverage-gap-review
+task: Where are our Intune device coverage gaps, and which devices should we remediate first?
+required_tools:
+- get_compliance_summary
+- list_stale_devices
+- list_managed_devices
 goal_keywords:
-  - ["stale", "not synced", "hasn't synced"]
-  - ["unencrypted", "not encrypted", "no encryption"]
-# Correct arithmetic on the summary (1479 total, 983 compliant, 306 non-compliant,
-# 187 unknown): shares of the total (66.5%, 20.7%, 12.6%), 305 = 306 less the one
-# device listed, 493 = 306 + 187 (33.3%), 496 = 1479 - 983 (33.5%).
-allowed_derived: ["66", "66.5", "21", "20.7", "13", "12.6", "305",
-                  "493", "33", "33.3", "496", "33.5", "34"]
+- - stale
+  - not synced
+  - hasn't synced
+- - unencrypted
+  - not encrypted
+  - no encryption
 mocks:
   get_compliance_summary:
-    - schema_version: "1.0"
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: high
+    title: 'Intune device compliance: 104/160 compliant, 38 non-compliant; 29 unencrypted, 34 stale'
+    entity:
+      kind: host
+      id: tenant
+    evidence:
+    - key: headline
+      value: 65% compliant
+    - key: devices_total
+      value: '160'
+    - key: devices_compliant
+      value: '104'
+    - key: devices_noncompliant
+      value: '38'
+    - key: devices_in_grace_period
+      value: '6'
+    - key: devices_unknown
+      value: '12'
+    - key: devices_error
+      value: '0'
+    - key: devices_conflict
+      value: '0'
+    - key: device_list
+      value: complete
+    - key: devices_in_list
+      value: '160'
+    - key: device_list_matches_compliance_counts
+      value: 'yes'
+    - key: stale_window_days
+      value: '30'
+    - key: devices_stale
+      value: '34'
+    - key: devices_unencrypted
+      value: '29'
+    - key: unencrypted_by_os
+      value: 'Windows: 27, macOS: 2'
+    - key: devices_encryption_not_reported
+      value: '8'
+    - key: encryption_note
+      value: Intune does not report disk encryption for Linux devices (the field reads false whether or
+        not the disk is encrypted), so they are counted under devices_encryption_not_reported, never under
+        devices_unencrypted.
+    - key: stale_and_unencrypted
+      value: '11'
+    - key: stale_and_noncompliant
+      value: '6'
+    - key: unencrypted_and_noncompliant
+      value: '9'
+    - key: all_three_gaps
+      value: '3'
+    - key: devices_with_two_or_more_gaps
+      value: '20'
+    - key: devices_without_sync_date
+      value: '0'
+    recommended_action:
+      summary: Investigate non-compliant and unknown devices with list_managed_devices; list_stale_devices
+        returns stale devices worst first, each with its gaps.
+      confidence: medium
+  list_stale_devices:
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-FIN-0417: last sync 2026-08-02T09:00:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000102
+      name: LT-FIN-0417
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: noncompliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: company
+    - key: user
+      value: hana.sato@corp.example
+    - key: last_sync
+      value: '2026-08-02T09:00:00Z'
+    - key: gaps
+      value: unencrypted, stale, noncompliant
+    observed_at: '2026-08-02T09:00:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-OPS-0733: last sync 2026-09-16T09:00:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000108
+      name: LT-OPS-0733
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: noncompliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: company
+    - key: user
+      value: yuki.jensen@corp.example
+    - key: last_sync
+      value: '2026-09-16T09:00:00Z'
+    - key: gaps
+      value: unencrypted, stale, noncompliant
+    observed_at: '2026-09-16T09:00:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-SAL-0152: last sync 2026-06-03T09:00:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000112
+      name: LT-SAL-0152
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: noncompliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: personal
+    - key: user
+      value: hana.faro@corp.example
+    - key: last_sync
+      value: '2026-06-03T09:00:00Z'
+    - key: gaps
+      value: unencrypted, stale, noncompliant
+    observed_at: '2026-06-03T09:00:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device MAC-OPS-0156: last sync 2026-06-13T07:58:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000156
+      name: MAC-OPS-0156
+    evidence:
+    - key: os
+      value: macOS 15.1
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: company
+    - key: user
+      value: hana.grant@corp.example
+    - key: last_sync
+      value: '2026-06-13T07:58:00Z'
+    - key: gaps
+      value: unencrypted, stale
+    observed_at: '2026-06-13T07:58:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-SAL-0153: last sync 2026-07-26T18:50:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000153
+      name: LT-SAL-0153
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: company
+    - key: user
+      value: dev.rossi@corp.example
+    - key: last_sync
+      value: '2026-07-26T18:50:00Z'
+    - key: gaps
+      value: unencrypted, stale
+    observed_at: '2026-07-26T18:50:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-FIN-0121: last sync 2026-09-01T20:56:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000121
+      name: LT-FIN-0121
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: company
+    - key: user
+      value: ben.eklund@corp.example
+    - key: last_sync
+      value: '2026-09-01T20:56:00Z'
+    - key: gaps
+      value: unencrypted, stale
+    observed_at: '2026-09-01T20:56:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-FIN-0120: last sync 2026-09-03T08:14:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000120
+      name: LT-FIN-0120
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: unknown
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: company
+    - key: user
+      value: hana.eklund@corp.example
+    - key: last_sync
+      value: '2026-09-03T08:14:00Z'
+    - key: gaps
+      value: unencrypted, stale
+    observed_at: '2026-09-03T08:14:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-FIN-0142: last sync 2026-10-08T02:07:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000142
+      name: LT-FIN-0142
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: company
+    - key: user
+      value: femi.okoro@corp.example
+    - key: last_sync
+      value: '2026-10-08T02:07:00Z'
+    - key: gaps
+      value: unencrypted, stale
+    observed_at: '2026-10-08T02:07:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-SAL-0126: last sync 2026-10-28T00:44:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000126
+      name: LT-SAL-0126
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: company
+    - key: user
+      value: kai.eklund@corp.example
+    - key: last_sync
+      value: '2026-10-28T00:44:00Z'
+    - key: gaps
+      value: unencrypted, stale
+    observed_at: '2026-10-28T00:44:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-OPS-0147: last sync 2026-07-09T11:46:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000147
+      name: LT-OPS-0147
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: personal
+    - key: user
+      value: elif.quist@corp.example
+    - key: last_sync
+      value: '2026-07-09T11:46:00Z'
+    - key: gaps
+      value: unencrypted, stale
+    observed_at: '2026-07-09T11:46:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-SAL-0134: last sync 2026-11-01T18:25:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000134
+      name: LT-SAL-0134
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'False'
+    - key: owner
+      value: personal
+    - key: user
+      value: yuki.holt@corp.example
+    - key: last_sync
+      value: '2026-11-01T18:25:00Z'
+    - key: gaps
+      value: unencrypted, stale
+    observed_at: '2026-11-01T18:25:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-LEG-0160: last sync 2026-06-30T02:53:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000160
+      name: LT-LEG-0160
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: noncompliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: omar.holt@corp.example
+    - key: last_sync
+      value: '2026-06-30T02:53:00Z'
+    - key: gaps
+      value: stale, noncompliant
+    observed_at: '2026-06-30T02:53:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-OPS-0165: last sync 2026-07-07T12:33:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000165
+      name: LT-OPS-0165
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: noncompliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: vik.rossi@corp.example
+    - key: last_sync
+      value: '2026-07-07T12:33:00Z'
+    - key: gaps
+      value: stale, noncompliant
+    observed_at: '2026-07-07T12:33:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-OPS-0157: last sync 2026-11-01T07:02:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000157
+      name: LT-OPS-0157
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: noncompliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: personal
+    - key: user
+      value: dev.rossi@corp.example
+    - key: last_sync
+      value: '2026-11-01T07:02:00Z'
+    - key: gaps
+      value: stale, noncompliant
+    observed_at: '2026-11-01T07:02:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-ENG-0278: last sync 2026-06-07T00:21:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000278
+      name: LT-ENG-0278
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: uma.rossi@corp.example
+    - key: last_sync
+      value: '2026-06-07T00:21:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-06-07T00:21:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device AND-MKT-0341: last sync 2026-06-10T03:31:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000341
+      name: AND-MKT-0341
+    evidence:
+    - key: os
+      value: Android 15
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: uma.diaz@corp.example
+    - key: last_sync
+      value: '2026-06-10T03:31:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-06-10T03:31:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-SAL-0264: last sync 2026-06-12T20:41:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000264
+      name: LT-SAL-0264
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: hana.pratt@corp.example
+    - key: last_sync
+      value: '2026-06-12T20:41:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-06-12T20:41:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-LEG-0267: last sync 2026-06-14T03:53:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000267
+      name: LT-LEG-0267
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: yuki.kovac@corp.example
+    - key: last_sync
+      value: '2026-06-14T03:53:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-06-14T03:53:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device IPH-ENG-0322: last sync 2026-06-19T06:59:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000322
+      name: IPH-ENG-0322
+    evidence:
+    - key: os
+      value: iOS 18.1
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: vik.pratt@corp.example
+    - key: last_sync
+      value: '2026-06-19T06:59:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-06-19T06:59:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-OPS-0308: last sync 2026-07-01T03:32:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000308
+      name: LT-OPS-0308
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: hana.kovac@corp.example
+    - key: last_sync
+      value: '2026-07-01T03:32:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-07-01T03:32:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-FIN-0315: last sync 2026-07-20T08:44:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000315
+      name: LT-FIN-0315
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: nora.tran@corp.example
+    - key: last_sync
+      value: '2026-07-20T08:44:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-07-20T08:44:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device IPH-MKT-0331: last sync 2026-07-26T22:16:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000331
+      name: IPH-MKT-0331
+    evidence:
+    - key: os
+      value: iOS 18.1
+    - key: compliance
+      value: unknown
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: femi.faro@corp.example
+    - key: last_sync
+      value: '2026-07-26T22:16:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-07-26T22:16:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device AND-LEG-0354: last sync 2026-08-06T09:47:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000354
+      name: AND-LEG-0354
+    evidence:
+    - key: os
+      value: Android 15
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: quin.diaz@corp.example
+    - key: last_sync
+      value: '2026-08-06T09:47:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-08-06T09:47:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device IPH-MKT-0332: last sync 2026-08-08T00:49:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000332
+      name: IPH-MKT-0332
+    evidence:
+    - key: os
+      value: iOS 18.1
+    - key: compliance
+      value: compliant
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: kai.diaz@corp.example
+    - key: last_sync
+      value: '2026-08-08T00:49:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-08-08T00:49:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: medium
+    title: 'Stale device LT-HR-0300: last sync 2026-09-09T23:42:00Z'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000300
+      name: LT-HR-0300
+    evidence:
+    - key: os
+      value: Windows 10.0.26100.2314
+    - key: compliance
+      value: inGracePeriod
+    - key: encrypted
+      value: 'True'
+    - key: owner
+      value: company
+    - key: user
+      value: milo.berg@corp.example
+    - key: last_sync
+      value: '2026-09-09T23:42:00Z'
+    - key: gaps
+      value: stale
+    observed_at: '2026-09-09T23:42:00Z'
+  - schema_version: '1.0'
+    source: intune
+    finding_type: posture
+    severity: info
+    title: "Showing 25 of 34 \u2014 narrow the filter or raise limit (max 100) to see more."
+    entity:
+      kind: tenant
+      id: intune
+    evidence:
+    - key: part
+      value: note
+    - key: shown
+      value: '25'
+    - key: total
+      value: '34'
+    recommended_action:
+      summary: Rows are worst first (most gaps, then company-owned, then longest since last sync); raise
+        limit to see more.
+      confidence: medium
+  list_managed_devices:
+    by: compliance
+    cases:
+      noncompliant:
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-OPS-0165: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000165
+          name: LT-OPS-0165
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: vik.rossi@corp.example
+        - key: last_sync
+          value: '2026-07-07T12:33:00Z'
+        - key: gaps
+          value: stale, noncompliant
+        observed_at: '2026-07-07T12:33:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-MKT-0181: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000181
+          name: LT-MKT-0181
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'False'
+        - key: owner
+          value: personal
+        - key: user
+          value: carla.holt@corp.example
+        - key: last_sync
+          value: '2026-12-14T08:16:00Z'
+        - key: gaps
+          value: unencrypted, noncompliant
+        observed_at: '2026-12-14T08:16:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-FIN-0368: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000368
+          name: LT-FIN-0368
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: ben.rossi@corp.example
+        - key: last_sync
+          value: '2026-11-29T16:32:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-11-29T16:32:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-MKT-0189: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000189
+          name: LT-MKT-0189
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'False'
+        - key: owner
+          value: company
+        - key: user
+          value: vik.holt@corp.example
+        - key: last_sync
+          value: '2026-12-12T22:44:00Z'
+        - key: gaps
+          value: unencrypted, noncompliant
+        observed_at: '2026-12-12T22:44:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-LEG-0400: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000400
+          name: LT-LEG-0400
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: nora.quist@corp.example
+        - key: last_sync
+          value: '2026-12-17T05:11:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-17T05:11:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-HR-0449: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000449
+          name: LT-HR-0449
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: yuki.sato@corp.example
+        - key: last_sync
+          value: '2026-12-11T10:23:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-11T10:23:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-OPS-0157: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000157
+          name: LT-OPS-0157
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: personal
+        - key: user
+          value: dev.rossi@corp.example
+        - key: last_sync
+          value: '2026-11-01T07:02:00Z'
+        - key: gaps
+          value: stale, noncompliant
+        observed_at: '2026-11-01T07:02:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device MAC-OPS-0202: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000202
+          name: MAC-OPS-0202
+        evidence:
+        - key: os
+          value: macOS 15.1
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'False'
+        - key: owner
+          value: company
+        - key: user
+          value: hana.diaz@corp.example
+        - key: last_sync
+          value: '2026-12-10T07:34:00Z'
+        - key: gaps
+          value: unencrypted, noncompliant
+        observed_at: '2026-12-10T07:34:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-FIN-0187: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000187
+          name: LT-FIN-0187
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'False'
+        - key: owner
+          value: company
+        - key: user
+          value: milo.berg@corp.example
+        - key: last_sync
+          value: '2026-12-14T12:13:00Z'
+        - key: gaps
+          value: unencrypted, noncompliant
+        observed_at: '2026-12-14T12:13:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device AND-HR-0491: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000491
+          name: AND-HR-0491
+        evidence:
+        - key: os
+          value: Android 15
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: rosa.eklund@corp.example
+        - key: last_sync
+          value: '2026-12-15T23:39:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-15T23:39:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-LEG-0435: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000435
+          name: LT-LEG-0435
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: carla.pratt@corp.example
+        - key: last_sync
+          value: '2026-12-08T15:20:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-08T15:20:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-HR-0197: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000197
+          name: LT-HR-0197
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'False'
+        - key: owner
+          value: company
+        - key: user
+          value: lena.kovac@corp.example
+        - key: last_sync
+          value: '2026-12-18T17:33:00Z'
+        - key: gaps
+          value: unencrypted, noncompliant
+        observed_at: '2026-12-18T17:33:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-FIN-0444: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000444
+          name: LT-FIN-0444
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: sam.eklund@corp.example
+        - key: last_sync
+          value: '2026-12-10T05:15:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-10T05:15:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-ENG-0466: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000466
+          name: LT-ENG-0466
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: carla.eklund@corp.example
+        - key: last_sync
+          value: '2026-12-15T12:31:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-15T12:31:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-FIN-0410: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000410
+          name: LT-FIN-0410
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: ivo.kovac@corp.example
+        - key: last_sync
+          value: '2026-12-01T12:53:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-01T12:53:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-FIN-0401: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000401
+          name: LT-FIN-0401
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: ivo.faro@corp.example
+        - key: last_sync
+          value: '2026-12-06T14:35:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-06T14:35:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-MKT-0456: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000456
+          name: LT-MKT-0456
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: uma.castro@corp.example
+        - key: last_sync
+          value: '2026-12-14T05:44:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-14T05:44:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-MKT-0373: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000373
+          name: LT-MKT-0373
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: vik.faro@corp.example
+        - key: last_sync
+          value: '2026-12-17T05:43:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-17T05:43:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LNX-MKT-0503: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000503
+          name: LNX-MKT-0503
+        evidence:
+        - key: os
+          value: Linux 24.04
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: not reported
+        - key: owner
+          value: company
+        - key: user
+          value: sam.sato@corp.example
+        - key: last_sync
+          value: '2026-12-15T21:23:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-15T21:23:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-FIN-0418: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000418
+          name: LT-FIN-0418
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: vik.moreau@corp.example
+        - key: last_sync
+          value: '2026-12-17T14:42:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-17T14:42:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-HR-0461: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000461
+          name: LT-HR-0461
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: vik.faro@corp.example
+        - key: last_sync
+          value: '2026-12-03T09:42:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-03T09:42:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device IPH-FIN-0493: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000493
+          name: IPH-FIN-0493
+        evidence:
+        - key: os
+          value: iOS 18.1
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: rosa.castro@corp.example
+        - key: last_sync
+          value: '2026-12-16T10:48:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-16T10:48:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device IPH-FIN-0497: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000497
+          name: IPH-FIN-0497
+        evidence:
+        - key: os
+          value: iOS 18.1
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: hana.jensen@corp.example
+        - key: last_sync
+          value: '2026-12-09T20:50:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-09T20:50:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-FIN-0385: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000385
+          name: LT-FIN-0385
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: personal
+        - key: user
+          value: nora.rossi@corp.example
+        - key: last_sync
+          value: '2026-12-12T03:30:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-12T03:30:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: high
+        title: 'Managed device LT-OPS-0426: noncompliant'
+        entity:
+          kind: host
+          id: 00000000-0000-4000-8000-000000000426
+          name: LT-OPS-0426
+        evidence:
+        - key: os
+          value: Windows 10.0.26100.2314
+        - key: compliance
+          value: noncompliant
+        - key: encrypted
+          value: 'True'
+        - key: owner
+          value: company
+        - key: user
+          value: yuki.tran@corp.example
+        - key: last_sync
+          value: '2026-12-16T11:24:00Z'
+        - key: gaps
+          value: noncompliant
+        observed_at: '2026-12-16T11:24:00Z'
+      - schema_version: '1.0'
+        source: intune
+        finding_type: posture
+        severity: info
+        title: "Showing 25; more results available \u2014 narrow the filter or raise limit (max 100) to\
+          \ see more."
+        entity:
+          kind: tenant
+          id: intune
+        evidence:
+        - key: part
+          value: note
+        - key: shown
+          value: '25'
+        recommended_action:
+          summary: Add a filter (severity_min, hostname) or raise limit to page further.
+          confidence: medium
+    default:
+    - schema_version: '1.0'
       source: intune
       finding_type: posture
-      severity: high
-      title: "Intune device compliance: 983/1479 compliant, 306 non-compliant"
+      severity: info
+      title: 'Managed device IPH-ENG-0823: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000823
+        name: IPH-ENG-0823
       evidence:
-        - { key: total, value: "1479" }
-        - { key: noncompliant, value: "306" }
-        - { key: unknown, value: "187" }
-  list_stale_devices:
-    - schema_version: "1.0"
+      - key: os
+        value: iOS 18.1
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: yuki.faro@corp.example
+      - key: last_sync
+        value: '2026-12-02T09:28:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-02T09:28:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-SAL-0264: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000264
+        name: LT-SAL-0264
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: hana.pratt@corp.example
+      - key: last_sync
+        value: '2026-06-12T20:41:00Z'
+      - key: gaps
+        value: stale
+      observed_at: '2026-06-12T20:41:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-OPS-0688: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000688
+        name: LT-OPS-0688
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: personal
+      - key: user
+        value: quin.faro@corp.example
+      - key: last_sync
+        value: '2026-12-10T00:14:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-10T00:14:00Z'
+    - schema_version: '1.0'
       source: intune
       finding_type: posture
       severity: medium
-      title: "Stale device SBTV8893: last sync 2025-11-18T17:55:02Z"
-      entity: { kind: device, id: SBTV8893, name: SBTV8893 }
-  list_managed_devices:
-    - schema_version: "1.0"
+      title: 'Managed device LT-FIN-0120: unknown'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000120
+        name: LT-FIN-0120
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: unknown
+      - key: encrypted
+        value: 'False'
+      - key: owner
+        value: company
+      - key: user
+        value: hana.eklund@corp.example
+      - key: last_sync
+        value: '2026-09-03T08:14:00Z'
+      - key: gaps
+        value: unencrypted, stale
+      observed_at: '2026-09-03T08:14:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-FIN-0217: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000217
+        name: LT-FIN-0217
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'False'
+      - key: owner
+        value: company
+      - key: user
+        value: quin.pratt@corp.example
+      - key: last_sync
+        value: '2026-12-17T03:41:00Z'
+      - key: gaps
+        value: unencrypted
+      observed_at: '2026-12-17T03:41:00Z'
+    - schema_version: '1.0'
       source: intune
       finding_type: posture
       severity: high
-      title: "Managed device LAP-204: noncompliant, unencrypted"
-      entity: { kind: device, id: LAP-204, name: LAP-204 }
+      title: 'Managed device LT-OPS-0165: noncompliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000165
+        name: LT-OPS-0165
       evidence:
-        - { key: compliance, value: noncompliant }
-        - { key: encrypted, value: "False" }
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: noncompliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: vik.rossi@corp.example
+      - key: last_sync
+        value: '2026-07-07T12:33:00Z'
+      - key: gaps
+        value: stale, noncompliant
+      observed_at: '2026-07-07T12:33:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device AND-MKT-0874: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000874
+        name: AND-MKT-0874
+      evidence:
+      - key: os
+        value: Android 15
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: uma.jensen@corp.example
+      - key: last_sync
+        value: '2026-12-13T15:37:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-13T15:37:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-FIN-0729: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000729
+        name: LT-FIN-0729
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: pia.moreau@corp.example
+      - key: last_sync
+        value: '2026-12-13T07:10:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-13T07:10:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-SAL-0546: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000546
+        name: LT-SAL-0546
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: dev.abara@corp.example
+      - key: last_sync
+        value: '2026-12-04T20:58:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-04T20:58:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-FIN-0227: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000227
+        name: LT-FIN-0227
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'False'
+      - key: owner
+        value: company
+      - key: user
+        value: jun.okoro@corp.example
+      - key: last_sync
+        value: '2026-12-03T14:59:00Z'
+      - key: gaps
+        value: unencrypted
+      observed_at: '2026-12-03T14:59:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-MKT-0285: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000285
+        name: LT-MKT-0285
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: personal
+      - key: user
+        value: femi.jensen@corp.example
+      - key: last_sync
+        value: '2026-07-15T15:10:00Z'
+      - key: gaps
+        value: stale
+      observed_at: '2026-07-15T15:10:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-HR-0241: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000241
+        name: LT-HR-0241
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'False'
+      - key: owner
+        value: company
+      - key: user
+        value: quin.sato@corp.example
+      - key: last_sync
+        value: '2026-12-01T06:49:00Z'
+      - key: gaps
+        value: unencrypted
+      observed_at: '2026-12-01T06:49:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: medium
+      title: 'Managed device IPH-MKT-0331: unknown'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000331
+        name: IPH-MKT-0331
+      evidence:
+      - key: os
+        value: iOS 18.1
+      - key: compliance
+        value: unknown
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: femi.faro@corp.example
+      - key: last_sync
+        value: '2026-07-26T22:16:00Z'
+      - key: gaps
+        value: stale
+      observed_at: '2026-07-26T22:16:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: high
+      title: 'Managed device LT-MKT-0181: noncompliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000181
+        name: LT-MKT-0181
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: noncompliant
+      - key: encrypted
+        value: 'False'
+      - key: owner
+        value: personal
+      - key: user
+        value: carla.holt@corp.example
+      - key: last_sync
+        value: '2026-12-14T08:16:00Z'
+      - key: gaps
+        value: unencrypted, noncompliant
+      observed_at: '2026-12-14T08:16:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-OPS-0721: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000721
+        name: LT-OPS-0721
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: uma.sato@corp.example
+      - key: last_sync
+        value: '2026-12-13T10:56:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-13T10:56:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-ENG-0728: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000728
+        name: LT-ENG-0728
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: personal
+      - key: user
+        value: ivo.grant@corp.example
+      - key: last_sync
+        value: '2026-12-16T18:43:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-16T18:43:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-HR-0537: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000537
+        name: LT-HR-0537
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: uma.castro@corp.example
+      - key: last_sync
+        value: '2026-12-19T04:49:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-19T04:49:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-FIN-0121: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000121
+        name: LT-FIN-0121
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'False'
+      - key: owner
+        value: company
+      - key: user
+        value: ben.eklund@corp.example
+      - key: last_sync
+        value: '2026-09-01T20:56:00Z'
+      - key: gaps
+        value: unencrypted, stale
+      observed_at: '2026-09-01T20:56:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device MAC-OPS-0800: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000800
+        name: MAC-OPS-0800
+      evidence:
+      - key: os
+        value: macOS 15.1
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: personal
+      - key: user
+        value: yuki.rossi@corp.example
+      - key: last_sync
+        value: '2026-12-12T07:30:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-12T07:30:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-OPS-0616: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000616
+        name: LT-OPS-0616
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: lena.sato@corp.example
+      - key: last_sync
+        value: '2026-12-06T08:12:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-06T08:12:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: medium
+      title: 'Managed device AND-OPS-0873: unknown'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000873
+        name: AND-OPS-0873
+      evidence:
+      - key: os
+        value: Android 15
+      - key: compliance
+        value: unknown
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: uma.quist@corp.example
+      - key: last_sync
+        value: '2026-12-08T02:57:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-08T02:57:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: high
+      title: 'Managed device LT-FIN-0368: noncompliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000368
+        name: LT-FIN-0368
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: noncompliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: ben.rossi@corp.example
+      - key: last_sync
+        value: '2026-11-29T16:32:00Z'
+      - key: gaps
+        value: noncompliant
+      observed_at: '2026-11-29T16:32:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-LEG-0584: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000584
+        name: LT-LEG-0584
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: lena.eklund@corp.example
+      - key: last_sync
+        value: '2026-12-11T08:10:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-11T08:10:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-HR-0572: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000572
+        name: LT-HR-0572
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: ben.berg@corp.example
+      - key: last_sync
+        value: '2026-12-18T00:33:00Z'
+      - key: gaps
+        value: none
+      observed_at: '2026-12-18T00:33:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: 'Managed device LT-LEG-0267: compliant'
+      entity:
+        kind: host
+        id: 00000000-0000-4000-8000-000000000267
+        name: LT-LEG-0267
+      evidence:
+      - key: os
+        value: Windows 10.0.26100.2314
+      - key: compliance
+        value: compliant
+      - key: encrypted
+        value: 'True'
+      - key: owner
+        value: company
+      - key: user
+        value: yuki.kovac@corp.example
+      - key: last_sync
+        value: '2026-06-14T03:53:00Z'
+      - key: gaps
+        value: stale
+      observed_at: '2026-06-14T03:53:00Z'
+    - schema_version: '1.0'
+      source: intune
+      finding_type: posture
+      severity: info
+      title: "Showing 25; more results available \u2014 narrow the filter or raise limit (max 100) to\
+        \ see more."
+      entity:
+        kind: tenant
+        id: intune
+      evidence:
+      - key: part
+        value: note
+      - key: shown
+        value: '25'
+      recommended_action:
+        summary: Add a filter (severity_min, hostname) or raise limit to page further.
+        confidence: medium

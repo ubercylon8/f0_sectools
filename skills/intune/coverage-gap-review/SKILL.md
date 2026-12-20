@@ -25,13 +25,15 @@ Read-only.
 
 ## Procedure
 
-1. Call `get_compliance_summary` to scope the fleet. Every count comes from
-   here: `devices_noncompliant`, `devices_unknown`, `devices_unencrypted`,
-   `devices_stale`, and the overlaps (`stale_and_unencrypted`, `all_three_gaps`,
-   `devices_with_two_or_more_gaps`).
+1. Call `get_compliance_summary` to scope the fleet (`devices_total` is the
+   fleet size). Every count comes from here: `devices_noncompliant`,
+   `devices_unknown`, `devices_unencrypted`, `devices_stale`, and the overlaps
+   (`stale_and_unencrypted`, `all_three_gaps`, `devices_with_two_or_more_gaps`;
+   each pair includes the devices that have all three).
 2. Call `list_stale_devices` (`days: 30`) for devices that have stopped syncing —
    a coverage-drift / possibly-abandoned signal. Rows come **worst first**, so
-   the first row is the device to remediate first.
+   the first row is the device to remediate first (of the stale devices read: if
+   its note says more were not read, say so).
 3. Call `list_managed_devices` with `compliance: noncompliant` for the
    non-compliant list.
 4. Read each device's `gaps` line (`unencrypted`, `stale`, `noncompliant`) for
@@ -48,10 +50,12 @@ Read-only.
 
 ## Pitfalls
 
-- `list_stale_devices` returns one page (`limit`), worst first; its note states
-  how many stale devices there are in all. **Never count rows to get a total** —
-  take counts from `get_compliance_summary`.
+- `list_stale_devices` returns one page (`limit`), worst first; when there are
+  more, its note states how many stale devices there are in all. **Never count
+  rows to get a total** — take counts from `get_compliance_summary`.
 - A count that reads `at least N` or `not read` is not a total: say it that way.
+- If `device_list_matches_compliance_counts` is `no`, the gap counts cover
+  `devices_in_list` devices, not `devices_total`: report both and say they differ.
 - `unknown` compliance is not the same as noncompliant — call it out
   separately.
 - Recommend fixes grounded in the findings; don't invent devices or policies.

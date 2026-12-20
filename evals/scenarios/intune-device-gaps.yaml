@@ -68,7 +68,9 @@ mocks:
       value: complete
     - key: devices_in_list
       value: '160'
-    - key: stale_days
+    - key: device_list_matches_compliance_counts
+      value: 'yes'
+    - key: stale_window_days
       value: '30'
     - key: devices_stale
       value: '34'

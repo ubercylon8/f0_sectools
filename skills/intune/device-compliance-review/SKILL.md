@@ -35,7 +35,8 @@ Read-only.
    `limit`) for 2–3 concrete examples that make the rollup tangible.
 4. Produce a brief, audience-framed rollup:
    - **Posture:** X of N devices compliant (%), and what that implies.
-   - **Gaps:** noncompliant + unknown counts (unknown = unevaluated, not "safe").
+   - **Gaps:** noncompliant + unknown counts (unknown = unevaluated, not "safe"),
+     then unencrypted and stale counts.
    - **What "compliant" means:** the enforcing policies, one line.
    - **Recommended focus:** the single highest-value next step.
 5. Frame for the audience. For a CISO, use risk/business language, keep it short,
@@ -55,6 +56,8 @@ Read-only.
   too.
 - Numbers must match `get_compliance_summary` exactly; do not round misleadingly.
   A count that reads `at least N` or `not read` is not a total: say it that way.
+  If `device_list_matches_compliance_counts` is `no`, say the unencrypted and
+  stale counts cover `devices_in_list` devices, not `devices_total`.
 - Linux devices are under `devices_encryption_not_reported` (Intune does not
   report their encryption); do not add them to the unencrypted count.
 

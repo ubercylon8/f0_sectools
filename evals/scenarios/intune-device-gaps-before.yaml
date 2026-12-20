@@ -13,6 +13,8 @@
 # The mocks are a FROZEN record of what f0_intune_mcp.tools returned over the payload at
 # commit 0741f44 (measured 2026-12-20), before the wave. They are not regenerated and no
 # test ties them to the tools; all data invented.
+# Measured 2026-12-20 with the skills as of commit 0741f44; re-running it at a later head
+# pairs today's skill with the old tool output.
 skill: intune/coverage-gap-review
 task: Where are our Intune device coverage gaps, and which devices should we remediate first?
 required_tools:
