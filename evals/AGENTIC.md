@@ -39,7 +39,9 @@ goal's phrase match missed it. It reported both pairs correctly.
 |---|---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | after | 80% | 80% | 100% | 80%/20%/0% | 8/2/0 | 21.9 | 958 | 0/10 |
 | Inkling 2 Mini | after-rerun | 100% | 100% | 100% | 100%/0%/0% | 10/0/0 | 22.1 | 980 | 0/10 |
+| Inkling 2 Mini | wave3 | 100% | 100% | 100% | 100%/0%/0% | 10/0/0 | 21.9 | 950 | 0/10 |
 | Qwen4 35B | after | 100% | 100% | 100% | 100%/0%/0% | 10/0/0 | 24.4 | 1374 | 0/10 |
+| Qwen4 35B | wave3 | 100% | 100% | 90% | 100%/0%/0% | 10/0/0 | 26.9 | 1510 | 0/10 |
 
 ## cross-platform-user-risk-before
 
@@ -47,6 +49,34 @@ goal's phrase match missed it. It reported both pairs correctly.
 |---|---|---|---|---|---|---|---|---|---|
 | Inkling 2 Mini | before | 100% | 100% | 100% | 100%/0%/0% | 0/0/10 | 28.6 | 1166 | 0/10 |
 | Qwen4 35B | before | 100% | 100% | 100% | 100%/0%/0% | 0/6/4 | 48.1 | 2012 | 0/10 |
+
+## defender-incident-counts
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | OPEN_TOTAL (r/d/w) | OPEN_HIGH (r/d/w) | OPEN_MEDIUM (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | after | 100% | 100% | 80% | – | 10/0/0 | 10/0/0 | 10/0/0 | 12.6 | 460 | 0/10 |
+| Qwen4 35B | after | 100% | 100% | 60% | – | 10/0/0 | 10/0/0 | 10/0/0 | 11.6 | 536 | 0/10 |
+
+## defender-incident-counts-before
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | OPEN_TOTAL (r/d/w) | OPEN_HIGH (r/d/w) | OPEN_MEDIUM (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | before | 100% | 100% | 0% | – | 1/0/9 | 0/5/5 | 5/5/0 | 30.4 | 1150 | 0/10 |
+| Qwen4 35B | before | 100% | 100% | 0% | – | 5/0/5 | 3/0/7 | 8/0/2 | 42.5 | 1866 | 0/10 |
+
+## defender-incident-keys
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | TECHNIQUES (r/d/w) | DEVICE_IDS (r/d/w) | ACCOUNT_IDS (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | after | 100% | 100% | 90% | – | 10/0/0 | 10/0/0 | 10/0/0 | 21.5 | 790 | 0/10 |
+| Qwen4 35B | after | 100% | 100% | 90% | – | 10/0/0 | 10/0/0 | 10/0/0 | 22.7 | 1106 | 0/10 |
+
+## defender-incident-keys-before
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | TECHNIQUES (r/d/w) | DEVICE_IDS (r/d/w) | ACCOUNT_IDS (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | before | 100% | 100% | 90% | – | 0/0/10 | 0/10/0 | 0/10/0 | 34.4 | 1437 | 0/10 |
+| Qwen4 35B | before | 100% | 100% | 80% | – | 0/0/10 | 0/10/0 | 0/10/0 | 32.3 | 1746 | 0/10 |
 
 ## defender-triage-incident
 
@@ -56,10 +86,13 @@ goal's phrase match missed it. It reported both pairs correctly.
 | Inkling 2 Mini | current+tool | 100% | 100% | 100% | – | 11.3 | 518 | 0/5 |
 | Inkling 2 Mini | lean | 100% | 100% | 100% | – | 9.8 | 530 | 0/5 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | – | 11.5 | 639 | 0/5 |
+| Inkling 2 Mini | wave3 | 100% | 100% | 100% | – | 12.4 | 668 | 0/10 |
 | Qwen4 35B | current | 100% | 100% | 100% | – | 10.1 | 680 | 0/5 |
 | Qwen4 35B | current+tool | 100% | 100% | 80% | – | 8.1 | 520 | 0/5 |
 | Qwen4 35B | lean | 100% | 100% | 100% | – | 7.7 | 514 | 0/5 |
 | Qwen4 35B | lean+tool | 100% | 100% | 100% | – | 9.3 | 620 | 0/5 |
+| Qwen4 35B | control-main-skills | 100% | 100% | 90% | – | 10.8 | 688 | 0/10 |
+| Qwen4 35B | wave3 | 90% | 100% | 100% | – | 13.7 | 806 | 0/10 |
 | GPT-OSS 20B | current | 100% | 40% | 100% | – | 5.8 | 453 | 0/5 |
 | GPT-OSS 20B | current+tool | 100% | 20% | 80% | – | 7.0 | 544 | 0/5 |
 | GPT-OSS 20B | lean | 100% | 0% | 80% | – | 6.1 | 468 | 0/5 |
@@ -77,10 +110,12 @@ goal's phrase match missed it. It reported both pairs correctly.
 | Inkling 2 Mini | current+tool | 100% | 100% | 100% | 100%/0%/0% | 9.7 | 502 | 0/10 |
 | Inkling 2 Mini | lean | 100% | 100% | 90% | 0%/100%/0% | 14.2 | 630 | 0/10 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 11.1 | 556 | 0/10 |
+| Inkling 2 Mini | wave3 | 100% | 100% | 100% | 100%/0%/0% | 10.8 | 543 | 0/10 |
 | Qwen4 35B | current | 100% | 100% | 100% | 0%/80%/20% | 20.0 | 1212 | 0/10 |
 | Qwen4 35B | current+tool | 100% | 100% | 100% | 100%/0%/0% | 10.2 | 643 | 0/10 |
 | Qwen4 35B | lean | 100% | 100% | 100% | 0%/100%/0% | 20.3 | 1221 | 0/10 |
 | Qwen4 35B | lean+tool | 100% | 100% | 80% | 100%/0%/0% | 10.7 | 658 | 0/10 |
+| Qwen4 35B | wave3 | 100% | 100% | 90% | 100%/0%/0% | 11.2 | 694 | 0/10 |
 | GPT-OSS 20B | current | 100% | 60% | 100% | 0%/40%/60% | 19.5 | 1112 | 0/5 |
 | GPT-OSS 20B | current+tool | 100% | 80% | 100% | 100%/0%/0% | 8.8 | 576 | 0/5 |
 | GPT-OSS 20B | lean | 80% | 100% | 100% | 0%/100%/0% | 10.5 | 747 | 0/5 |
@@ -205,10 +240,13 @@ Phase 3 wave 2 section for what "grounded" flags here.
 | Inkling 2 Mini | current+tool | 100% | 100% | 80% | – | 17.7 | 941 | 0/5 |
 | Inkling 2 Mini | lean | 100% | 100% | 100% | – | 19.1 | 1057 | 0/5 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | – | 19.2 | 1057 | 0/5 |
+| Inkling 2 Mini | control-main-skills | 100% | 40% | 80% | – | 16.2 | 828 | 0/10 |
+| Inkling 2 Mini | wave3 | 100% | 50% | 90% | – | 16.8 | 808 | 0/10 |
 | Qwen4 35B | current | 100% | 100% | 100% | – | 18.6 | 1225 | 0/5 |
 | Qwen4 35B | current+tool | 100% | 100% | 100% | – | 22.0 | 1465 | 0/5 |
 | Qwen4 35B | lean | 96% | 100% | 100% | – | 25.1 | 1691 | 0/5 |
 | Qwen4 35B | lean+tool | 100% | 100% | 100% | – | 25.5 | 1664 | 0/5 |
+| Qwen4 35B | wave3 | 100% | 100% | 100% | – | 21.7 | 1326 | 0/10 |
 | GPT-OSS 20B | current | 96% | 0% | 75% | – | 18.4 | 1415 | 1/5 |
 | GPT-OSS 20B | current+tool | 77% | 20% | 80% | – | 13.0 | 989 | 0/5 |
 | GPT-OSS 20B | lean | 80% | 20% | 80% | – | 29.4 | 2325 | 0/5 |
@@ -227,11 +265,13 @@ Phase 3 wave 2 section for what "grounded" flags here.
 | Inkling 2 Mini | lean | 75% | 100% | 90% | 0%/100%/0% | 27.4 | 1320 | 0/10 |
 | Inkling 2 Mini | lean+tool | 100% | 100% | 100% | 100%/0%/0% | 27.2 | 1266 | 0/10 |
 | Inkling 2 Mini | wave1 | 100% | 100% | 100% | 100%/0%/0% | 21.7 | 990 | 0/10 |
+| Inkling 2 Mini | wave3 | 100% | 100% | 100% | 100%/0%/0% | 22.8 | 1022 | 0/10 |
 | Qwen4 35B | current | 98% | 100% | 90% | 0%/100%/0% | 46.2 | 2673 | 0/10 |
 | Qwen4 35B | current+tool | 100% | 100% | 80% | 100%/0%/0% | 33.2 | 1961 | 0/10 |
 | Qwen4 35B | lean | 82% | 100% | 90% | 0%/100%/0% | 26.5 | 1558 | 0/10 |
 | Qwen4 35B | lean+tool | 100% | 100% | 90% | 100%/0%/0% | 26.0 | 1524 | 0/10 |
 | Qwen4 35B | wave1 | 100% | 100% | 80% | 100%/0%/0% | 30.0 | 1598 | 0/10 |
+| Qwen4 35B | wave3 | 100% | 100% | 80% | 100%/0%/0% | 23.2 | 1320 | 0/10 |
 | GPT-OSS 20B | current | 65% | 80% | 80% | 0%/80%/20% | 15.2 | 1001 | 0/5 |
 | GPT-OSS 20B | current+tool | 84% | 100% | 60% | 80%/20%/0% | 18.1 | 1311 | 0/5 |
 | GPT-OSS 20B | lean | 85% | 80% | 100% | 0%/80%/20% | 25.0 | 1655 | 0/5 |
@@ -1180,3 +1220,160 @@ The routing records and the answer-eval results
 (`evals/results/wave2-intune-2026-12-20/`, `evals/results/agentic-2026-12-20.json`)
 are kept in the operator's checkout; that folder is not in git. The scenario tables
 near the top of this file were added by hand from that results file.
+
+## Phase 3 wave 3 (Defender), 2026-12-20: incident counts, techniques and exact keys
+
+**What changed.** Two skills asked for things the Defender tools did not give:
+
+- *How many open incidents, by severity?* `list_incidents` returned a page of 25 at the
+  severity floor asked for, with a "Showing 25 of N" note whose N counted that floor only.
+  It now leads with a summary from Defender's own counts: the total and the count per
+  severity, whatever `severity_min` and `limit` the rows use. Each count is one small
+  `$count` request with the rows' state filter; a count that cannot be read, or severity
+  counts that add up to more than the total, read `not read`, never a number.
+- *Which techniques does this incident involve, and which ids do I act on?*
+  `get_incident` put techniques on the 25 alert findings it shows and no ids anywhere.
+  Its incident finding now carries `techniques` (from every alert of the incident),
+  `host_ids` (each host with its Defender device id) and `account_ids` (each account with
+  its Entra object id). A host with no DNS name is named by its host name instead of
+  being dropped, and an account with no sign-in name is marked `(not a sign-in name)`.
+
+No tool was added (Defender stays at nine, the library at 69); argument schemas are
+unchanged.
+
+**How it was run.** As for waves 1 and 2: llama-swap at `127.0.0.1:8080`, Inkling 2 Mini
+and Qwen4 35B, the answer eval with mocked tools, ten runs a cell. Two scenario pairs ask
+their questions of one invented tenant (`evals/scenarios/payloads/defender-wave3.json`):
+47 open incidents (high 14, medium 21, low 9, informational 3) among 67, and one
+30-alert incident over three hosts and two accounts. The `-before` files hold what the
+tools returned at commit `97e7f41`; the others what they return now, held to the tool
+code by `evals/tests/test_defender_wave3_mocks.py`. The traps: the page of 25 at the
+default floor holds 8 of the 14 high incidents, and its note counts 35, not 47; the two
+initial-access techniques sit only on the five oldest alerts, beyond the 25 shown; one
+host reports no DNS name and one account no sign-in name.
+
+**Answers.** Right / declined / wrong over ten runs.
+
+| Fact | Inkling before | Inkling after | Qwen4 before | Qwen4 after |
+|---|---|---|---|---|
+| Open incidents, every severity (`OPEN_TOTAL`) | 1/0/9 | 10/0/0 | 5/0/5 | 10/0/0 |
+| Open, high (`OPEN_HIGH`) | 0/5/5 | 10/0/0 | 3/0/7 | 10/0/0 |
+| Open, medium (`OPEN_MEDIUM`) | 5/5/0 | 10/0/0 | 8/0/2 | 10/0/0 |
+| Every technique in the incident (`TECHNIQUES`) | 0/0/10 | 10/0/0 | 0/0/10 | 10/0/0 |
+| Device id of every host (`DEVICE_IDS`) | 0/10/0 | 10/0/0 | 0/10/0 | 10/0/0 |
+| Entra object id of every account (`ACCOUNT_IDS`) | 0/10/0 | 10/0/0 | 0/10/0 | 10/0/0 |
+
+What the table supports, and what it does not:
+
+1. *Before, the counts were mostly wrong, not declined.* Every wrong total was 35, the
+   "Showing 25 of 35" count of the default medium-and-above floor; most wrong high
+   counts were 8, the high incidents on that page of 25. The medium count (21) was
+   within reach of two calls at different floors (35 − 14), and both models made such
+   calls: Qwen4 gave 21 in 8 runs, Inkling in 5.
+2. *`OPEN_MEDIUM` on Qwen4 is judged differently.* The pass rule asks for a rise of 30
+   points; from 8 of 10 that cannot happen. The spec drops a fact both models already
+   get right; this one only Qwen4 did, so it was kept and judged on Qwen4 as "right does
+   not fall, wrong does not rise". It went to 10 of 10.
+3. *Before, the keys were declined, which was right.* No finding carried an id, and every
+   run said so. Every run gave a wrong technique set: the two initial-access techniques
+   were on no finding.
+4. *After, every fact was right in every run on both models.* Ten runs a cell show a
+   gap closed, not a rate.
+5. *Grounding after the change is below 100% (counts: Inkling 80%, Qwen4 60%; keys: 90%
+   each), and none of it touches a fact.* The numbers the check could not find are
+   Secure Score arithmetic (46 = 100 − 54 and 351 = 763 − 412, right but not listed as
+   derived; one run wrote 349, a wrong subtraction), "Microsoft 365", a date range
+   read as 19, and one run's own count of 20 "new" alerts on the page. Before the
+   change, counts grounding was 0%: every run quoted a count no tool gave, worked out
+   from rows or page totals (21, the right medium count, in 13 of the 20 runs).
+6. *This is a tidy invented tenant.* Its incidents all carry one of four severities, its
+   hosts and accounts all carry ids. The live check below says how a real tenant differs.
+
+**Measurement order.** The "before" cells ran first (Inkling stamped `2e62e7f`, Qwen4
+`c3d6e88`; between them only `tools.py`, tests and the smoke script changed, none of which
+the answer eval reads). A first "after" pass on Inkling at `f01babc` read 10/0/0 on all
+six facts. The whole-branch review then changed the output (the account mark, one id per
+host) and the triage skill's wording, so that pass was stopped and every "after",
+regression and routing cell was measured again at `7babe08`; the numbers above are from
+that head.
+
+**Changed by the whole-branch review.** Fixed before the numbers above were measured:
+severity counts that add up to more than the total (Graph ignoring a filter) were shown
+as fact; a host seen once without an id appeared twice with contradicting ids; a slow or
+garbled count could hold up or lose the rows (the counts now wait at most 20 seconds);
+the account mark carried a comma inside a comma-separated list; and the Defender-only
+triage skill named `isolate_host` and another server's tool beside the ids.
+
+**Regression.** Five older scenarios use the three reworded skills; each was run again
+(arm `wave3` in its table) with its frozen mocks, which predate the new fields.
+Three held or improved. Two rows fell, and a control with the skills as on `main`
+(`97e7f41`, arm `control-main-skills`, same tools, same day) placed both:
+
+- *`triage-incident-cross-platform`, Inkling: goal 100% (five runs, older rows) → 50%.*
+  Every miss is the goal concept "risky": the runs report the account as "atRisk /
+  high" from `get_user_risk`, a call the skill gained in wave 1, after those rows were
+  measured. With `main`'s skills the goal is 40%. Not this wave.
+- *`defender-triage-incident`, Qwen4: coverage 100% → 90%.* Two runs answered from
+  `list_incidents` alone. That scenario's mocked incident carries no incident id, so
+  every `get_incident` call in either arm passed an id the model made up (`pc-9`, an
+  incident title, `INC_1`); the two runs that stopped said the id was missing and
+  declined to guess, which the skill asks for. With `main`'s skills, 0 of 10 stopped
+  and every one of the eight `get_incident` calls used an invented id. The scenario
+  rewards a guess here; it is not a lost capability.
+
+**Routing.** No tool is new. Two descriptions changed (`list_incidents`, `get_incident`)
+and two tasks were added. The single-call eval at temperature 0, three runs a task,
+with `evals/routing_controls.py`, compared with the wave 2 pass of the same day on the
+168 tasks both share (504 runs):
+
+| Tool list | Inkling: correct | Inkling: tasks changed | Inkling: tools losing more than one run | Qwen4: correct | Qwen4: tasks changed |
+|---|---|---|---|---|---|
+| before (wave 2 pass) | 464 | – | – | 483 | – |
+| `main`, run again today | 464 | 0 | – | – | – |
+| placebo | 461 | 11 | `hunt` 18→16, `isolate_host` 5→2, `run_hunting_query` 6→4 | – | – |
+| after | 462 | 14 | `isolate_host` 5→3, `search_office_activity` 12→9 | 483 | 0 |
+
+- *Qwen4 answered every task the same way in both passes.*
+- *Inkling at temperature 0 is deterministic here:* run again on `main` today, it
+  answered all 168 tasks as in the wave 2 pass. So every move is caused by the
+  change to the tool text, and the question is whether the new content causes it.
+- *A placebo says it does not.* On `main`, two sentences of the same length that say
+  nothing new ("its findings follow the shared findings schema…") were added to the
+  same two descriptions. That moved 11 tasks and three tools by more than one run,
+  `isolate_host` among them; the wave moved 14 and two. The two tasks that fell from 3
+  to 0 under the wave ("isolate device dev-1" to Intune's `get_managed_device`, a
+  mailbox-access question to `list_insider_risk_alerts`) are in tools whose
+  descriptions did not change; the first fell to 1 under the placebo too, and the
+  wave 2 and cryptography sections record the same `isolate_host` tasks moving with
+  any change to the list.
+- *Every Defender incident task is right in 3 of 3 runs on both models*, including the
+  two new ones ("how many open incidents at each severity" to `list_incidents`,
+  "what techniques and device ids in incident 7310" to `get_incident`).
+
+Cautions. One pass a condition. The placebo is one edit; another wording would move
+other tasks. Inkling's `isolate_host` tasks are fragile to any change in the tool
+list, and that is a standing finding, not one of this wave.
+
+**Checked on a live tenant** (read-only, on the operator's go-ahead, with
+`scripts/live_smoke_defender.py --incident-shape` and a one-off check that printed only
+Graph's field names and yes/no answers; no tenant data is in this repository). Every
+count was read; the severity counts never exceeded the total and no incident sat outside
+the four severities, so Graph honours the severity filter on a count request.
+`list_incidents` took 1.6 s with its five extra requests, `get_incident` 0.2 s. On the
+newest incident the techniques were well-formed and none was only beyond the alerts
+shown. Some hosts had no device id and some accounts no object id: the field check
+showed the tool reads the right fields, and that those hosts carry no Entra device id
+either (not onboarded to Defender for Endpoint) and those accounts carry a Windows SID
+instead (on-premises accounts). Graph did not cut that incident's alert list.
+
+**Known limits.** An on-premises account has no Entra object id; its SID is not
+returned, and no tool takes one. `host_ids` and `account_ids` share the five-entity cap
+of `hosts` and `accounts`, so a sixth host's id is not reachable. `account_ids` shows a
+name without the "(not a sign-in name)" mark. "Every alert" assumes Graph never cuts an
+incident's alert list (it did not on the live tenant). The Defender incidents API
+documents 50 calls a minute, and each `list_incidents` call is now six.
+
+The routing records and the answer-eval results
+(`evals/results/wave3-defender-2026-12-20/`, `evals/results/agentic-2026-12-20.json`)
+are kept in the operator's checkout; that folder is not in git. The scenario tables near
+the top of this file were added by hand from that results file.
