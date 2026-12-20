@@ -37,7 +37,7 @@
 
 ### Task 1 (controller): prove the five queries on the tenant
 
-The queries below have not been run. On the operator's go-ahead, run each once through the Defender client and print only: the query's name, whether it answered, its column names, and a size band for the row count (none, 1, 2 to 100, 101 to 4,999, 5,000). Correct the text here until all five answer, and commit the plan. No value from any row is printed or kept.
+**Done 2026-12-19, on the operator's go-ahead: all five answered with the text below unchanged, with the columns the tasks name, none at the bound.** The procedure, for any later change to a query: on the operator's go-ahead, run each once through the Defender client and print only: the query's name, whether it answered, its column names, and a size band for the row count (none, 1, 2 to 100, 101 to 4,999, 5,000). Correct the text here until all five answer, and commit the plan. No value from any row is printed or kept.
 
 ```kql
 // name: cert_groups
