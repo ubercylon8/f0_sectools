@@ -288,6 +288,7 @@ def test_claude_code_launcher_loads_plugin_and_settings():
     assert "Read(//**/.env*)" in deny, "must be absolute (//) to cover .env outside the repo"
     assert "Bash(* scripts/*)" in deny, "one wildcard rule covers every interpreter form"
     assert {"Bash(scripts/*)", "Bash(./scripts/*)"} <= set(deny), "no-space forms"
+    assert "Bash(*/scripts/*)" in deny, "path-qualified: python3 /abs/path/scripts/x.py"
     assert "--append-system-prompt-file" in text and "f0-session-prompt.md" in text
 
 
