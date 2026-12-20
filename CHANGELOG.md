@@ -13,7 +13,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`F0_MODEL_BOUNDARY=cloud`), and the 32 skills as links into `skills/`
   (invoked as `/f0-sectools:<name>`). The gated-write server is left out. It also
   loads deny rules for reading `.env*` files and running `scripts/`, the two
-  obvious routes around the egress log. Plain `claude` loads none of it; `/mcp`
+  obvious routes around the egress log, and appends `f0-session-prompt.md`: a
+  list stops at 100 rows with no page 2, totals come from the summaries, and the
+  model sees further by narrowing the question and asking again. Plain `claude` loads none of it; `/mcp`
   turns single servers off mid-session. Drift-guarded like the other runtimes.
 - **Cryptography inventory for post-quantum planning** (two read tools and a skill;
   Defender goes from eight tools to nine, Tenable from seven to eight, the library

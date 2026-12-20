@@ -49,7 +49,7 @@ This is the core differentiator of f0_sectools. A tool can be functionally perfe
 - **Use short, closed enums.** `severity: "low" | "medium" | "high" | "critical"` — not a free-form string, and not a 40-value enum the model picks wrong from.
 - **Keep few tools per server** (target ≤ ~8). Tool-selection accuracy drops as the registered tool count grows. Split a sprawling platform across focused servers rather than registering 20 tools.
 - **Name parameters descriptively.** `alert_id` not `id`, `time_window_hours` not `t`. The name *is* the model's primary cue.
-- **Bound and paginate every output.** Security APIs return enormous result sets. Default to a small page size, return a `next_cursor`, and summarize counts. An unbounded dump blows the context window and silently degrades tool accuracy.
+- **Bound every output; there is no page 2.** Security APIs return enormous result sets. List tools take a `limit` (default 25, clamped to `core/paging`'s `MAX_LIMIT` of 100), and a cut list ends with `more_available_finding` ("narrow the filter or raise limit") so the model asks a narrower question rather than paging. Lead with a summary whose counts cover everything read ("at least N" when the read was cut). No tool returns a cursor today; adding one is an open design question, not a convention. An unbounded dump blows the context window and silently degrades tool accuracy.
 - **Make reads idempotent and deterministic.** Same args → same shape, every time.
 - **Write tool descriptions for a model, not a human.** One clear sentence on *when* to use it and *what it returns*.
 

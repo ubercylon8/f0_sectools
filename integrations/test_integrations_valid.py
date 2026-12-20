@@ -283,6 +283,20 @@ def test_claude_code_launcher_loads_plugin_and_settings():
     # (scripts/) or read the credentials (.env*) — see the runtime guide.
     assert any(".env" in rule and rule.startswith("Read(") for rule in deny)
     assert any("scripts/" in rule and rule.startswith("Bash(") for rule in deny)
+    assert "--append-system-prompt-file" in text and "f0-session-prompt.md" in text
+
+
+def test_claude_code_session_prompt_matches_core_paging():
+    """The session prompt states the page limits and quotes the truncation
+    finding; both come from core/paging, so a change there must fail here
+    rather than leave the model reasoning from stale numbers."""
+    from f0_sectools_core.paging import DEFAULT_LIMIT, MAX_LIMIT, more_available_finding
+
+    # Compare with line wrapping collapsed: the file is wrapped Markdown.
+    prompt = " ".join((CC_DIR / "f0-session-prompt.md").read_text(encoding="utf-8").split())
+    assert f"default {DEFAULT_LIMIT}, max {MAX_LIMIT}" in prompt
+    quoted = more_available_finding("x", shown=25, total=340).title
+    assert quoted.removesuffix(".") in prompt, f"prompt no longer quotes: {quoted!r}"
 
 
 def test_distribution_manifest_valid():

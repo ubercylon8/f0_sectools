@@ -35,6 +35,11 @@ What `claude-f0` loads:
 - **All 32 skills**, as links into `skills/` (no copies). They are namespaced by
   the plugin: invoke one with `/f0-sectools:triage-defender-incident`, or just
   ask ("triage our active incidents") and the matching skill activates.
+- **[`f0-session-prompt.md`](../../../integrations/claude-code/f0-session-prompt.md)**,
+  appended to the system prompt. It tells the model that a list stops at 100 rows
+  with no page 2, that totals come from the summaries, and that it sees further
+  by narrowing the question (time window, severity, host or user) and asking
+  again.
 - **[`f0-settings.json`](../../../integrations/claude-code/f0-settings.json)**,
   which denies reading or editing `.env*` files and running `scripts/` — see
   *Shell access* below.
