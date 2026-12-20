@@ -16,9 +16,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     `certificates` (weak, SHA-1, expired and valid-past-2030 certificates by issuer,
     from the local-machine stores of Windows devices that report to Defender
     Vulnerability Management), `libraries` (OpenSSL copies by version, with the
-    folders that hold a 1.x copy) or `platforms` (operating-system builds by the TLS
-    they can negotiate). A path under a user profile never returns the account name.
-    Needs `ThreatHunting.Read.All` and the tables of Defender Vulnerability Management.
+    folders that hold a 1.x copy) or `platforms` (devices seen in the last seven days
+    by the TLS their Windows build's built-in TLS can negotiate). A path under a
+    profile root it recognises (`Users`, `Documents and Settings`, `home`) never
+    returns the account name. Needs `ThreatHunting.Read.All`; the `certificates` view
+    also needs the Defender Vulnerability Management add-on or standalone plan, or
+    Defender for Servers Plan 2. The software inventory behind `libraries` is in the
+    core plan, and `platforms` reads `DeviceInfo`, which comes with Microsoft Defender
+    for Endpoint.
   - **`get_cryptography_exposure`** (Tenable) — fresh hosts per weak-cryptography
     plugin (TLS 1.0 and 1.1 offered, TLS 1.2 and 1.3 offered, short RSA keys, weak
     certificate hashes, weak SSH key exchange), counted from the whole host list of

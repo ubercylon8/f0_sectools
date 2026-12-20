@@ -54,8 +54,14 @@ Work **one call at a time**; do not batch.
    network, and a line that code is not covered. Quote counts from the summary's
    evidence, in its own words and with its own scope (for example, certificates are
    counted per distinct certificate, OpenSSL per device).
-5. A view that returns a posture finding saying it could not be read is **not
-   assessed**. Say which view and why, and keep going.
+   State each window beside its counts: the Tenable counts are of hosts seen within
+   `max_age_days`, with `stale_hosts_left_out` left out; the `platforms` view covers
+   devices seen in the last seven days and built-in Windows TLS only.
+5. A view that returns a posture finding saying it could not be read, or a finding
+   that says authentication failed, rate limited or temporarily unavailable, is
+   **not assessed** (never zero). Say which part and why, and keep going.
+6. A summary titled "... this is not \"none found\"" means nothing reports to that
+   inventory. Report it in those words, not as zero.
 
 ## Pitfalls
 
@@ -75,7 +81,8 @@ Work **one call at a time**; do not batch.
   located are two different numbers (`devices_with_1x` and `devices_with_1x_located`).
   Use the first for "how many", and mention the second only for "where".
 - Hybrid key exchange is off by default and needs a cumulative update the inventory
-  does not check; "can use hybrid once turned on" is not "uses hybrid".
+  does not check; "a build that supports hybrid key exchange once it is turned on" is
+  not "uses hybrid".
 - Do not retry a view that could not be read in a loop.
 
 ## What the inventory does not see

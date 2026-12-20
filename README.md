@@ -14,12 +14,12 @@ Ten MCP servers, all **live-validated against a real tenant**, exposing read too
 
 | Server | Status | Tools | What it reads |
 |---|---|---|---|
-| `f0-defender-mcp` | ✅ live-validated | 8 (6 read + 2 gated) | secure score, incidents, one incident with its alerts, alerts, hunting (KQL), guided hunt; gated `isolate_host` / `release_host` |
+| `f0-defender-mcp` | ✅ live-validated | 9 (7 read + 2 gated) | secure score, incidents, one incident with its alerts, alerts, hunting (KQL), guided hunt, cryptography inventory (certificates, OpenSSL copies, operating systems); gated `isolate_host` / `release_host` |
 | `f0-entra-mcp` | ✅ live-validated | 8 | risky users, one user's risk, risk detections, conditional access, privileged roles, MFA registration, directory changes, sign-ins |
 | `f0-limacharlie-mcp` | ✅ live-validated | 6 | org overview, sensors, sensor detail, D&R rules, detections, LCQL telemetry |
 | `f0-projectachilles-mcp` | ✅ live-validated | 8 | defense score, weak techniques, test executions, risk acceptances, agents, fleet health, test-catalog search, test detail |
 | `f0-intune-mcp` | ✅ live-validated | 6 | managed devices, compliance, stale devices, policies, config profiles |
-| `f0-tenable-mcp` | ✅ live-validated | 7 | vuln summary, top vulns, assets, per-asset vulns, plugin info, scans, plugin affected-hosts |
+| `f0-tenable-mcp` | ✅ live-validated | 8 | vuln summary, top vulns, assets, per-asset vulns, plugin info, scans, plugin affected-hosts, cryptography exposure (hosts per weak-cryptography check) |
 | `f0-purview-mcp` | ✅ live-validated | 6 | DLP alert summary + alerts, insider-risk alerts, sensitivity labels, unified-audit search (async two-phase) |
 | `f0-projectachilles-actions-mcp` | ✅ live-validated | 7 (3 read + 4 gated) | list schedules, task status, list tasks; gated `run_test` / `schedule_test` (a single host **or a whole tag/fleet**) / `set_schedule_status` / `cancel_tasks` (one task or a bulk filter) |
 | `f0-sentinel-mcp` | ✅ live-validated | 7 | data sources, firewall/DNS/web hunt, M365 audit search, incidents (MITRE tactics), detection coverage, custom KQL |

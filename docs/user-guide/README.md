@@ -58,12 +58,12 @@ gated actions and the AI-agent inventory) are live-validated today — see the s
 
 | Platform | Server | Status | Tools |
 |----------|--------|--------|-------|
-| Microsoft Defender XDR | `f0-defender-mcp` | ✅ live-validated | secure score, incidents, alerts, hunting (KQL), guided hunt |
+| Microsoft Defender XDR | `f0-defender-mcp` | ✅ live-validated | secure score, incidents, alerts, hunting (KQL), guided hunt, cryptography inventory (certificates, OpenSSL copies, operating systems) |
 | Microsoft Entra ID | `f0-entra-mcp` | ✅ live-validated | risky users*, risk detections*, conditional access, privileged roles, MFA registration, directory changes, sign-ins |
 | LimaCharlie | `f0-limacharlie-mcp` | ✅ live-validated | org overview, sensors (tag filter), D&R rules, detections, LCQL telemetry (incl. user activity + per-user filtering) |
 | ProjectAchilles | `f0-projectachilles-mcp` | ✅ live-validated | defense score, score trend, weak techniques, test results, risk acceptances, agents, fleet health |
 | Microsoft Intune | `f0-intune-mcp` | ✅ live-validated | managed devices, compliance summary, stale devices, compliance policies, config profiles |
-| Tenable Vulnerability Management | `f0-tenable-mcp` | ✅ live-validated | vulnerability summary, top vulnerabilities, assets, asset vulnerabilities, vulnerability info, scans, plugin affected-hosts |
+| Tenable Vulnerability Management | `f0-tenable-mcp` | ✅ live-validated | vulnerability summary, top vulnerabilities, assets, asset vulnerabilities, vulnerability info, scans, plugin affected-hosts, cryptography exposure (hosts per weak-cryptography check) |
 | ProjectAchilles (actions) | `f0-projectachilles-actions-mcp` | ✅ live-validated | gated `run_test` / `schedule_test` on a single host **or a whole tag/fleet**, `set_schedule_status`, `cancel_tasks` (single task or bulk status/search filter); reads `list_schedules`, `get_task_status`, `list_tasks` (needs a read-write `pa_` key + `PROJECTACHILLES_ALLOW_WRITE=true`; driven by the `run-validation-test` skill, alongside the other ProjectAchilles skills) |
 | Microsoft Purview | `f0-purview-mcp` | ✅ live-validated | DLP alert summary + list, insider-risk alerts, sensitivity labels, unified-audit search (async two-phase) — needs `AuditLogsQuery.Read.All`; DLP/IRM content needs Purview licensing |
 | AI agents (Defender + Entra) | `f0-agents-mcp` | ✅ live-validated | agent summary, AI tools on devices, cloud agent identities, one agent with its full reach — needs `.env.agents` (see its `.env.agents.example` for the permissions) |
