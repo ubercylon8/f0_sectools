@@ -1,0 +1,3228 @@
+{
+ "defender": {
+  "cert_groups": [
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 01",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 01",
+    "Window": "to_2030",
+    "Certificates": 132
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 01",
+    "Window": "2031_2035",
+    "Certificates": 63
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 01",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 02",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 02",
+    "Window": "to_2030",
+    "Certificates": 129
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 02",
+    "Window": "2031_2035",
+    "Certificates": 64
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 03",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 03",
+    "Window": "to_2030",
+    "Certificates": 126
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 03",
+    "Window": "2031_2035",
+    "Certificates": 63
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 04",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 04",
+    "Window": "to_2030",
+    "Certificates": 124
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 04",
+    "Window": "2031_2035",
+    "Certificates": 61
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 05",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 05",
+    "Window": "to_2030",
+    "Certificates": 121
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 05",
+    "Window": "2031_2035",
+    "Certificates": 58
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 05",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 06",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 06",
+    "Window": "to_2030",
+    "Certificates": 118
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 06",
+    "Window": "2031_2035",
+    "Certificates": 59
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 07",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 07",
+    "Window": "to_2030",
+    "Certificates": 116
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 07",
+    "Window": "2031_2035",
+    "Certificates": 57
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 08",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 08",
+    "Window": "to_2030",
+    "Certificates": 113
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 08",
+    "Window": "2031_2035",
+    "Certificates": 56
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 09",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 09",
+    "Window": "to_2030",
+    "Certificates": 110
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 09",
+    "Window": "2031_2035",
+    "Certificates": 53
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 09",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 10",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 10",
+    "Window": "to_2030",
+    "Certificates": 108
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 10",
+    "Window": "2031_2035",
+    "Certificates": 53
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 11",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 11",
+    "Window": "to_2030",
+    "Certificates": 105
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 11",
+    "Window": "2031_2035",
+    "Certificates": 52
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 12",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 12",
+    "Window": "to_2030",
+    "Certificates": 102
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 12",
+    "Window": "2031_2035",
+    "Certificates": 51
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 13",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 13",
+    "Window": "to_2030",
+    "Certificates": 100
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 13",
+    "Window": "2031_2035",
+    "Certificates": 47
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 13",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 14",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 14",
+    "Window": "to_2030",
+    "Certificates": 97
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 14",
+    "Window": "2031_2035",
+    "Certificates": 48
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 15",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 15",
+    "Window": "to_2030",
+    "Certificates": 94
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 15",
+    "Window": "2031_2035",
+    "Certificates": 47
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 16",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 16",
+    "Window": "to_2030",
+    "Certificates": 92
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 16",
+    "Window": "2031_2035",
+    "Certificates": 45
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 17",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 17",
+    "Window": "to_2030",
+    "Certificates": 89
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 17",
+    "Window": "2031_2035",
+    "Certificates": 42
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 17",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 18",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 18",
+    "Window": "to_2030",
+    "Certificates": 86
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 18",
+    "Window": "2031_2035",
+    "Certificates": 43
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 19",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 19",
+    "Window": "to_2030",
+    "Certificates": 84
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 19",
+    "Window": "2031_2035",
+    "Certificates": 41
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 20",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 20",
+    "Window": "to_2030",
+    "Certificates": 81
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 20",
+    "Window": "2031_2035",
+    "Certificates": 40
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 21",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 21",
+    "Window": "to_2030",
+    "Certificates": 78
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 21",
+    "Window": "2031_2035",
+    "Certificates": 37
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 21",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 22",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 22",
+    "Window": "to_2030",
+    "Certificates": 76
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 22",
+    "Window": "2031_2035",
+    "Certificates": 37
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 23",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 23",
+    "Window": "to_2030",
+    "Certificates": 73
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 23",
+    "Window": "2031_2035",
+    "Certificates": 36
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 24",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 24",
+    "Window": "to_2030",
+    "Certificates": 70
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 24",
+    "Window": "2031_2035",
+    "Certificates": 35
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 25",
+    "Window": "to_2030",
+    "Certificates": 3
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 25",
+    "Window": "to_2030",
+    "Certificates": 68
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 25",
+    "Window": "2031_2035",
+    "Certificates": 31
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 25",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 26",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 26",
+    "Window": "to_2030",
+    "Certificates": 63
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 26",
+    "Window": "2031_2035",
+    "Certificates": 31
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 27",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 27",
+    "Window": "to_2030",
+    "Certificates": 60
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 27",
+    "Window": "2031_2035",
+    "Certificates": 30
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 28",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 28",
+    "Window": "to_2030",
+    "Certificates": 58
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 28",
+    "Window": "2031_2035",
+    "Certificates": 28
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 29",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 29",
+    "Window": "to_2030",
+    "Certificates": 55
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 29",
+    "Window": "2031_2035",
+    "Certificates": 25
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 29",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 30",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 30",
+    "Window": "to_2030",
+    "Certificates": 52
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 30",
+    "Window": "2031_2035",
+    "Certificates": 26
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 31",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 31",
+    "Window": "to_2030",
+    "Certificates": 50
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 31",
+    "Window": "2031_2035",
+    "Certificates": 24
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 32",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 32",
+    "Window": "to_2030",
+    "Certificates": 47
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 32",
+    "Window": "2031_2035",
+    "Certificates": 23
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 33",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 33",
+    "Window": "to_2030",
+    "Certificates": 44
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 33",
+    "Window": "2031_2035",
+    "Certificates": 20
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 33",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 34",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 34",
+    "Window": "to_2030",
+    "Certificates": 42
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 34",
+    "Window": "2031_2035",
+    "Certificates": 20
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 35",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 35",
+    "Window": "to_2030",
+    "Certificates": 39
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 35",
+    "Window": "2031_2035",
+    "Certificates": 19
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 36",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 36",
+    "Window": "to_2030",
+    "Certificates": 36
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 36",
+    "Window": "2031_2035",
+    "Certificates": 18
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 37",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 37",
+    "Window": "to_2030",
+    "Certificates": 34
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 37",
+    "Window": "2031_2035",
+    "Certificates": 14
+   },
+   {
+    "Self": false,
+    "Alg": "sha1rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 37",
+    "Window": "expired",
+    "Certificates": 2
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 38",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 38",
+    "Window": "to_2030",
+    "Certificates": 31
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 38",
+    "Window": "2031_2035",
+    "Certificates": 15
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 39",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 39",
+    "Window": "to_2030",
+    "Certificates": 28
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 39",
+    "Window": "2031_2035",
+    "Certificates": 14
+   },
+   {
+    "Self": false,
+    "Alg": "md5rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 40",
+    "Window": "to_2030",
+    "Certificates": 6
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "Example Issuing CA 40",
+    "Window": "to_2030",
+    "Certificates": 26
+   },
+   {
+    "Self": false,
+    "Alg": "sha256rsa",
+    "Size": 3072,
+    "Issuer": "Example Issuing CA 40",
+    "Window": "2031_2035",
+    "Certificates": 12
+   },
+   {
+    "Self": true,
+    "Alg": "sha256rsa",
+    "Size": 2048,
+    "Issuer": "",
+    "Window": "to_2030",
+    "Certificates": 41
+   },
+   {
+    "Self": true,
+    "Alg": "sha1rsa",
+    "Size": 1024,
+    "Issuer": "",
+    "Window": "expired",
+    "Certificates": 9
+   },
+   {
+    "Self": true,
+    "Alg": "mldsa65",
+    "Size": 0,
+    "Issuer": "",
+    "Window": "past_2035",
+    "Certificates": 2
+   }
+  ],
+  "cert_totals": [
+   {
+    "Kind": "totals",
+    "Issuer": "",
+    "Devices": 412,
+    "Records": 6140,
+    "DisallowedRecords": 37
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 01",
+    "Devices": 120
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 02",
+    "Devices": 117
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 03",
+    "Devices": 114
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 04",
+    "Devices": 111
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 05",
+    "Devices": 108
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 06",
+    "Devices": 105
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 07",
+    "Devices": 102
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 08",
+    "Devices": 99
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 09",
+    "Devices": 96
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 10",
+    "Devices": 93
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 11",
+    "Devices": 90
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 12",
+    "Devices": 87
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 13",
+    "Devices": 84
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 14",
+    "Devices": 81
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 15",
+    "Devices": 78
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 16",
+    "Devices": 75
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 17",
+    "Devices": 72
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 18",
+    "Devices": 69
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 19",
+    "Devices": 66
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 20",
+    "Devices": 63
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 21",
+    "Devices": 60
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 22",
+    "Devices": 57
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 23",
+    "Devices": 54
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 24",
+    "Devices": 51
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 25",
+    "Devices": 48
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 26",
+    "Devices": 45
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 27",
+    "Devices": 42
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 28",
+    "Devices": 39
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 29",
+    "Devices": 36
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 30",
+    "Devices": 33
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 31",
+    "Devices": 30
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 32",
+    "Devices": 27
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 33",
+    "Devices": 24
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 34",
+    "Devices": 21
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 35",
+    "Devices": 18
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 36",
+    "Devices": 15
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 37",
+    "Devices": 12
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 38",
+    "Devices": 9
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 39",
+    "Devices": 6
+   },
+   {
+    "Kind": "issuer",
+    "Issuer": "Example Issuing CA 40",
+    "Devices": 5
+   }
+  ],
+  "openssl_sets": [
+   {
+    "OSPlatform": "Windows10",
+    "VersionSet": "1.1.1w",
+    "Devices": 21
+   },
+   {
+    "OSPlatform": "Windows11",
+    "VersionSet": "1.1.1w|3.2.1",
+    "Devices": 12
+   },
+   {
+    "OSPlatform": "WindowsServer2019",
+    "VersionSet": "1.0.2zk",
+    "Devices": 9
+   },
+   {
+    "OSPlatform": "Linux",
+    "VersionSet": "1:1.1.1f-1ubuntu2.20",
+    "Devices": 21
+   },
+   {
+    "OSPlatform": "Linux",
+    "VersionSet": "3.0.2-0ubuntu1.15",
+    "Devices": 55
+   },
+   {
+    "OSPlatform": "Linux",
+    "VersionSet": "3.5.0",
+    "Devices": 8
+   },
+   {
+    "OSPlatform": "Windows11",
+    "VersionSet": "3.0.13",
+    "Devices": 40
+   },
+   {
+    "OSPlatform": "WindowsServer2022",
+    "VersionSet": "3.5.1",
+    "Devices": 6
+   },
+   {
+    "OSPlatform": "Windows10",
+    "VersionSet": "unknown",
+    "Devices": 3
+   }
+  ],
+  "openssl_files": [
+   {
+    "Kind": "folder",
+    "Folder": "program files/Example VPN Client",
+    "Devices": 17,
+    "Files": 17
+   },
+   {
+    "Kind": "folder",
+    "Folder": "programdata/Example Backup Agent",
+    "Devices": 11,
+    "Files": 22
+   },
+   {
+    "Kind": "folder",
+    "Folder": "user profile/appdata/Example Sync",
+    "Devices": 9,
+    "Files": 9
+   },
+   {
+    "Kind": "folder",
+    "Folder": "program files (x86)/Example Reports",
+    "Devices": 7,
+    "Files": 14
+   },
+   {
+    "Kind": "folder",
+    "Folder": "windows/system32",
+    "Devices": 5,
+    "Files": 5
+   },
+   {
+    "Kind": "located",
+    "Folder": "",
+    "Devices": 41,
+    "Files": 0
+   }
+  ],
+  "platform_builds": [
+   {
+    "OSPlatform": "Windows10",
+    "Build": "19045",
+    "Devices": 70,
+    "InternetFacing": 1
+   },
+   {
+    "OSPlatform": "Windows11",
+    "Build": "22631",
+    "Devices": 60,
+    "InternetFacing": 0
+   },
+   {
+    "OSPlatform": "Windows11",
+    "Build": "26100",
+    "Devices": 25,
+    "InternetFacing": 0
+   },
+   {
+    "OSPlatform": "WindowsServer2019",
+    "Build": "17763",
+    "Devices": 30,
+    "InternetFacing": 4
+   },
+   {
+    "OSPlatform": "WindowsServer2022",
+    "Build": "20348",
+    "Devices": 22,
+    "InternetFacing": 3
+   },
+   {
+    "OSPlatform": "WindowsServer2016",
+    "Build": "14393",
+    "Devices": 12,
+    "InternetFacing": 2
+   },
+   {
+    "OSPlatform": "WindowsServer2025",
+    "Build": "26100",
+    "Devices": 9,
+    "InternetFacing": 2
+   },
+   {
+    "OSPlatform": "Linux",
+    "Build": "",
+    "Devices": 40,
+    "InternetFacing": 6
+   },
+   {
+    "OSPlatform": "Windows7",
+    "Build": "7601",
+    "Devices": 2,
+    "InternetFacing": 0
+   }
+  ]
+ },
+ "tenable": {
+  "104743": {
+   "outputs": [
+    {
+     "plugin_output": "plugin text from the scanner",
+     "states": [
+      {
+       "name": "active",
+       "results": [
+        {
+         "port": 443,
+         "transport_protocol": "tcp",
+         "severity": 3,
+         "assets": [
+          {
+           "id": "00000000-0000-4000-8000-000000000001",
+           "hostname": "srv-001.corp.example",
+           "ipv4": [
+            "192.0.2.2"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000002",
+           "hostname": "srv-002.corp.example",
+           "ipv4": [
+            "192.0.2.3"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000003",
+           "hostname": "srv-003.corp.example",
+           "ipv4": [
+            "192.0.2.4"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000004",
+           "hostname": "srv-004.corp.example",
+           "ipv4": [
+            "192.0.2.5"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000005",
+           "hostname": "srv-005.corp.example",
+           "ipv4": [
+            "192.0.2.6"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000006",
+           "hostname": "srv-006.corp.example",
+           "ipv4": [
+            "192.0.2.7"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000007",
+           "hostname": "srv-007.corp.example",
+           "ipv4": [
+            "192.0.2.8"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000008",
+           "hostname": "srv-008.corp.example",
+           "ipv4": [
+            "192.0.2.9"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000009",
+           "hostname": "srv-009.corp.example",
+           "ipv4": [
+            "192.0.2.10"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000010",
+           "hostname": "srv-010.corp.example",
+           "ipv4": [
+            "192.0.2.11"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000011",
+           "hostname": "srv-011.corp.example",
+           "ipv4": [
+            "192.0.2.12"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000012",
+           "hostname": "srv-012.corp.example",
+           "ipv4": [
+            "192.0.2.13"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "157288": {
+   "outputs": [
+    {
+     "plugin_output": "plugin text from the scanner",
+     "states": [
+      {
+       "name": "active",
+       "results": [
+        {
+         "port": 443,
+         "transport_protocol": "tcp",
+         "severity": 3,
+         "assets": [
+          {
+           "id": "00000000-0000-4000-8000-000000000005",
+           "hostname": "srv-005.corp.example",
+           "ipv4": [
+            "192.0.2.6"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000006",
+           "hostname": "srv-006.corp.example",
+           "ipv4": [
+            "192.0.2.7"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000007",
+           "hostname": "srv-007.corp.example",
+           "ipv4": [
+            "192.0.2.8"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000008",
+           "hostname": "srv-008.corp.example",
+           "ipv4": [
+            "192.0.2.9"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000009",
+           "hostname": "srv-009.corp.example",
+           "ipv4": [
+            "192.0.2.10"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000010",
+           "hostname": "srv-010.corp.example",
+           "ipv4": [
+            "192.0.2.11"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000011",
+           "hostname": "srv-011.corp.example",
+           "ipv4": [
+            "192.0.2.12"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000012",
+           "hostname": "srv-012.corp.example",
+           "ipv4": [
+            "192.0.2.13"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000013",
+           "hostname": "srv-013.corp.example",
+           "ipv4": [
+            "192.0.2.14"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000014",
+           "hostname": "srv-014.corp.example",
+           "ipv4": [
+            "192.0.2.15"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000015",
+           "hostname": "srv-015.corp.example",
+           "ipv4": [
+            "192.0.2.16"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000016",
+           "hostname": "srv-016.corp.example",
+           "ipv4": [
+            "192.0.2.17"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000017",
+           "hostname": "srv-017.corp.example",
+           "ipv4": [
+            "192.0.2.18"
+           ],
+           "last_seen": "2026-03-02T08:15:00Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000018",
+           "hostname": "srv-018.corp.example",
+           "ipv4": [
+            "192.0.2.19"
+           ],
+           "last_seen": "2026-03-02T08:15:00Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000140",
+           "hostname": "srv-140.corp.example",
+           "ipv4": [
+            "192.0.2.141"
+           ],
+           "last_seen": "2026-03-02T08:15:00Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000141",
+           "hostname": "srv-141.corp.example",
+           "ipv4": [
+            "192.0.2.142"
+           ],
+           "last_seen": "2026-03-02T08:15:00Z"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "136318": {
+   "outputs": [
+    {
+     "plugin_output": "plugin text from the scanner",
+     "states": [
+      {
+       "name": "active",
+       "results": [
+        {
+         "port": 443,
+         "transport_protocol": "tcp",
+         "severity": 0,
+         "assets": [
+          {
+           "id": "00000000-0000-4000-8000-000000000001",
+           "hostname": "srv-001.corp.example",
+           "ipv4": [
+            "192.0.2.2"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000002",
+           "hostname": "srv-002.corp.example",
+           "ipv4": [
+            "192.0.2.3"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000003",
+           "hostname": "srv-003.corp.example",
+           "ipv4": [
+            "192.0.2.4"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000004",
+           "hostname": "srv-004.corp.example",
+           "ipv4": [
+            "192.0.2.5"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000005",
+           "hostname": "srv-005.corp.example",
+           "ipv4": [
+            "192.0.2.6"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000006",
+           "hostname": "srv-006.corp.example",
+           "ipv4": [
+            "192.0.2.7"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000007",
+           "hostname": "srv-007.corp.example",
+           "ipv4": [
+            "192.0.2.8"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000008",
+           "hostname": "srv-008.corp.example",
+           "ipv4": [
+            "192.0.2.9"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000009",
+           "hostname": "srv-009.corp.example",
+           "ipv4": [
+            "192.0.2.10"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000010",
+           "hostname": "srv-010.corp.example",
+           "ipv4": [
+            "192.0.2.11"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000011",
+           "hostname": "srv-011.corp.example",
+           "ipv4": [
+            "192.0.2.12"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000012",
+           "hostname": "srv-012.corp.example",
+           "ipv4": [
+            "192.0.2.13"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000013",
+           "hostname": "srv-013.corp.example",
+           "ipv4": [
+            "192.0.2.14"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000014",
+           "hostname": "srv-014.corp.example",
+           "ipv4": [
+            "192.0.2.15"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000015",
+           "hostname": "srv-015.corp.example",
+           "ipv4": [
+            "192.0.2.16"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000016",
+           "hostname": "srv-016.corp.example",
+           "ipv4": [
+            "192.0.2.17"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000017",
+           "hostname": "srv-017.corp.example",
+           "ipv4": [
+            "192.0.2.18"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000018",
+           "hostname": "srv-018.corp.example",
+           "ipv4": [
+            "192.0.2.19"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000019",
+           "hostname": "srv-019.corp.example",
+           "ipv4": [
+            "192.0.2.20"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000020",
+           "hostname": "srv-020.corp.example",
+           "ipv4": [
+            "192.0.2.21"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000021",
+           "hostname": "srv-021.corp.example",
+           "ipv4": [
+            "192.0.2.22"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000022",
+           "hostname": "srv-022.corp.example",
+           "ipv4": [
+            "192.0.2.23"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000023",
+           "hostname": "srv-023.corp.example",
+           "ipv4": [
+            "192.0.2.24"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000024",
+           "hostname": "srv-024.corp.example",
+           "ipv4": [
+            "192.0.2.25"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000025",
+           "hostname": "srv-025.corp.example",
+           "ipv4": [
+            "192.0.2.26"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000026",
+           "hostname": "srv-026.corp.example",
+           "ipv4": [
+            "192.0.2.27"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000027",
+           "hostname": "srv-027.corp.example",
+           "ipv4": [
+            "192.0.2.28"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000028",
+           "hostname": "srv-028.corp.example",
+           "ipv4": [
+            "192.0.2.29"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000029",
+           "hostname": "srv-029.corp.example",
+           "ipv4": [
+            "192.0.2.30"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000030",
+           "hostname": "srv-030.corp.example",
+           "ipv4": [
+            "192.0.2.31"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000031",
+           "hostname": "srv-031.corp.example",
+           "ipv4": [
+            "192.0.2.32"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000032",
+           "hostname": "srv-032.corp.example",
+           "ipv4": [
+            "192.0.2.33"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000033",
+           "hostname": "srv-033.corp.example",
+           "ipv4": [
+            "192.0.2.34"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000034",
+           "hostname": "srv-034.corp.example",
+           "ipv4": [
+            "192.0.2.35"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000035",
+           "hostname": "srv-035.corp.example",
+           "ipv4": [
+            "192.0.2.36"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000036",
+           "hostname": "srv-036.corp.example",
+           "ipv4": [
+            "192.0.2.37"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000037",
+           "hostname": "srv-037.corp.example",
+           "ipv4": [
+            "192.0.2.38"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000038",
+           "hostname": "srv-038.corp.example",
+           "ipv4": [
+            "192.0.2.39"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000039",
+           "hostname": "srv-039.corp.example",
+           "ipv4": [
+            "192.0.2.40"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000040",
+           "hostname": "srv-040.corp.example",
+           "ipv4": [
+            "192.0.2.41"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000041",
+           "hostname": "srv-041.corp.example",
+           "ipv4": [
+            "192.0.2.42"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000042",
+           "hostname": "srv-042.corp.example",
+           "ipv4": [
+            "192.0.2.43"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000043",
+           "hostname": "srv-043.corp.example",
+           "ipv4": [
+            "192.0.2.44"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000044",
+           "hostname": "srv-044.corp.example",
+           "ipv4": [
+            "192.0.2.45"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000045",
+           "hostname": "srv-045.corp.example",
+           "ipv4": [
+            "192.0.2.46"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000046",
+           "hostname": "srv-046.corp.example",
+           "ipv4": [
+            "192.0.2.47"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000047",
+           "hostname": "srv-047.corp.example",
+           "ipv4": [
+            "192.0.2.48"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000048",
+           "hostname": "srv-048.corp.example",
+           "ipv4": [
+            "192.0.2.49"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000049",
+           "hostname": "srv-049.corp.example",
+           "ipv4": [
+            "192.0.2.50"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000050",
+           "hostname": "srv-050.corp.example",
+           "ipv4": [
+            "192.0.2.51"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000051",
+           "hostname": "srv-051.corp.example",
+           "ipv4": [
+            "192.0.2.52"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000052",
+           "hostname": "srv-052.corp.example",
+           "ipv4": [
+            "192.0.2.53"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000053",
+           "hostname": "srv-053.corp.example",
+           "ipv4": [
+            "192.0.2.54"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000054",
+           "hostname": "srv-054.corp.example",
+           "ipv4": [
+            "192.0.2.55"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000055",
+           "hostname": "srv-055.corp.example",
+           "ipv4": [
+            "192.0.2.56"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000056",
+           "hostname": "srv-056.corp.example",
+           "ipv4": [
+            "192.0.2.57"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000057",
+           "hostname": "srv-057.corp.example",
+           "ipv4": [
+            "192.0.2.58"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000058",
+           "hostname": "srv-058.corp.example",
+           "ipv4": [
+            "192.0.2.59"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000059",
+           "hostname": "srv-059.corp.example",
+           "ipv4": [
+            "192.0.2.60"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000060",
+           "hostname": "srv-060.corp.example",
+           "ipv4": [
+            "192.0.2.61"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000061",
+           "hostname": "srv-061.corp.example",
+           "ipv4": [
+            "192.0.2.62"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000062",
+           "hostname": "srv-062.corp.example",
+           "ipv4": [
+            "192.0.2.63"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000063",
+           "hostname": "srv-063.corp.example",
+           "ipv4": [
+            "192.0.2.64"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000064",
+           "hostname": "srv-064.corp.example",
+           "ipv4": [
+            "192.0.2.65"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000065",
+           "hostname": "srv-065.corp.example",
+           "ipv4": [
+            "192.0.2.66"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000066",
+           "hostname": "srv-066.corp.example",
+           "ipv4": [
+            "192.0.2.67"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000067",
+           "hostname": "srv-067.corp.example",
+           "ipv4": [
+            "192.0.2.68"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000068",
+           "hostname": "srv-068.corp.example",
+           "ipv4": [
+            "192.0.2.69"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000069",
+           "hostname": "srv-069.corp.example",
+           "ipv4": [
+            "192.0.2.70"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000070",
+           "hostname": "srv-070.corp.example",
+           "ipv4": [
+            "192.0.2.71"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000071",
+           "hostname": "srv-071.corp.example",
+           "ipv4": [
+            "192.0.2.72"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000072",
+           "hostname": "srv-072.corp.example",
+           "ipv4": [
+            "192.0.2.73"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000073",
+           "hostname": "srv-073.corp.example",
+           "ipv4": [
+            "192.0.2.74"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000074",
+           "hostname": "srv-074.corp.example",
+           "ipv4": [
+            "192.0.2.75"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000075",
+           "hostname": "srv-075.corp.example",
+           "ipv4": [
+            "192.0.2.76"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000076",
+           "hostname": "srv-076.corp.example",
+           "ipv4": [
+            "192.0.2.77"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000077",
+           "hostname": "srv-077.corp.example",
+           "ipv4": [
+            "192.0.2.78"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000078",
+           "hostname": "srv-078.corp.example",
+           "ipv4": [
+            "192.0.2.79"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000079",
+           "hostname": "srv-079.corp.example",
+           "ipv4": [
+            "192.0.2.80"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000080",
+           "hostname": "srv-080.corp.example",
+           "ipv4": [
+            "192.0.2.81"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000081",
+           "hostname": "srv-081.corp.example",
+           "ipv4": [
+            "192.0.2.82"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000082",
+           "hostname": "srv-082.corp.example",
+           "ipv4": [
+            "192.0.2.83"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000083",
+           "hostname": "srv-083.corp.example",
+           "ipv4": [
+            "192.0.2.84"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000084",
+           "hostname": "srv-084.corp.example",
+           "ipv4": [
+            "192.0.2.85"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000085",
+           "hostname": "srv-085.corp.example",
+           "ipv4": [
+            "192.0.2.86"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000086",
+           "hostname": "srv-086.corp.example",
+           "ipv4": [
+            "192.0.2.87"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000087",
+           "hostname": "srv-087.corp.example",
+           "ipv4": [
+            "192.0.2.88"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000088",
+           "hostname": "srv-088.corp.example",
+           "ipv4": [
+            "192.0.2.89"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000089",
+           "hostname": "srv-089.corp.example",
+           "ipv4": [
+            "192.0.2.90"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000090",
+           "hostname": "srv-090.corp.example",
+           "ipv4": [
+            "192.0.2.91"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "138330": {
+   "outputs": [
+    {
+     "plugin_output": "plugin text from the scanner",
+     "states": [
+      {
+       "name": "active",
+       "results": [
+        {
+         "port": 443,
+         "transport_protocol": "tcp",
+         "severity": 0,
+         "assets": [
+          {
+           "id": "00000000-0000-4000-8000-000000000046",
+           "hostname": "srv-046.corp.example",
+           "ipv4": [
+            "192.0.2.47"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000047",
+           "hostname": "srv-047.corp.example",
+           "ipv4": [
+            "192.0.2.48"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000048",
+           "hostname": "srv-048.corp.example",
+           "ipv4": [
+            "192.0.2.49"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000049",
+           "hostname": "srv-049.corp.example",
+           "ipv4": [
+            "192.0.2.50"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000050",
+           "hostname": "srv-050.corp.example",
+           "ipv4": [
+            "192.0.2.51"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000051",
+           "hostname": "srv-051.corp.example",
+           "ipv4": [
+            "192.0.2.52"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000052",
+           "hostname": "srv-052.corp.example",
+           "ipv4": [
+            "192.0.2.53"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000053",
+           "hostname": "srv-053.corp.example",
+           "ipv4": [
+            "192.0.2.54"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000054",
+           "hostname": "srv-054.corp.example",
+           "ipv4": [
+            "192.0.2.55"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000055",
+           "hostname": "srv-055.corp.example",
+           "ipv4": [
+            "192.0.2.56"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000056",
+           "hostname": "srv-056.corp.example",
+           "ipv4": [
+            "192.0.2.57"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000057",
+           "hostname": "srv-057.corp.example",
+           "ipv4": [
+            "192.0.2.58"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000058",
+           "hostname": "srv-058.corp.example",
+           "ipv4": [
+            "192.0.2.59"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000059",
+           "hostname": "srv-059.corp.example",
+           "ipv4": [
+            "192.0.2.60"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000060",
+           "hostname": "srv-060.corp.example",
+           "ipv4": [
+            "192.0.2.61"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000061",
+           "hostname": "srv-061.corp.example",
+           "ipv4": [
+            "192.0.2.62"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000062",
+           "hostname": "srv-062.corp.example",
+           "ipv4": [
+            "192.0.2.63"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000063",
+           "hostname": "srv-063.corp.example",
+           "ipv4": [
+            "192.0.2.64"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000064",
+           "hostname": "srv-064.corp.example",
+           "ipv4": [
+            "192.0.2.65"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000065",
+           "hostname": "srv-065.corp.example",
+           "ipv4": [
+            "192.0.2.66"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000066",
+           "hostname": "srv-066.corp.example",
+           "ipv4": [
+            "192.0.2.67"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000067",
+           "hostname": "srv-067.corp.example",
+           "ipv4": [
+            "192.0.2.68"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000068",
+           "hostname": "srv-068.corp.example",
+           "ipv4": [
+            "192.0.2.69"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000069",
+           "hostname": "srv-069.corp.example",
+           "ipv4": [
+            "192.0.2.70"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000070",
+           "hostname": "srv-070.corp.example",
+           "ipv4": [
+            "192.0.2.71"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000071",
+           "hostname": "srv-071.corp.example",
+           "ipv4": [
+            "192.0.2.72"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000072",
+           "hostname": "srv-072.corp.example",
+           "ipv4": [
+            "192.0.2.73"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000073",
+           "hostname": "srv-073.corp.example",
+           "ipv4": [
+            "192.0.2.74"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000074",
+           "hostname": "srv-074.corp.example",
+           "ipv4": [
+            "192.0.2.75"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000075",
+           "hostname": "srv-075.corp.example",
+           "ipv4": [
+            "192.0.2.76"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000076",
+           "hostname": "srv-076.corp.example",
+           "ipv4": [
+            "192.0.2.77"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000077",
+           "hostname": "srv-077.corp.example",
+           "ipv4": [
+            "192.0.2.78"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000078",
+           "hostname": "srv-078.corp.example",
+           "ipv4": [
+            "192.0.2.79"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000079",
+           "hostname": "srv-079.corp.example",
+           "ipv4": [
+            "192.0.2.80"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000080",
+           "hostname": "srv-080.corp.example",
+           "ipv4": [
+            "192.0.2.81"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000081",
+           "hostname": "srv-081.corp.example",
+           "ipv4": [
+            "192.0.2.82"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000082",
+           "hostname": "srv-082.corp.example",
+           "ipv4": [
+            "192.0.2.83"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000083",
+           "hostname": "srv-083.corp.example",
+           "ipv4": [
+            "192.0.2.84"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000084",
+           "hostname": "srv-084.corp.example",
+           "ipv4": [
+            "192.0.2.85"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000085",
+           "hostname": "srv-085.corp.example",
+           "ipv4": [
+            "192.0.2.86"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000086",
+           "hostname": "srv-086.corp.example",
+           "ipv4": [
+            "192.0.2.87"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000087",
+           "hostname": "srv-087.corp.example",
+           "ipv4": [
+            "192.0.2.88"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000088",
+           "hostname": "srv-088.corp.example",
+           "ipv4": [
+            "192.0.2.89"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000089",
+           "hostname": "srv-089.corp.example",
+           "ipv4": [
+            "192.0.2.90"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000090",
+           "hostname": "srv-090.corp.example",
+           "ipv4": [
+            "192.0.2.91"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000091",
+           "hostname": "srv-091.corp.example",
+           "ipv4": [
+            "192.0.2.92"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000092",
+           "hostname": "srv-092.corp.example",
+           "ipv4": [
+            "192.0.2.93"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000093",
+           "hostname": "srv-093.corp.example",
+           "ipv4": [
+            "192.0.2.94"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000094",
+           "hostname": "srv-094.corp.example",
+           "ipv4": [
+            "192.0.2.95"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000095",
+           "hostname": "srv-095.corp.example",
+           "ipv4": [
+            "192.0.2.96"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "69551": {
+   "outputs": [
+    {
+     "plugin_output": "plugin text from the scanner",
+     "states": [
+      {
+       "name": "active",
+       "results": [
+        {
+         "port": 443,
+         "transport_protocol": "tcp",
+         "severity": 4,
+         "assets": [
+          {
+           "id": "00000000-0000-4000-8000-000000000101",
+           "hostname": "srv-101.corp.example",
+           "ipv4": [
+            "192.0.2.102"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000102",
+           "hostname": "srv-102.corp.example",
+           "ipv4": [
+            "192.0.2.103"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000103",
+           "hostname": "srv-103.corp.example",
+           "ipv4": [
+            "192.0.2.104"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000104",
+           "hostname": "srv-104.corp.example",
+           "ipv4": [
+            "192.0.2.105"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000105",
+           "hostname": "srv-105.corp.example",
+           "ipv4": [
+            "192.0.2.106"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000106",
+           "hostname": "srv-106.corp.example",
+           "ipv4": [
+            "192.0.2.107"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000107",
+           "hostname": "srv-107.corp.example",
+           "ipv4": [
+            "192.0.2.108"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000108",
+           "hostname": "srv-108.corp.example",
+           "ipv4": [
+            "192.0.2.109"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000109",
+           "hostname": "srv-109.corp.example",
+           "ipv4": [
+            "192.0.2.110"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000110",
+           "hostname": "srv-110.corp.example",
+           "ipv4": [
+            "192.0.2.111"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "35291": {
+   "outputs": [
+    {
+     "plugin_output": "plugin text from the scanner",
+     "states": [
+      {
+       "name": "active",
+       "results": [
+        {
+         "port": 443,
+         "transport_protocol": "tcp",
+         "severity": 3,
+         "assets": [
+          {
+           "id": "00000000-0000-4000-8000-000000000105",
+           "hostname": "srv-105.corp.example",
+           "ipv4": [
+            "192.0.2.106"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000106",
+           "hostname": "srv-106.corp.example",
+           "ipv4": [
+            "192.0.2.107"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000107",
+           "hostname": "srv-107.corp.example",
+           "ipv4": [
+            "192.0.2.108"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000108",
+           "hostname": "srv-108.corp.example",
+           "ipv4": [
+            "192.0.2.109"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000109",
+           "hostname": "srv-109.corp.example",
+           "ipv4": [
+            "192.0.2.110"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000110",
+           "hostname": "srv-110.corp.example",
+           "ipv4": [
+            "192.0.2.111"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000111",
+           "hostname": "srv-111.corp.example",
+           "ipv4": [
+            "192.0.2.112"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000112",
+           "hostname": "srv-112.corp.example",
+           "ipv4": [
+            "192.0.2.113"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000113",
+           "hostname": "srv-113.corp.example",
+           "ipv4": [
+            "192.0.2.114"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000114",
+           "hostname": "srv-114.corp.example",
+           "ipv4": [
+            "192.0.2.115"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000115",
+           "hostname": "srv-115.corp.example",
+           "ipv4": [
+            "192.0.2.116"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000116",
+           "hostname": "srv-116.corp.example",
+           "ipv4": [
+            "192.0.2.117"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "fixed",
+       "results": [
+        {
+         "port": 443,
+         "severity": 3,
+         "assets": [
+          {
+           "id": "00000000-0000-4000-8000-000000000130",
+           "hostname": "srv-130.corp.example",
+           "ipv4": [
+            "192.0.2.131"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "153953": {
+   "outputs": [
+    {
+     "plugin_output": "plugin text from the scanner",
+     "states": [
+      {
+       "name": "active",
+       "results": [
+        {
+         "port": 443,
+         "transport_protocol": "tcp",
+         "severity": 2,
+         "assets": [
+          {
+           "id": "00000000-0000-4000-8000-000000000120",
+           "hostname": "srv-120.corp.example",
+           "ipv4": [
+            "192.0.2.121"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000121",
+           "hostname": "srv-121.corp.example",
+           "ipv4": [
+            "192.0.2.122"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000122",
+           "hostname": "srv-122.corp.example",
+           "ipv4": [
+            "192.0.2.123"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000123",
+           "hostname": "srv-123.corp.example",
+           "ipv4": [
+            "192.0.2.124"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000124",
+           "hostname": "srv-124.corp.example",
+           "ipv4": [
+            "192.0.2.125"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000125",
+           "hostname": "srv-125.corp.example",
+           "ipv4": [
+            "192.0.2.126"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000126",
+           "hostname": "srv-126.corp.example",
+           "ipv4": [
+            "192.0.2.127"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000127",
+           "hostname": "srv-127.corp.example",
+           "ipv4": [
+            "192.0.2.128"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000128",
+           "hostname": "srv-128.corp.example",
+           "ipv4": [
+            "192.0.2.129"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000129",
+           "hostname": "srv-129.corp.example",
+           "ipv4": [
+            "192.0.2.130"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000130",
+           "hostname": "srv-130.corp.example",
+           "ipv4": [
+            "192.0.2.131"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000131",
+           "hostname": "srv-131.corp.example",
+           "ipv4": [
+            "192.0.2.132"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000132",
+           "hostname": "srv-132.corp.example",
+           "ipv4": [
+            "192.0.2.133"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000133",
+           "hostname": "srv-133.corp.example",
+           "ipv4": [
+            "192.0.2.134"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          },
+          {
+           "id": "00000000-0000-4000-8000-000000000134",
+           "hostname": "srv-134.corp.example",
+           "ipv4": [
+            "192.0.2.135"
+           ],
+           "last_seen": "2026-11-28T08:15:00.000Z"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,19 +1,106 @@
-{
-  "schema_version": "1.0",
-  "source": "tenable",
-  "finding_type": "misconfig",
-  "severity": "critical",
-  "title": "Tenable: Apache Log4j Remote Code Execution (Log4Shell) (plugin 155999)",
-  "entity": { "kind": "rule", "id": "155999", "name": "Apache Log4j Remote Code Execution (Log4Shell)" },
-  "evidence": [
-    { "key": "affected_hosts", "value": "12" },
-    { "key": "cvss", "value": "10.0" }
-  ],
-  "recommended_action": {
-    "summary": "Review affected hosts and remediate; see get_vulnerability_info for the fix.",
-    "gated_action": null,
-    "confidence": "medium"
+[
+  {
+    "schema_version": "1.0",
+    "source": "tenable",
+    "finding_type": "misconfig",
+    "severity": "critical",
+    "title": "Tenable: Apache Log4j Remote Code Execution (Log4Shell) (plugin 155999)",
+    "entity": {
+      "kind": "rule",
+      "id": "155999",
+      "name": "Apache Log4j Remote Code Execution (Log4Shell)"
+    },
+    "evidence": [
+      {
+        "key": "affected_hosts",
+        "value": "12"
+      },
+      {
+        "key": "cvss",
+        "value": "10.0"
+      }
+    ],
+    "recommended_action": {
+      "summary": "Review affected hosts and remediate; see get_vulnerability_info for the fix.",
+      "gated_action": null,
+      "confidence": "medium"
+    },
+    "references": [
+      {
+        "type": "tenable_plugin",
+        "id": "155999",
+        "url": null
+      }
+    ],
+    "observed_at": null
   },
-  "references": [ { "type": "tenable_plugin", "id": "155999", "url": null } ],
-  "observed_at": null
-}
+  {
+    "schema_version": "1.0",
+    "source": "tenable",
+    "finding_type": "posture",
+    "severity": "info",
+    "title": "Cryptography exposure: 47 hosts fail a weak-cryptography check; 45 of 95 TLS hosts offer TLS 1.2 without 1.3",
+    "entity": {
+      "kind": "tenant",
+      "id": "tenable"
+    },
+    "evidence": [
+      {
+        "key": "part",
+        "value": "summary"
+      },
+      {
+        "key": "hosts_with_tls",
+        "value": "95"
+      },
+      {
+        "key": "check_1",
+        "value": "TLS 1.0 offered: 12"
+      },
+      {
+        "key": "check_2",
+        "value": "TLS 1.1 offered: 12"
+      },
+      {
+        "key": "check_3",
+        "value": "TLS 1.2 offered: 90"
+      },
+      {
+        "key": "check_4",
+        "value": "TLS 1.3 offered: 50"
+      },
+      {
+        "key": "check_5",
+        "value": "Certificate chain with an RSA key under 2048 bits: 10"
+      },
+      {
+        "key": "check_6",
+        "value": "Certificate signed with a weak hash: 12"
+      },
+      {
+        "key": "check_7",
+        "value": "SSH weak key-exchange algorithms: 15"
+      },
+      {
+        "key": "tls12_without_tls13",
+        "value": "45"
+      },
+      {
+        "key": "hosts_with_any_weak",
+        "value": "47"
+      },
+      {
+        "key": "stale_hosts_left_out",
+        "value": "2"
+      },
+      {
+        "key": "hosts_with_no_last_seen",
+        "value": "0"
+      },
+      {
+        "key": "max_age_days",
+        "value": "30"
+      }
+    ]
+  }
+]

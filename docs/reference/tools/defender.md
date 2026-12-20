@@ -116,7 +116,7 @@ custom KQL.
 | `indicator` | `string` | `""` |
 | `time_window_hours` | `integer` | `24` |
 
-Used by skills: [`defender-threat-hunt`](../../../skills/defender/threat-hunt/SKILL.md), [`investigate-lc-endpoint`](../../../skills/limacharlie/endpoint-investigation/SKILL.md), [`limacharlie-threat-hunt`](../../../skills/limacharlie/threat-hunt/SKILL.md), [`data-source-coverage`](../../../skills/sentinel/data-source-coverage/SKILL.md)
+Used by skills: [`inventory-cryptography`](../../../skills/cross-platform/cryptography-inventory/SKILL.md), [`defender-threat-hunt`](../../../skills/defender/threat-hunt/SKILL.md), [`investigate-lc-endpoint`](../../../skills/limacharlie/endpoint-investigation/SKILL.md), [`limacharlie-threat-hunt`](../../../skills/limacharlie/threat-hunt/SKILL.md), [`data-source-coverage`](../../../skills/sentinel/data-source-coverage/SKILL.md)
 
 ## `get_cryptography_inventory`
 
@@ -126,6 +126,8 @@ Cryptography inventory from Defender device data, for post-quantum planning. `vi
 |---|---|---|
 | `view` | `"certificates"` \| `"libraries"` \| `"platforms"` | *(required)* |
 | `limit` | `integer` | `25` |
+
+Used by skills: [`inventory-cryptography`](../../../skills/cross-platform/cryptography-inventory/SKILL.md)
 
 ## `isolate_host` 🔒 *(gated write)*
 

@@ -1,6 +1,6 @@
 # Questions a CISO can ask today
 
-Twenty-eight questions a board, a regulator or a peer is likely to ask in 2026,
+Twenty-nine questions a board, a regulator or a peer is likely to ask in 2026,
 each mapped to the read tools that answer it. Together they use every tool on
 nine servers (all but LimaCharlie). Ask them one at a time, in the CISO persona;
 tools are named by base name, as in the [tool reference](../reference/tools/README.md).
@@ -89,6 +89,16 @@ to act on first.
 |---|---|---|
 | 27 | Is sensitive data leaving, is classification deployed, and are departing users taking data? | `get_dlp_summary`, `list_dlp_alerts`, `list_sensitivity_labels`, `list_insider_risk_alerts` |
 | 28 | After an incident, can we reconstruct who accessed what and where traffic went? | `search_office_activity`, `search_audit_log`, `get_audit_results`, `hunt_firewall`, `hunt_dns_web` (surfaces `dns`, `vpn`), `hunt` (categories `network`, `email`), `run_hunting_query` |
+
+## Cryptography
+
+| # | Question | Tools |
+|---|---|---|
+| 29 | Where do we stand on cryptography for post-quantum readiness: which certificates are weak, which devices run old OpenSSL or an operating system without TLS 1.3, and which scanned hosts offer weak protocols? | `get_cryptography_inventory` (views `certificates`, `libraries`, `platforms`), `get_cryptography_exposure` (the [`inventory-cryptography`](../reference/skills.md) skill makes the four calls) |
+
+Question 29 gives counts, not a readiness verdict. It sees certificates in the
+local-machine stores of Windows devices, OpenSSL copies, operating-system builds
+and what Tenable scans; it does not see code, cloud key services or network gear.
 
 ## Reading the answers
 

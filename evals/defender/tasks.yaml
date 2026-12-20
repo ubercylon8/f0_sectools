@@ -105,3 +105,12 @@
 - prompt: "How many of our Windows machines cannot negotiate TLS 1.3?"
   expect_tool: get_cryptography_inventory
   expect_args: { view: platforms }
+
+# Confusers for the cryptography tool: each stays on its old tool.
+- prompt: "Any outbound connections to tls.badhost.example in the last day?"
+  expect_tool: hunt  # NOT get_cryptography_inventory: activity in a window, not current state
+  expect_args: { category: network }
+  expect_args_contains: { indicator: tls.badhost.example }
+
+- prompt: "Was there an alert about an expired certificate this week?"
+  expect_tool: list_alerts  # NOT get_cryptography_inventory: an alert, not the certificate stores

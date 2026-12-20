@@ -46,3 +46,8 @@
 - prompt: "Show weak-cryptography exposure for hosts seen in the last 7 days."
   expect_tool: get_cryptography_exposure
   expect_args: { max_age_days: 7 }
+
+# Confuser for the cryptography tool: a plugin id on the TLS list still means the plugin's hosts.
+- prompt: "Which hosts are affected by plugin 104743?"
+  expect_tool: list_vulnerability_assets  # NOT get_cryptography_exposure: one plugin's hosts
+  expect_args: { plugin_id: "104743" }

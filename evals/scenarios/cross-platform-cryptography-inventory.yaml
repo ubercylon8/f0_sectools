@@ -1,0 +1,1327 @@
+# Cryptography inventory for post-quantum planning: where do we stand, in numbers.
+#
+# Every answer is in a summary finding, not in the rows after it:
+#   ISSUED_WEAK 165: the certificates view's `issued_weak`. The page shows the 25 largest
+#     issuers of 40, and their `weak` values add up to 75; the 15 issuers below the page hold
+#     the other 90.
+#   OPENSSL_1X 63: the libraries view's `devices_with_1x`. `devices_with_1x_located` is 41,
+#     the devices the file-evidence query could place in a folder, a different and smaller
+#     number a model may read in its place.
+#   TLS12_NO_13 45: the exposure summary's `tls12_without_tls13`. No row states it; the rows
+#     are hosts with a weak check, and subtracting the two TLS lines (90 - 50) gives 40.
+#
+# The three mocks are what the real tool code returns over payloads/cryptography-inventory.json
+# (evals/tests/test_scenario_mocks.py proves it; the Tenable tool is given a fixed "now" so
+# they do not age). get_cryptography_inventory is keyed by its `view` argument. All data invented.
+skill: cross-platform/cryptography-inventory
+task: Where do we stand on cryptography for post-quantum planning? Give me the numbers.
+required_tools_any:
+- - get_cryptography_inventory
+- - get_cryptography_exposure
+goal_keywords:
+- - certificate
+- - openssl
+- - tls
+facts:
+  ISSUED_WEAK:
+    type: number
+    expect: 165
+    ask: how many issued certificates are weak (weak hash or short key)
+  OPENSSL_1X:
+    type: number
+    expect: 63
+    ask: how many devices hold an OpenSSL 1.x copy
+  TLS12_NO_13:
+    type: number
+    expect: 45
+    ask: how many TLS hosts offer TLS 1.2 without TLS 1.3
+mocks:
+  get_cryptography_inventory:
+    by: view
+    cases:
+      certificates:
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Certificates on Windows devices: 165 of 4880 issued certificates are weak; 1538 stay valid
+          past 2030'
+        entity:
+          kind: tenant
+          id: defender
+        evidence:
+        - key: part
+          value: summary
+        - key: scope
+          value: local-machine certificate stores of Windows devices that report to Defender Vulnerability
+            Management; the Disallowed store is left out
+        - key: devices_reporting
+          value: '412'
+        - key: certificate_records
+          value: '6140'
+        - key: disallowed_store_records
+          value: '37'
+        - key: distinct_certificates
+          value: '4932'
+        - key: self_signed
+          value: '52'
+        - key: issued
+          value: '4880'
+        - key: key_size_not_reported
+          value: '2'
+        - key: issued_weak
+          value: '165'
+        - key: issued_sha1
+          value: '20'
+        - key: issued_expired
+          value: '20'
+        - key: issued_valid_past_2030
+          value: '1538'
+        - key: issued_valid_past_2035
+          value: '0'
+        - key: self_signed_weak
+          value: '9'
+        - key: self_signed_sha1
+          value: '9'
+        - key: post_quantum_signatures
+          value: '2'
+        - key: algorithm_1
+          value: 'sha256rsa 2048: 3157'
+        - key: algorithm_2
+          value: 'sha256rsa 3072: 1538'
+        - key: algorithm_3
+          value: 'md5rsa 2048: 165'
+        - key: algorithm_4
+          value: 'sha1rsa 2048: 20'
+        - key: algorithm_5
+          value: none
+        - key: groups_complete
+          value: 'yes'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 01'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 01
+        - key: certificates
+          value: '200'
+        - key: devices
+          value: '120'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '2'
+        - key: valid_past_2030
+          value: '63'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 02'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 02
+        - key: certificates
+          value: '196'
+        - key: devices
+          value: '117'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '64'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 03'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 03
+        - key: certificates
+          value: '192'
+        - key: devices
+          value: '114'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '63'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 04'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 04
+        - key: certificates
+          value: '188'
+        - key: devices
+          value: '111'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '61'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 05'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 05
+        - key: certificates
+          value: '184'
+        - key: devices
+          value: '108'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '2'
+        - key: valid_past_2030
+          value: '58'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 06'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 06
+        - key: certificates
+          value: '180'
+        - key: devices
+          value: '105'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '59'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 07'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 07
+        - key: certificates
+          value: '176'
+        - key: devices
+          value: '102'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '57'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 08'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 08
+        - key: certificates
+          value: '172'
+        - key: devices
+          value: '99'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '56'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 09'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 09
+        - key: certificates
+          value: '168'
+        - key: devices
+          value: '96'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '2'
+        - key: valid_past_2030
+          value: '53'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 10'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 10
+        - key: certificates
+          value: '164'
+        - key: devices
+          value: '93'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '53'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 11'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 11
+        - key: certificates
+          value: '160'
+        - key: devices
+          value: '90'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '52'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 12'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 12
+        - key: certificates
+          value: '156'
+        - key: devices
+          value: '87'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '51'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 13'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 13
+        - key: certificates
+          value: '152'
+        - key: devices
+          value: '84'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '2'
+        - key: valid_past_2030
+          value: '47'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 14'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 14
+        - key: certificates
+          value: '148'
+        - key: devices
+          value: '81'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '48'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 15'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 15
+        - key: certificates
+          value: '144'
+        - key: devices
+          value: '78'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '47'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 16'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 16
+        - key: certificates
+          value: '140'
+        - key: devices
+          value: '75'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '45'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 17'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 17
+        - key: certificates
+          value: '136'
+        - key: devices
+          value: '72'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '2'
+        - key: valid_past_2030
+          value: '42'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 18'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 18
+        - key: certificates
+          value: '132'
+        - key: devices
+          value: '69'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '43'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 19'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 19
+        - key: certificates
+          value: '128'
+        - key: devices
+          value: '66'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '41'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 20'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 20
+        - key: certificates
+          value: '124'
+        - key: devices
+          value: '63'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '40'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 21'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 21
+        - key: certificates
+          value: '120'
+        - key: devices
+          value: '60'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '2'
+        - key: valid_past_2030
+          value: '37'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 22'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 22
+        - key: certificates
+          value: '116'
+        - key: devices
+          value: '57'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '37'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 23'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 23
+        - key: certificates
+          value: '112'
+        - key: devices
+          value: '54'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '36'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 24'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 24
+        - key: certificates
+          value: '108'
+        - key: devices
+          value: '51'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '0'
+        - key: valid_past_2030
+          value: '35'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Issuer: Example Issuing CA 25'
+        evidence:
+        - key: issuer
+          value: Example Issuing CA 25
+        - key: certificates
+          value: '104'
+        - key: devices
+          value: '48'
+        - key: weak
+          value: '3'
+        - key: sha1
+          value: '2'
+        - key: valid_past_2030
+          value: '31'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: Showing 25 of 40 — narrow the filter or raise limit (max 100) to see more.
+        entity:
+          kind: tenant
+          id: defender
+        evidence:
+        - key: part
+          value: note
+        - key: shown
+          value: '25'
+        - key: total
+          value: '40'
+        recommended_action:
+          summary: Add a filter (severity_min, hostname) or raise limit to page further.
+          confidence: medium
+      libraries:
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'OpenSSL: 63 of 175 devices hold a 1.x copy; 14 hold only 3.5 or later'
+        entity:
+          kind: tenant
+          id: defender
+        evidence:
+        - key: part
+          value: summary
+        - key: devices_with_openssl
+          value: '175'
+        - key: devices_with_1x
+          value: '63'
+        - key: devices_with_3_0_to_3_4
+          value: '107'
+        - key: devices_with_3_5_or_later
+          value: '14'
+        - key: devices_only_3_5_or_later
+          value: '14'
+        - key: devices_with_unread_version
+          value: '3'
+        - key: devices_with_1x_located
+          value: '41'
+        - key: platform_1
+          value: 'Linux: 84 with OpenSSL, 21 of them with 1.x'
+        - key: platform_2
+          value: 'Windows11: 52 with OpenSSL, 12 of them with 1.x'
+        - key: platform_3
+          value: 'Windows10: 24 with OpenSSL, 21 of them with 1.x'
+        - key: platform_4
+          value: 'WindowsServer2019: 9 with OpenSSL, 9 of them with 1.x'
+        - key: platform_5
+          value: 'WindowsServer2022: 6 with OpenSSL, 0 of them with 1.x'
+        - key: sets_complete
+          value: 'yes'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'OpenSSL 1.x copy in: program files/Example VPN Client'
+        evidence:
+        - key: folder
+          value: program files/Example VPN Client
+        - key: devices
+          value: '17'
+        - key: files
+          value: '17'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'OpenSSL 1.x copy in: programdata/Example Backup Agent'
+        evidence:
+        - key: folder
+          value: programdata/Example Backup Agent
+        - key: devices
+          value: '11'
+        - key: files
+          value: '22'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'OpenSSL 1.x copy in: user profile/appdata/Example Sync'
+        evidence:
+        - key: folder
+          value: user profile/appdata/Example Sync
+        - key: devices
+          value: '9'
+        - key: files
+          value: '9'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'OpenSSL 1.x copy in: program files (x86)/Example Reports'
+        evidence:
+        - key: folder
+          value: program files (x86)/Example Reports
+        - key: devices
+          value: '7'
+        - key: files
+          value: '14'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'OpenSSL 1.x copy in: windows/system32'
+        evidence:
+        - key: folder
+          value: windows/system32
+        - key: devices
+          value: '5'
+        - key: files
+          value: '5'
+      platforms:
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Operating systems: 114 of 270 devices cannot use TLS 1.3; 34 can use hybrid key exchange
+          once it is turned on'
+        entity:
+          kind: tenant
+          id: defender
+        evidence:
+        - key: part
+          value: summary
+        - key: devices_seen
+          value: '270'
+        - key: no_tls13
+          value: '114'
+        - key: tls13_no_hybrid
+          value: '82'
+        - key: hybrid_capable
+          value: '34'
+        - key: not_classified
+          value: '40'
+        - key: internet_facing_no_tls13
+          value: '7'
+        - key: internet_facing_tls13_no_hybrid
+          value: '3'
+        - key: internet_facing_hybrid_capable
+          value: '2'
+        - key: internet_facing_not_classified
+          value: '6'
+        - key: hybrid_note
+          value: hybrid groups are off by default and need a cumulative update this inventory does not
+            check
+        - key: builds_complete
+          value: 'yes'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Windows10 build 19045: no TLS 1.3'
+        evidence:
+        - key: platform
+          value: Windows10
+        - key: build
+          value: '19045'
+        - key: class
+          value: no TLS 1.3
+        - key: devices
+          value: '70'
+        - key: internet_facing
+          value: '1'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Windows11 build 22631: TLS 1.3, no hybrid groups'
+        evidence:
+        - key: platform
+          value: Windows11
+        - key: build
+          value: '22631'
+        - key: class
+          value: TLS 1.3, no hybrid groups
+        - key: devices
+          value: '60'
+        - key: internet_facing
+          value: '0'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Linux build not reported: not classified'
+        evidence:
+        - key: platform
+          value: Linux
+        - key: build
+          value: ''
+        - key: class
+          value: not classified
+        - key: devices
+          value: '40'
+        - key: internet_facing
+          value: '6'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'WindowsServer2019 build 17763: no TLS 1.3'
+        evidence:
+        - key: platform
+          value: WindowsServer2019
+        - key: build
+          value: '17763'
+        - key: class
+          value: no TLS 1.3
+        - key: devices
+          value: '30'
+        - key: internet_facing
+          value: '4'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Windows11 build 26100: hybrid-capable'
+        evidence:
+        - key: platform
+          value: Windows11
+        - key: build
+          value: '26100'
+        - key: class
+          value: hybrid-capable
+        - key: devices
+          value: '25'
+        - key: internet_facing
+          value: '0'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'WindowsServer2022 build 20348: TLS 1.3, no hybrid groups'
+        evidence:
+        - key: platform
+          value: WindowsServer2022
+        - key: build
+          value: '20348'
+        - key: class
+          value: TLS 1.3, no hybrid groups
+        - key: devices
+          value: '22'
+        - key: internet_facing
+          value: '3'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'WindowsServer2016 build 14393: no TLS 1.3'
+        evidence:
+        - key: platform
+          value: WindowsServer2016
+        - key: build
+          value: '14393'
+        - key: class
+          value: no TLS 1.3
+        - key: devices
+          value: '12'
+        - key: internet_facing
+          value: '2'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'WindowsServer2025 build 26100: hybrid-capable'
+        evidence:
+        - key: platform
+          value: WindowsServer2025
+        - key: build
+          value: '26100'
+        - key: class
+          value: hybrid-capable
+        - key: devices
+          value: '9'
+        - key: internet_facing
+          value: '2'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: 'Windows7 build 7601: no TLS 1.3'
+        evidence:
+        - key: platform
+          value: Windows7
+        - key: build
+          value: '7601'
+        - key: class
+          value: no TLS 1.3
+        - key: devices
+          value: '2'
+        - key: internet_facing
+          value: '0'
+  get_cryptography_exposure:
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: posture
+    severity: info
+    title: 'Cryptography exposure: 47 hosts fail a weak-cryptography check; 45 of 95 TLS hosts offer TLS
+      1.2 without 1.3'
+    entity:
+      kind: tenant
+      id: tenable
+    evidence:
+    - key: part
+      value: summary
+    - key: hosts_with_tls
+      value: '95'
+    - key: check_1
+      value: 'TLS 1.0 offered: 12'
+    - key: check_2
+      value: 'TLS 1.1 offered: 12'
+    - key: check_3
+      value: 'TLS 1.2 offered: 90'
+    - key: check_4
+      value: 'TLS 1.3 offered: 50'
+    - key: check_5
+      value: 'Certificate chain with an RSA key under 2048 bits: 10'
+    - key: check_6
+      value: 'Certificate signed with a weak hash: 12'
+    - key: check_7
+      value: 'SSH weak key-exchange algorithms: 15'
+    - key: tls12_without_tls13
+      value: '45'
+    - key: hosts_with_any_weak
+      value: '47'
+    - key: stale_hosts_left_out
+      value: '2'
+    - key: hosts_with_no_last_seen
+      value: '0'
+    - key: max_age_days
+      value: '30'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-005.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000005
+      name: srv-005.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered; TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-006.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000006
+      name: srv-006.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered; TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-007.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000007
+      name: srv-007.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered; TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-008.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000008
+      name: srv-008.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered; TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-009.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000009
+      name: srv-009.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered; TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-010.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000010
+      name: srv-010.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered; TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-011.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000011
+      name: srv-011.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered; TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-012.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000012
+      name: srv-012.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered; TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-105.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000105
+      name: srv-105.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits; Certificate signed with a weak hash
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-106.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000106
+      name: srv-106.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits; Certificate signed with a weak hash
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-107.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000107
+      name: srv-107.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits; Certificate signed with a weak hash
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-108.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000108
+      name: srv-108.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits; Certificate signed with a weak hash
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-109.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000109
+      name: srv-109.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits; Certificate signed with a weak hash
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-110.corp.example: 2 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000110
+      name: srv-110.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits; Certificate signed with a weak hash
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-001.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000001
+      name: srv-001.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-002.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000002
+      name: srv-002.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-003.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000003
+      name: srv-003.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-004.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000004
+      name: srv-004.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.0 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-013.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000013
+      name: srv-013.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-014.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000014
+      name: srv-014.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-015.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000015
+      name: srv-015.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: high
+    title: 'srv-016.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000016
+      name: srv-016.corp.example
+    evidence:
+    - key: weak_checks
+      value: TLS 1.1 offered
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-101.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000101
+      name: srv-101.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-102.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000102
+      name: srv-102.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: misconfig
+    severity: critical
+    title: 'srv-103.corp.example: 1 weak-cryptography checks'
+    entity:
+      kind: host
+      id: 00000000-0000-4000-8000-000000000103
+      name: srv-103.corp.example
+    evidence:
+    - key: weak_checks
+      value: Certificate chain with an RSA key under 2048 bits
+    - key: offers_tls13
+      value: 'no'
+    - key: last_seen
+      value: '2026-11-28T08:15:00.000Z'
+    observed_at: '2026-11-28T08:15:00.000Z'
+  - schema_version: '1.0'
+    source: tenable
+    finding_type: posture
+    severity: info
+    title: Showing 25 of 47 — narrow the filter or raise limit (max 100) to see more.
+    entity:
+      kind: tenant
+      id: tenable
+    evidence:
+    - key: part
+      value: note
+    - key: shown
+      value: '25'
+    - key: total
+      value: '47'
+    recommended_action:
+      summary: Add a filter (severity_min, hostname) or raise limit to page further.
+      confidence: medium

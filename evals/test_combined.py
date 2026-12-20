@@ -65,8 +65,8 @@ async def test_combined_registry_raises_on_duplicate_name(monkeypatch):
 def test_combined_tasks_tagged_with_origin_and_include_probes():
     import yaml
     tasks = combined_tasks()
-    # 23 defender + 27 entra + 14 limacharlie + 14 projectachilles + 8 intune
-    # + 13 tenable + 16 projectachilles-actions + 8 purview + 20 sentinel + 12 agents = 155,
+    # 25 defender + 27 entra + 14 limacharlie + 14 projectachilles + 8 intune
+    # + 14 tenable + 16 projectachilles-actions + 8 purview + 20 sentinel + 12 agents = 158,
     # plus probes.
     # Distinguish by checking against native task prompts.
     native_prompts = set()
@@ -78,7 +78,7 @@ def test_combined_tasks_tagged_with_origin_and_include_probes():
             native = yaml.safe_load(fh)
         native_prompts.update(t["prompt"] for t in (native or []))
     per_server = [t for t in tasks if t["prompt"] in native_prompts]
-    assert len(per_server) == 155
+    assert len(per_server) == 158
     probes = [t for t in tasks if t["prompt"] not in native_prompts]
     assert len(probes) >= 6, "expected the cross-platform probe set"
     assert all("origin" in t and "prompt" in t and "expect_tool" in t for t in tasks)

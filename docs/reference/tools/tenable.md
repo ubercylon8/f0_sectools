@@ -81,7 +81,7 @@ Use after list_top_vulnerabilities to see WHICH assets carry a finding.
 | `plugin_id` | `string` | *(required)* |
 | `limit` | `integer` | `25` |
 
-Used by skills: [`triage-host-vulnerabilities`](../../../skills/tenable/host-vulnerability-triage/SKILL.md)
+Used by skills: [`inventory-cryptography`](../../../skills/cross-platform/cryptography-inventory/SKILL.md), [`triage-host-vulnerabilities`](../../../skills/tenable/host-vulnerability-triage/SKILL.md)
 
 ## `list_scans`
 
@@ -101,3 +101,5 @@ Cryptography exposure seen by Tenable's network scans, for post-quantum planning
 |---|---|---|
 | `max_age_days` | `integer` | `30` |
 | `limit` | `integer` | `25` |
+
+Used by skills: [`inventory-cryptography`](../../../skills/cross-platform/cryptography-inventory/SKILL.md)

@@ -3,26 +3,31 @@
 Usage:
     1. Copy servers/defender-mcp/.env.defender.example to ./.env.defender
        and fill in DEFENDER_TENANT_ID / DEFENDER_CLIENT_ID / DEFENDER_CLIENT_SECRET.
-    2. uv run python scripts/live_smoke_defender.py
+    2. uv run python scripts/live_smoke_defender.py [--crypto-shape]
 
 This calls each read tool against live Microsoft Graph and prints REDACTED
 findings. Secrets are never printed. A missing permission/license shows up as a
 posture finding (graceful degradation), not a crash.
+
+With --crypto-shape only get_cryptography_inventory runs (all three views) and nothing from
+the tenant is printed: per finding, its type, whether it is the summary, and each evidence
+key with the kind of its value (number, at-least, not-read, not-computed, text).
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
+import re
+from typing import Any
 
-from f0_defender_mcp import tools
+from f0_defender_mcp import crypto, tools
 from f0_sectools_core.auth.config import PlatformConfig
 from f0_sectools_core.auth.env import load_platform_env
 from f0_sectools_core.auth.graph import GraphClient
+from f0_sectools_core.paging import is_row
 from f0_sectools_core.redaction.redact import redact_finding
 from f0_sectools_core.renderers import Persona, render_findings
-
-load_platform_env("defender")
 
 # A harmless, bounded hunting query to validate ThreatHunting.Read.All.
 SMOKE_KQL = "DeviceInfo | take 1"
@@ -38,8 +43,55 @@ def _show(label: str, findings, persona: str | None = None) -> None:
         print(render_findings(findings, persona))
 
 
-async def main(persona: str | None = None) -> None:
+_NUMBER = re.compile(r"(?:.*: )?\d+")
+_AT_LEAST = re.compile(r"(?:.*: )?at least \d+")
+
+
+def _value_kind(value: str) -> str:
+    """What kind of value an evidence field holds, never the value."""
+    if value == "not read":
+        return "not-read"
+    if value.startswith("not computed"):
+        return "not-computed"
+    if _AT_LEAST.fullmatch(value):
+        return "at-least"
+    if _NUMBER.fullmatch(value):
+        return "number"
+    return "text"
+
+
+def crypto_shape_lines(label: str, findings: list[Any]) -> list[str]:
+    """One line per finding: its type, whether it is the summary, and each evidence key with
+    the kind of its value. No title, name or figure from the platform is in a line."""
+    if not findings:
+        return [f"{label}: no findings"]
+    lines = []
+    for f in findings:
+        kinds = " ".join(
+            f"{e.key}={_value_kind(e.value)}" for e in f.evidence if e.key != "part")
+        lines.append(
+            f"{label}: {f.finding_type.value} summary={'no' if is_row(f) else 'yes'} [{kinds}]")
+    return lines
+
+
+async def crypto_shape(cfg: PlatformConfig) -> None:
+    async with GraphClient(cfg) as gc:
+        for view in ("certificates", "libraries", "platforms"):
+            try:
+                findings = await crypto.get_cryptography_inventory(gc, view)
+            except Exception as e:  # noqa: BLE001 — smoke test: report and continue
+                print(f"{view}: error {type(e).__name__}")
+                continue
+            for line in crypto_shape_lines(view, findings):
+                print(line)
+
+
+async def main(persona: str | None = None, shape: bool = False) -> None:
+    load_platform_env("defender")
     cfg = PlatformConfig.from_env("DEFENDER")  # raises clearly if creds missing
+    if shape:
+        await crypto_shape(cfg)
+        return
     print(f"Tenant {cfg.tenant_id[:8]}…  client {cfg.client_id[:8]}…  (secrets not shown)")
     async with GraphClient(cfg) as gc:
         for label, coro in [
@@ -99,5 +151,11 @@ if __name__ == "__main__":
         default=None,
         help="Also print findings rendered for this persona (raw JSON is always shown).",
     )
+    parser.add_argument(
+        "--crypto-shape",
+        action="store_true",
+        help="Run only get_cryptography_inventory and print the shape of its findings, "
+             "never a title, name or figure.",
+    )
     args = parser.parse_args()
-    asyncio.run(main(args.persona))
+    asyncio.run(main(args.persona, args.crypto_shape))
