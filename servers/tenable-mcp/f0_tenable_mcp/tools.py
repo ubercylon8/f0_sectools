@@ -60,6 +60,19 @@ def _sev_rank(value: Any) -> int:
     return _SEV_RANK[_sev(value)]
 
 
+def first_text(value: Any) -> str:
+    """A string as it is, the first item of a list if it is a string, else "".
+
+    Tenable returns `fqdn` and `ipv4` as plain strings; older payloads and fixtures
+    have lists. Indexing a string gives one character, so read them through this.
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list) and value and isinstance(value[0], str):
+        return value[0]
+    return ""
+
+
 def _num(value: Any) -> float:
     """Tolerant float; non-numeric -> 0.0 (never raises)."""
     try:
@@ -498,10 +511,10 @@ async def list_scans(tio: Any, limit: int = 25) -> list[Finding]:
 def _plugin_output_assets(d: Any) -> list[dict[str, Any]]:
     """Affected assets from a Workbenches plugin /outputs payload, deduped by id.
 
-    Shape (LIVE-VALIDATION-PENDING, recipe step 9): outputs[] -> states[] ->
-    results[] -> assets[] with id/hostname/fqdn/ipv4. Defensive against missing
-    levels AND wrong-typed ones — an unexpected live shape must degrade to "no
-    assets", never raise (Critical Rule 4).
+    Confirmed shape: outputs[] -> states[] -> results[] -> assets[], each asset with
+    id/uuid/hostname/fqdn/ipv4 (plain strings; older payloads have lists)/
+    first_seen/last_seen. Defensive against missing levels AND wrong-typed ones — an
+    unexpected live shape must degrade to "no assets", never raise (Critical Rule 4).
     """
     seen: dict[str, dict[str, Any]] = {}
     outputs = d.get("outputs") if isinstance(d, dict) else None
@@ -551,13 +564,12 @@ async def list_vulnerability_assets(
         ]
     out: list[Finding] = []
     for a in assets[:limit]:
-        fqdns = a.get("fqdn") or []
-        ipv4s = a.get("ipv4") or []
-        name = a.get("hostname") or (fqdns[0] if fqdns else None) \
-            or (ipv4s[0] if ipv4s else a.get("id", "asset"))
+        ipv4 = first_text(a.get("ipv4"))
+        name = a.get("hostname") or first_text(a.get("fqdn")) or ipv4 \
+            or a.get("id", "asset")
         evidence = []
-        if ipv4s:
-            evidence.append(Evidence(key="ipv4", value=str(ipv4s[0])))
+        if ipv4:
+            evidence.append(Evidence(key="ipv4", value=ipv4))
         if a.get("last_seen"):
             evidence.append(Evidence(key="last_seen", value=str(a["last_seen"])))
         out.append(

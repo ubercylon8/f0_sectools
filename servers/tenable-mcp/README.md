@@ -23,6 +23,7 @@ A read-only Tenable role is sufficient. `.env.tenable` is gitignored.
 | `get_vulnerability_info` | One plugin: CVSS/VPR, description, remediation |
 | `list_vulnerability_assets` | Hosts affected by one plugin (patch-scoping) |
 | `list_scans` | Scan inventory + last-run freshness |
+| `get_cryptography_exposure` | Fresh hosts per weak-cryptography check (TLS 1.0/1.1, TLS 1.2 without 1.3, short RSA keys, weak hashes, weak SSH key exchange) |
 
 Full parameter details:
 [generated tool reference](../../docs/reference/tools/tenable.md).

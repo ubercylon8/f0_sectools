@@ -36,3 +36,13 @@
 - prompt: "List the assets that have the Log4j vulnerability, plugin 182252."
   expect_tool: list_vulnerability_assets
   expect_args_contains: { plugin_id: "182252" }
+
+- prompt: "Which scanned hosts still offer TLS 1.0 or 1.1?"
+  expect_tool: get_cryptography_exposure
+
+- prompt: "How many hosts offer TLS 1.2 but not TLS 1.3?"
+  expect_tool: get_cryptography_exposure
+
+- prompt: "Show weak-cryptography exposure for hosts seen in the last 7 days."
+  expect_tool: get_cryptography_exposure
+  expect_args: { max_age_days: 7 }

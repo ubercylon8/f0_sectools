@@ -404,13 +404,13 @@ async def test_list_vulnerability_assets_malformed_shape_never_raises():
 
 
 @pytest.mark.asyncio
-async def test_server_registers_seven_tools():
+async def test_server_registers_eight_tools():
     from f0_tenable_mcp import server
     names = {t.name for t in await server.mcp.list_tools()}
     assert names == {
         "get_vulnerability_summary", "list_top_vulnerabilities", "list_assets",
         "get_asset_vulnerabilities", "get_vulnerability_info", "list_vulnerability_assets",
-        "list_scans",
+        "list_scans", "get_cryptography_exposure",
     }
 
 
@@ -528,3 +528,16 @@ async def test_list_scans_disclose_truncation():
     tio = FakeClient({"/scans": {"scans": scans}})
     findings = await tools.list_scans(tio, limit=25)
     assert "Showing 25 of 141" in findings[-1].title
+
+
+@pytest.mark.asyncio
+async def test_list_vulnerability_assets_reads_string_fqdn_and_ipv4():
+    body = {"outputs": [{"states": [{"results": [{"assets": [
+        {"id": "uuid-9", "fqdn": "db-09.corp.example", "ipv4": "192.0.2.10",
+         "last_seen": "2026-11-28T08:15:00.000Z"}]}]}]}]}
+    tio = FakeClient(responses={"/workbenches/vulnerabilities/1/outputs": body})
+    findings = await tools.list_vulnerability_assets(tio, "1")
+    host = findings[0]
+    assert "db-09.corp.example affected by plugin 1" in host.title
+    assert host.entity.name == "db-09.corp.example"
+    assert {e.key: e.value for e in host.evidence}["ipv4"] == "192.0.2.10"
