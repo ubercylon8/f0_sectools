@@ -196,12 +196,11 @@ elliptic-curve sizes 256, 384 and 521 (kept out in case another tenant reports
 them). A size of 0 is "not reported" and is counted on its own line,
 `key_size_not_reported`, never as weak.
 
-Signature algorithm names seen by the probe, all lower-cased by the query:
-`md2rsa`, `md5rsa`, `sha1dsa`, `sha1rsa`, `sha256rsa`, `sha384rsa`, `sha512rsa`,
-`sha256ecdsa`, `sha384ecdsa`. Weak hash: the name starts with `md`. SHA-1: the
-name starts with `sha1`. Weak and SHA-1 are separate marks: a SHA-1 certificate
-with a short key is counted in both. Key sizes seen: 0, 512, 1024, 1536, 2048, 3072, 4096,
-8192, 16384.
+Signature algorithm names are lower-cased by the query and join a hash to a key
+type, in forms such as `md5rsa`, `sha1rsa`, `sha256rsa` and `sha384ecdsa`. Weak
+hash: the name starts with `md`. SHA-1: the name starts with `sha1`. Weak and
+SHA-1 are separate marks: a SHA-1 certificate with a short key is counted in
+both. Key sizes arrive as whole numbers, 0 included.
 
 The 2030 and 2035 lines are NIST's transition dates for today's public-key
 algorithms (NIST IR 8547: deprecated after 2030, disallowed after 2035). The
@@ -217,8 +216,8 @@ Source: `DeviceTvmSoftwareInventory` for the per-device count,
 
 OpenSSL versions fall in three classes, fixed in code: **1.x and older** (out of
 support; no TLS 1.3 hybrid groups), **3.0 to 3.4** (current; no post-quantum
-groups), **3.5 and later** (ML-KEM hybrid groups available; the probe found 4.x
-in use, which belongs here). A device counts once per class it has a copy in.
+groups), **3.5 and later** (ML-KEM hybrid groups available; 4.x belongs here).
+A device counts once per class it has a copy in.
 
 The probe found Linux package versions with an epoch in front (`1:3.5.x-…`,
 `1:1.1.1k-…`). The query drops a leading `digits:` before it reads the major and
