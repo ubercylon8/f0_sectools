@@ -26,11 +26,11 @@ in business terms.
 
 | # | Question | Tools |
 |---|---|---|
-| 4 | Where do we not require MFA, and is legacy authentication blocked? | `list_conditional_access_policies` |
-| 5 | Who holds the roles that could take over the tenant, and how many are there? | `list_privileged_role_assignments` |
+| 4 | Where do we not require MFA, who cannot use it, and is legacy authentication blocked? | `list_conditional_access_policies`, `get_mfa_registration` (administrators who cannot use MFA; `scope` `all` for every member) |
+| 5 | Who holds the roles that could take over the tenant, how many are there, and who was given one recently? | `list_privileged_role_assignments`, `list_directory_changes` (category `roles`) |
 | 6 | Which accounts does Entra consider at risk right now, and why? | `list_risky_users`, `list_risk_detections` |
 | 7 | Is this one executive or administrator account at risk? | `get_user_risk` |
-| 8 | Are we seeing password spray or brute-force sign-in failures this week? | `hunt` (category `logon`) |
+| 8 | Are we seeing password spray or brute-force sign-in failures this week? | `list_sign_ins` (outcome `failed`; cloud sign-ins), `hunt` (category `logon`; logons on devices) |
 
 ## AI agents and non-human identities
 

@@ -221,7 +221,7 @@ Targets (build incrementally — the ten built servers below are the reference i
 | CrowdStrike | EDR | OAuth2 | detections, hosts | contain host |
 | SentinelOne | EDR | API token | threats, agents | quarantine, isolate |
 | Sophos | EDR | API cred | alerts, endpoints | isolate |
-| Entra ID / Azure | Identity | Entra app | sign-ins, risky users, roles | disable user |
+| Entra ID / Azure | Identity | Entra app | sign-ins, directory changes, MFA registration, risky users, roles, conditional access | disable user |
 | MISP | Threat intel (OSS) | API key | events, IOCs, enrichment | — |
 | TheHive / Cortex | IR (OSS) | API key | cases, observables, analyzers | create/close case |
 | OpenCTI | Threat intel (OSS) | API token | entities, relationships | — |

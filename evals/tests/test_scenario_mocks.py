@@ -20,11 +20,14 @@ from typing import Any
 import pytest
 import yaml
 from f0_entra_mcp.tools import (
+    get_mfa_registration,
     get_user_risk,
     list_conditional_access_policies,
+    list_directory_changes,
     list_privileged_role_assignments,
     list_risk_detections,
     list_risky_users,
+    list_sign_ins,
 )
 from f0_sectools_core.auth.graph import GraphError
 from f0_sectools_core.redaction.redact import redact_finding
@@ -51,6 +54,9 @@ TOOL_FNS = {
     "list_privileged_role_assignments": list_privileged_role_assignments,
     "list_conditional_access_policies": list_conditional_access_policies,
     "get_user_risk": get_user_risk,
+    "get_mfa_registration": get_mfa_registration,
+    "list_directory_changes": list_directory_changes,
+    "list_sign_ins": list_sign_ins,
 }
 # The after scenarios use the tools as they are today; each mock must equal what the tool
 # returns over the payload. `get_user_risk` is keyed by its `user` argument (see
@@ -101,15 +107,71 @@ class FakeGraph:
             raise AssertionError(f"FakeGraph only reads `a eq 'x' or b eq 'y'` filters: {flt!r}")
         return [i for i in items if any(str(i.get(k)) == v for k, v in wanted)]
 
+    @staticmethod
+    def _field(item: dict, path: str) -> Any:
+        value: Any = item
+        for part in path.split("/"):
+            value = value.get(part) if isinstance(value, dict) else None
+        return value
+
+    @classmethod
+    def _clause(cls, item: dict, clause: str) -> bool:
+        """One clause of the filters the MFA report and the two log tools send."""
+        if re.fullmatch(r"\w+DateTime ge \S+", clause):
+            return True  # the payload IS the window; its dates are fixed
+        if clause.startswith("(") and clause.endswith(")"):
+            return any(cls._clause(item, c) for c in clause[1:-1].split(" or "))
+        m = re.fullmatch(r"(\w+)/any\(t: t eq '([^']*)'\)", clause)
+        if m:
+            return m.group(2) in (item.get(m.group(1)) or [])
+        m = re.fullmatch(r"(\w+)/any\(t: t/(\w+) eq '([^']*)'\)", clause)
+        if m:
+            return any(t.get(m.group(2)) == m.group(3) for t in item.get(m.group(1)) or [])
+        m = re.fullmatch(r"([\w/]+) (eq|ne) (true|false|\d+|'[^']*')", clause)
+        if not m:
+            raise AssertionError(f"FakeGraph does not read the clause {clause!r}")
+        raw = m.group(3)
+        want: Any = raw[1:-1] if raw.startswith("'") else (
+            raw == "true" if raw in ("true", "false") else int(raw))
+        return (cls._field(item, m.group(1)) == want) == (m.group(2) == "eq")
+
+    @classmethod
+    def _where(cls, items: list[dict], flt: str) -> list[dict]:
+        """`a and b and (c or d)`: every clause must hold."""
+        clauses = re.split(r" and (?![^(]*\))", flt)
+        return [i for i in items if all(cls._clause(i, c) for c in clauses)]
+
+    async def get_up_to(
+        self, path: str, params: dict[str, Any] | None = None, *, cap: int
+    ) -> tuple[list[dict[str, Any]], bool]:
+        params = params or {}
+        for key in params:
+            if key not in ("$filter", "$top", "$select"):
+                raise AssertionError(f"FakeGraph.get_up_to does not implement {key}")
+        items = self._where(list(self._items(path)), params.get("$filter", ""))
+        if "$select" in params:
+            keep = set(params["$select"].split(","))
+            items = [{k: v for k, v in i.items() if k in keep} for i in items]
+        return items[:cap], len(items) > cap
+
     async def get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         params = params or {}
         for key in params:
-            if key not in ("$filter", "$orderby", "$top", "$select"):
+            if key not in ("$filter", "$orderby", "$top", "$select", "$count"):
                 raise AssertionError(f"FakeGraph.get does not implement {key}")
         data = self._items(path)
         if isinstance(data, dict):
             return data
         items = list(data)
+        if path.startswith("/reports/"):
+            # the MFA report: `a eq 'x' and b eq true`, and the platform's own count
+            items = self._where(items, params.get("$filter", ""))
+            page_ = {"@odata.count": len(items)} if params.get("$count") == "true" else {}
+            if "$orderby" in params:
+                items.sort(key=lambda i: str(i.get(params["$orderby"], "")))
+            return {**page_, "value": items[: int(params.get("$top", len(items)))]}
+        if "$count" in params:
+            raise AssertionError(f"FakeGraph.get does not count {path}")
         if "$filter" in params:
             items = self._filtered(items, params["$filter"])
         if "$orderby" in params:
@@ -570,3 +632,165 @@ def test_a_run_with_get_user_risk_and_no_list_risky_users_is_fully_covered(scena
     assert coverage(loaded, called) == 1.0
     # the old paths stay
     assert coverage(loaded, (called - {"get_user_risk"}) | {"list_risky_users"}) == 1.0
+
+
+# --- identity depth: MFA coverage, directory changes, sign-ins -----------------
+#
+# Three scenarios over one invented payload (payloads/entra-identity-depth.json), each
+# mock what the real tool returns over it, each with an answer the page cannot give.
+
+IDENTITY_PAYLOADS = SCENARIOS / "payloads" / "entra-identity-depth.json"
+MFA_SCENARIO = "entra-mfa-coverage.yaml"
+CHANGES_SCENARIO = "entra-directory-changes.yaml"
+SIGN_INS_SCENARIO = "entra-sign-ins.yaml"
+SIGN_INS_URL = "https://graph.microsoft.com/beta/auditLogs/signIns"
+SPRAYED_USER = "n.okafor@corp.example"
+
+
+def _identity() -> dict[str, Any]:
+    result = json.loads(IDENTITY_PAYLOADS.read_text())
+    assert isinstance(result, dict)
+    return result
+
+
+def _expect(scenario: str, key: str) -> int:
+    value = load_scenario(SCENARIOS / scenario)["facts"][key]["expect"]
+    assert isinstance(value, int)
+    return value
+
+
+def _summary(mock: list[dict]) -> dict:
+    assert _evidence(mock[0], "part") == "summary"
+    return mock[0]
+
+
+def _page(mock: list[dict]) -> list[dict]:
+    return [m for m in mock if _evidence(m, "part") not in ("summary", "note")]
+
+
+IDENTITY_CASES = [
+    (MFA_SCENARIO, "get_mfa_registration", {}),
+    (MFA_SCENARIO, "list_directory_changes", {"category": "roles"}),
+    (CHANGES_SCENARIO, "get_mfa_registration", {}),
+    (CHANGES_SCENARIO, "list_directory_changes", {"category": "roles"}),
+    (SIGN_INS_SCENARIO, "list_risky_users", {}),
+    (SIGN_INS_SCENARIO, "list_risk_detections", {}),
+]
+
+
+def _loaded_mock(scenario: str, tool: str) -> list[dict]:
+    """A mock as the harness sees it, `extends` resolved."""
+    mocks = load_scenario(SCENARIOS / scenario)["mocks"][tool]
+    assert isinstance(mocks, list)
+    return mocks
+
+
+@pytest.mark.parametrize("scenario,tool,kwargs", IDENTITY_CASES)
+async def test_identity_mocks_are_what_the_tools_return_today(scenario, tool, kwargs):
+    want = await run_tool(tool, _identity(), **kwargs)
+    have = [Finding.model_validate(m).model_dump() for m in _loaded_mock(scenario, tool)]
+    assert have == want
+
+
+@pytest.mark.parametrize("scenario", [MFA_SCENARIO, CHANGES_SCENARIO])
+def test_identity_privileged_scenarios_carry_the_role_assignment_mock(scenario):
+    # The skill calls list_privileged_role_assignments first; its mock is the one the
+    # privileged-access scenario already proves against payloads/entra-wave1.json.
+    assert _loaded_mock(scenario, "list_privileged_role_assignments") == _mock(
+        PRIVILEGED_AFTER, "list_privileged_role_assignments")
+
+
+def test_changes_scenario_takes_its_mocks_from_the_mfa_scenario():
+    raw = yaml.safe_load((SCENARIOS / CHANGES_SCENARIO).read_text())
+    assert raw["extends"] == MFA_SCENARIO.removesuffix(".yaml") and "mocks" not in raw
+    assert raw["facts"].keys() == {"ROLE_ADDS", "ROLE_CHANGES"}
+
+
+@pytest.mark.parametrize("scenario", [MFA_SCENARIO, CHANGES_SCENARIO, SIGN_INS_SCENARIO])
+def test_identity_scenarios_load_and_validate_their_facts(scenario):
+    loaded = load_scenario(SCENARIOS / scenario)
+    assert loaded["facts"] and loaded["skill"] and loaded["goal_keywords"]
+    assert loaded["required_tools_any"]
+    assert all(f["type"] == "number" for f in loaded["facts"].values())
+
+
+def _keyed(scenario: str, tool: str) -> dict:
+    entry = yaml.safe_load((SCENARIOS / scenario).read_text())["mocks"][tool]
+    assert isinstance(entry, dict) and entry["by"] == "user"
+    return entry
+
+
+def _risky_identifiers() -> list[str]:
+    users = _identity()["/identityProtection/riskyUsers"]
+    return sorted([u["userPrincipalName"] for u in users] + [u["id"] for u in users])
+
+
+@pytest.mark.parametrize("tool", ["list_sign_ins", "get_user_risk"])
+async def test_identity_keyed_mocks_answer_for_every_risky_user_they_show(tool):
+    entry = _keyed(SIGN_INS_SCENARIO, tool)
+    assert sorted(entry["cases"]) == _risky_identifiers()
+    for identifier, mock in entry["cases"].items():
+        want = await run_tool(tool, _identity(), user=identifier)
+        assert [Finding.model_validate(m).model_dump() for m in mock] == want, identifier
+
+
+async def test_identity_keyed_mock_defaults():
+    # list_sign_ins with no user: the tenant-wide read. get_user_risk: an unusable input.
+    want = await run_tool("list_sign_ins", _identity())
+    have = _keyed(SIGN_INS_SCENARIO, "list_sign_ins")["default"]
+    assert [Finding.model_validate(m).model_dump() for m in have] == want
+    want = await run_tool("get_user_risk", _identity(), user=DEFAULT_INPUT)
+    have = _keyed(SIGN_INS_SCENARIO, "get_user_risk")["default"]
+    assert [Finding.model_validate(m).model_dump() for m in have] == want
+
+
+def test_mfa_scenario_page_cannot_answer_how_many_administrators():
+    mock = _loaded_mock(MFA_SCENARIO, "get_mfa_registration")
+    want = _expect(MFA_SCENARIO, "ADMINS_NO_MFA")
+    assert _evidence(_summary(mock), "admins_not_mfa_capable") == str(want)
+    assert _evidence(_summary(mock), "members_mfa_capable") == str(
+        _expect(MFA_SCENARIO, "MEMBERS_CAN_MFA"))
+    assert 0 < len(_page(mock)) < want  # counting the rows gives the wrong number
+    assert _evidence(mock[-1], "part") == "note" and _evidence(mock[-1], "total") == str(want)
+    # and the payload itself holds that many, with guests kept out of the members
+    details = _identity()["/reports/authenticationMethods/userRegistrationDetails"]
+    assert sum(1 for u in details if u["isAdmin"] and not u["isMfaCapable"]) == want
+    assert any(u["userType"] == "guest" and not u["isMfaCapable"] for u in details)
+    assert all(_evidence(m, "user_type") == "member" for m in _page(mock))
+
+
+def test_changes_scenario_page_cannot_answer_how_many_role_additions():
+    mock = _loaded_mock(CHANGES_SCENARIO, "list_directory_changes")
+    want = _expect(CHANGES_SCENARIO, "ROLE_ADDS")
+    head = _summary(mock)
+    assert _evidence(head, "sensitive_1") == f"Add member to role: {want}"
+    assert _evidence(head, "changes_read") == str(_expect(CHANGES_SCENARIO, "ROLE_CHANGES"))
+    shown = [m for m in _page(mock) if _evidence(m, "operation") == "Add member to role"]
+    assert 0 < len(shown) < want  # the page is full of them and still short
+    times = sorted(_evidence(m, "time") or "" for m in _page(mock))
+    audits = _identity()["/auditLogs/directoryAudits"]
+    older = [a for a in audits if a["activityDisplayName"] == "Add member to role"
+             and a["activityDateTime"] < times[0]]
+    assert older  # some additions are older than anything the page shows
+    # records the platform returns for the category filter and the tool must drop
+    assert any(a["category"] == "ResourceManagement" and a["loggedByService"] != "PIM"
+               for a in audits)
+
+
+def test_sign_ins_scenario_page_cannot_answer_failures_or_countries():
+    mock = _keyed(SIGN_INS_SCENARIO, "list_sign_ins")["cases"][SPRAYED_USER]
+    head = _summary(mock)
+    failed, countries = (_expect(SIGN_INS_SCENARIO, k) for k in ("FAILED", "COUNTRIES"))
+    assert _evidence(head, "failed") == str(failed)
+    assert _evidence(head, "distinct_countries") == str(countries)
+    page = _page(mock)
+    assert 0 < sum(_evidence(m, "outcome") == "failed" for m in page) < failed
+    assert len({_evidence(m, "country") for m in page}) < countries
+    # the user is the one the risk tools name as highest risk
+    risky = _loaded_mock(SIGN_INS_SCENARIO, "list_risky_users")
+    assert risky[0]["entity"]["name"] == SPRAYED_USER and risky[0]["severity"] == "high"
+    # other people's and non-interactive sign-ins are in the payload and not in the answer
+    log = _identity()[SIGN_INS_URL]
+    assert any(r["userPrincipalName"] != SPRAYED_USER for r in log)
+    assert any("nonInteractiveUser" in r["signInEventTypes"] for r in log)
+    assert all(m["entity"]["name"] == SPRAYED_USER for m in page)

@@ -44,7 +44,9 @@ Base tool name (runtime may prefix — see the Entra server README):
 
 ## Discipline (small local models)
 
-- One tool call; report only the policies returned.
+- One tool call; report only the policies returned. Disabled and report-only
+  policies are listed first; when a note says more exist, the counts are the
+  summary's and the rest need a larger `limit`.
 - Don't assume intent — flag disabled/report-only policies for **review**,
   don't declare them wrong.
 - Relay any `posture` finding (permission missing / rate-limited) plainly.

@@ -28,6 +28,16 @@ def _key_is_secret(key: str) -> bool:
     return any(hint.replace("_", "") in k for hint in SECRET_KEY_HINTS)
 
 
+def names_secret(name: str) -> bool:
+    """Whether a value stored under this name would be blanked as a secret.
+
+    For a tool that holds a platform's own name for a value (a changed property, a
+    setting) and would write the two into one string: redaction reads keys, not the
+    inside of a value, so the tool asks here and leaves the value out itself.
+    """
+    return bool(name) and _key_is_secret(name)
+
+
 def redact_obj(obj: Any) -> Any:
     if isinstance(obj, dict):
         return {

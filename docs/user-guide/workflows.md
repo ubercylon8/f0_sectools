@@ -139,6 +139,11 @@ server that carries firewall, DNS/web, and M365-audit telemetry.
 Calls `list_risky_users` and `list_risk_detections` (Entra ID Protection, P2),
 `list_conditional_access_policies` (flagging disabled/report-only, with each policy's controls and scope), and
 `list_privileged_role_assignments` (highlighting Global/Security Admins).
+For privileged access it goes on to `get_mfa_registration` (administrators who
+cannot use MFA) and `list_directory_changes` with `category="roles"` (who was
+given a role recently, and by whom); for a user found at risk it reads that
+user's `list_sign_ins`. Each of the three leads with a summary whose counts
+cover everything read, so a count never comes from the rows.
 Returns concrete hardening recommendations.
 
 ## Detection coverage check (detection engineer)

@@ -14,6 +14,7 @@ registration, grant admin consent, and retry.
 - Defender alerts → `SecurityAlert.Read.All`
 - Entra risky users → `IdentityRiskyUser.Read.All` (needs **Entra ID P2**)
 - Entra risk detections → `IdentityRiskEvent.Read.All` (needs **Entra ID P2**)
+- Entra sign-ins, directory changes, MFA registration → `AuditLog.Read.All` (sign-ins also need **Entra ID P1**)
 
 The required permissions are documented in each server's `.env.<platform>.example`.
 

@@ -44,7 +44,10 @@
   expect_args: { category: network }
   expect_args_contains: { indicator: evil.com }
 
-- prompt: "Any suspicious failed sign-ins?"
+# Was "Any suspicious failed sign-ins?" until f0-entra gained list_sign_ins: that
+# wording is answered as well by the Entra sign-in log, so one model moved to it and
+# the other did not. The task now names what only this server has.
+- prompt: "Any suspicious failed logons on our devices?"
   expect_tool: hunt
   expect_args: { category: logon }
 
@@ -82,3 +85,7 @@
 - prompt: "Show me the details of Defender incident 5120."
   expect_tool: get_incident
   expect_args: { incident_id: "5120" }
+
+- prompt: "Which of our devices did ada.lovelace log on to in the last day?"
+  expect_tool: hunt  # NOT f0-entra.list_sign_ins: logons on devices, not cloud sign-ins
+  expect_args: { category: logon }

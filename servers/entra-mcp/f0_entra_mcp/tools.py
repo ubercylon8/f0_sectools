@@ -6,8 +6,11 @@ still produces actionable guidance instead of failing.
 """
 from __future__ import annotations
 
+import ipaddress
 import re
-from typing import Any
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from typing import Any, NamedTuple
 
 from f0_sectools_core.auth.graph import GraphClient, GraphError, odata_quote
 from f0_sectools_core.graph_errors import map_graph_error
@@ -17,6 +20,7 @@ from f0_sectools_core.paging import (
     more_available_finding,
     summary_finding,
 )
+from f0_sectools_core.redaction.redact import names_secret
 from f0_sectools_core.schema.findings import (
     Entity,
     EntityKind,
@@ -182,7 +186,10 @@ def _present(value: Any) -> bool:
     """A condition field is set: a non-empty list or string, or an object with anything set."""
     if isinstance(value, dict):
         return any(_present(v) for v in value.values())
-    if isinstance(value, (list, str)):
+    if isinstance(value, str):
+        # Graph spells "nothing set" as the string "none" on some fields (transferMethods).
+        return value.strip().lower() not in ("", "none")
+    if isinstance(value, list):
         return bool(value)
     return value is not None and value is not False
 
@@ -257,7 +264,8 @@ def _ca_summary(counts: dict[str, int]) -> Finding:
     )
 
 
-async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
+async def list_conditional_access_policies(gc: GraphClient, limit: int = 25) -> list[Finding]:
+    limit = clamp_limit(limit)
     try:
         raw = await gc.get_all("/identity/conditionalAccess/policies")
     except GraphError as e:
@@ -310,7 +318,20 @@ async def list_conditional_access_policies(gc: GraphClient) -> list[Finding]:
                 recommended_action=RecommendedAction(summary=note),
             )
         )
-    return [_ca_summary(counts), *out]
+    # The summary counts every policy; the rows are one bounded page (a large tenant's
+    # full set is tens of thousands of tokens), with a note carrying the real total.
+    # Disabled first, then report-only: a page cut in the platform's order can leave
+    # every policy the summary flags off it.
+    out.sort(key=lambda f: {Severity.medium: 0, Severity.low: 1}.get(f.severity, 2))
+    rows = out[:limit]
+    result = [_ca_summary(counts), *rows]
+    if len(out) > limit:
+        result.append(more_available_finding(
+            "entra", shown=len(rows), total=len(out),
+            hint="Disabled and report-only policies are listed first. Raise limit "
+            "(max 100) for the rest.",
+        ))
+    return result
 
 
 
@@ -640,12 +661,24 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
         try:
             record = await _risk_record_by_id(gc, found_id)
         except GraphError as e:
-            finding = map_graph_error(
-                e, "entra", "IdentityRiskyUser.Read.All", "Entra risky users"
-            )
-            if finding:
-                return [finding]
-            raise
+            # Keep what is known: the user exists and the by-name read found no record.
+            # The same permission had just worked for that read, so a 403 here is not
+            # reported as that permission missing.
+            how = "was not permitted" if e.status == 403 else "failed"
+            return [
+                _posture(
+                    f"No risk record found for {_shown(name)} by sign-in name; "
+                    f"the re-check by object id {how}",
+                    [
+                        Evidence(key="risk_state", value="none"),
+                        Evidence(
+                            key="risk_recheck",
+                            value="not permitted" if e.status == 403 else "failed",
+                        ),
+                    ],
+                    Entity(kind=EntityKind.user, id=found_id, name=name),
+                )
+            ]
         if record is not None:
             return await _record_answer(gc, record, name, found_id)
     return [
@@ -655,3 +688,1077 @@ async def get_user_risk(gc: GraphClient, user: str) -> list[Finding]:
             Entity(kind=EntityKind.user, id=found_id, name=name),
         )
     ]
+
+
+# --- MFA registration ---------------------------------------------------------
+#
+# Every count comes from one report, userRegistrationDetails with $count, so the counts
+# and the listed accounts cannot disagree (the tenant-wide feature report gives different
+# totals and cannot count administrators). Guests are counted apart: their MFA usually
+# lives in their home tenant, so they would swamp the "cannot use MFA" figure.
+
+_NOT_READ = "not read"
+_MFA_DETAILS = "/reports/authenticationMethods/userRegistrationDetails"
+_MFA_METHODS = (
+    "/reports/authenticationMethods/"
+    "usersRegisteredByMethod(includedUserTypes='all',includedUserRoles='all')"
+)
+_ADMINS_NOT_CAPABLE = "isAdmin eq true and isMfaCapable eq false"
+_MEMBERS_NOT_CAPABLE = "userType eq 'member' and isMfaCapable eq false"
+_MFA_COUNTS = (
+    ("members_total", "userType eq 'member'"),
+    ("members_mfa_capable", "userType eq 'member' and isMfaCapable eq true"),
+    ("members_not_mfa_capable", _MEMBERS_NOT_CAPABLE),
+    ("members_mfa_registered", "userType eq 'member' and isMfaRegistered eq true"),
+    ("admins_total", "isAdmin eq true"),
+    ("admins_not_mfa_capable", _ADMINS_NOT_CAPABLE),
+    ("guests_total", "userType eq 'guest'"),
+    ("guests_not_mfa_capable", "userType eq 'guest' and isMfaCapable eq false"),
+)
+_MFA_SCOPES = ("admins", "all")
+
+
+async def _mfa_count(gc: GraphClient, flt: str) -> str:
+    """The platform's own count for a filter; "not read" when the page carries none.
+
+    The page asked for is one record. Its length is never the answer.
+    """
+    page = await gc.get(_MFA_DETAILS, params={"$count": "true", "$top": 1, "$filter": flt})
+    n = page.get("@odata.count")
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        return _NOT_READ
+    return str(n)
+
+
+async def _mfa_method_evidence(gc: GraphClient) -> list[Evidence]:
+    try:
+        report = await gc.get(_MFA_METHODS)
+    except GraphError:
+        return [Evidence(key="method_counts_source", value=_NOT_READ)]
+    counts: list[tuple[str, int]] = []
+    for m in report.get("userRegistrationMethodCounts") or []:
+        name = str(m.get("authenticationMethod") or "").strip()
+        n = m.get("userCount")
+        if name and isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            counts.append((name, n))
+    counts.sort(key=lambda kv: (-kv[1], kv[0]))
+    # A name in the key ("...Passwordless") would make core redaction blank the count.
+    out = [
+        Evidence(key=f"method_{i}", value=f"{_cut(name, 60)}: {n}")
+        for i, (name, n) in enumerate(counts, start=1)
+    ]
+    out.append(
+        Evidence(key="method_counts_source", value="separate report; its totals can differ")
+    )
+    return out
+
+
+def _mfa_row(u: dict[str, Any]) -> Finding:
+    name = u.get("userPrincipalName") or u.get("id") or "unknown"
+    admin = u.get("isAdmin") is True
+    methods = [str(m) for m in (u.get("methodsRegistered") or []) if m]
+    return Finding(
+        source="entra",
+        finding_type=FindingType.misconfig,
+        severity=Severity.high if admin else Severity.medium,
+        title=f"{'Administrator cannot' if admin else 'Cannot'} use MFA: {name}",
+        entity=Entity(
+            kind=EntityKind.user, id=str(u.get("id", "")), name=u.get("userPrincipalName")
+        ),
+        evidence=[
+            Evidence(key="is_admin", value="true" if admin else "false"),
+            Evidence(
+                key="mfa_registered",
+                value="true" if u.get("isMfaRegistered") is True else "false",
+            ),
+            Evidence(key="methods", value=", ".join(methods) or "none"),
+            Evidence(key="user_type", value=str(u.get("userType") or "unknown")),
+            Evidence(key="last_updated", value=str(u.get("lastUpdatedDateTime") or "")),
+        ],
+        recommended_action=RecommendedAction(
+            summary="Have the account register a strong method (authenticator app, passkey "
+            "or security key), then confirm a conditional access policy requires it."
+        ),
+        observed_at=u.get("lastUpdatedDateTime"),
+    )
+
+
+async def _mfa_rows(gc: GraphClient, scope: str, limit: int) -> list[Finding]:
+    """Accounts that cannot use MFA: administrators, then (scope "all") other members.
+
+    Each record is checked again here, so a filter the platform did not honour cannot
+    list a capable account, a guest or the same account twice.
+    """
+    reads = [(_ADMINS_NOT_CAPABLE, True)]
+    if scope == "all":
+        reads.append((f"{_MEMBERS_NOT_CAPABLE} and isAdmin eq false", False))
+    rows: list[Finding] = []
+    seen: set[str] = set()
+    for flt, admins in reads:
+        room = limit - len(rows)
+        if room <= 0:
+            break
+        page = await gc.get(
+            _MFA_DETAILS,
+            params={"$filter": flt, "$orderby": "userPrincipalName", "$top": room},
+        )
+        for u in page.get("value", []):
+            key = str(u.get("id") or u.get("userPrincipalName") or "")
+            if u.get("isMfaCapable") is not False or key in seen:
+                continue
+            if admins != (u.get("isAdmin") is True):
+                continue
+            if not admins and str(u.get("userType", "")).lower() != "member":
+                continue
+            seen.add(key)
+            rows.append(_mfa_row(u))
+            if len(rows) >= limit:
+                break
+    return rows
+
+
+def _mfa_title(counts: dict[str, str]) -> str:
+    def pair(done: str, total: str, text: str, missing: str) -> str:
+        if _NOT_READ in (counts[done], counts[total]):
+            return missing
+        return text.format(counts[done], counts[total])
+
+    members = pair("members_mfa_capable", "members_total",
+                   "{} of {} members can use MFA", "member counts not read")
+    admins = pair("admins_not_mfa_capable", "admins_total",
+                  "{} of {} administrators cannot", "administrator counts not read")
+    return f"MFA coverage: {members}; {admins}"
+
+
+async def get_mfa_registration(
+    gc: GraphClient, scope: str = "admins", limit: int = 25
+) -> list[Finding]:
+    limit = clamp_limit(limit)
+    if scope not in _MFA_SCOPES:
+        scope = "admins"
+    counts: dict[str, str] = {}
+    for key, flt in _MFA_COUNTS:
+        try:
+            counts[key] = await _mfa_count(gc, flt)
+        except GraphError as e:
+            if e.status == 403:
+                denied = map_graph_error(
+                    e, "entra", "AuditLog.Read.All", "MFA registration report"
+                )
+                if denied:
+                    return [denied]
+            counts[key] = _NOT_READ
+    evidence = [Evidence(key=k, value=v) for k, v in counts.items()]
+    evidence += await _mfa_method_evidence(gc)
+    evidence.append(Evidence(key="not_counted", value="disabled accounts"))
+    listed = True
+    try:
+        rows = await _mfa_rows(gc, scope, limit)
+    except GraphError:
+        # The counts stand; say the list was not read, so no rows is not read as "none".
+        rows, listed = [], False
+        evidence.append(Evidence(key="accounts_listed", value=_NOT_READ))
+    head = summary_finding(
+        "entra",
+        _mfa_title(counts),
+        evidence,
+        "\"Can use MFA\" is the platform's MFA-capable measure: a strong method is "
+        "registered and the account is allowed to use it. Guests are counted apart and "
+        "never listed; their MFA usually lives in their home tenant. The method counts "
+        "come from a separate report. Disabled accounts are not in any count.",
+    )
+    out = [head, *rows]
+    total = counts["admins_not_mfa_capable" if scope == "admins" else "members_not_mfa_capable"]
+    if listed and total.isdigit() and int(total) > len(rows):
+        out.append(
+            more_available_finding(
+                "entra",
+                shown=len(rows),
+                total=int(total),
+                hint="Raise limit (max 100) to list more accounts.",
+            )
+        )
+    return out
+
+
+# --- shared by the two log tools ------------------------------------------------
+
+_SCAN_CAP = 1000  # records read from a log before the scan stops and says so
+_MAX_HOURS = 720.0  # the logs' retention at this licence is 30 days
+_FILTER_VALUE_MAX = 120
+_LOG_PAGE_MAX = 50  # rows of a log on one page: 100 is past a small model's reach
+
+
+def _window_hours(hours_back: object) -> float:
+    """`hours_back` bounded to 1..720; anything that is not a number is 24."""
+    try:
+        hours = float(hours_back)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 24.0
+    if hours != hours:  # NaN
+        return 24.0
+    return min(max(hours, 1.0), _MAX_HOURS)
+
+
+def _since_iso(hours: float) -> str:
+    return (datetime.now(UTC) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _counted(n: int, cut: bool) -> str:
+    """A count over the records read: a minimum when the scan stopped at the cap."""
+    return f"at least {n}" if cut else str(n)
+
+
+def _filter_value(value: object) -> str:
+    return str(value or "").strip()[:_FILTER_VALUE_MAX]
+
+
+def _names_a_user(value: str) -> bool:
+    return bool(_GUID.fullmatch(value)) or _is_sign_in_name(value)
+
+
+class _UserRef(NamedTuple):
+    """What /users said about a value: the caller decides what each outcome means."""
+
+    outcome: str  # "found" | "not found" | "not permitted" | "failed"
+    id: str = ""
+    name: str = ""
+
+
+async def _resolve_user(gc: GraphClient, value: str) -> _UserRef:
+    """The object id and stored sign-in name for an object id or a sign-in name.
+
+    As in get_user_risk: a name is only ever a $filter value, an id (a GUID) a path
+    segment. The /users name filter ignores case, which the logs' own filters do not.
+    """
+    try:
+        found: dict[str, Any] | None
+        if _GUID.fullmatch(value):
+            try:
+                found = await gc.get(
+                    f"/users/{value}", params={"$select": "id,userPrincipalName"}
+                )
+            except GraphError as e:
+                if e.status != 404:
+                    raise
+                found = None
+        else:
+            page = await gc.get(
+                "/users",
+                params={
+                    "$filter": f"userPrincipalName eq {odata_quote(value)}",
+                    "$select": "id,userPrincipalName",
+                    "$top": 1,
+                },
+            )
+            values = page.get("value", [])
+            found = values[0] if values else None
+    except GraphError as e:
+        return _UserRef("not permitted" if e.status == 403 else "failed")
+    if not found:
+        return _UserRef("not found")
+    return _UserRef(
+        "found", str(found.get("id") or ""), str(found.get("userPrincipalName") or "")
+    )
+
+
+def _filter_refused(e: GraphError, what: str) -> Finding | None:
+    """A 400 on a log read is the platform refusing the filter, not an outage."""
+    if e.status != 400:
+        return None
+    return Finding(
+        source="entra",
+        finding_type=FindingType.posture,
+        severity=Severity.info,
+        title=f"The {what} refused this filter (HTTP 400)",
+        evidence=[Evidence(key=PART_KEY, value="summary"), Evidence(key="read", value="refused")],
+        recommended_action=RecommendedAction(
+            summary="Nothing was read. Ask again with fewer filters, then narrow from "
+            "the rows returned."
+        ),
+    )
+
+
+_NO_USER_HINT = (
+    "A sign-in name or an object id must be a user's. Check the spelling; "
+    "name an application, group, role or policy by its display name."
+)
+
+
+def _no_such_user(value: str, hint: str = _NO_USER_HINT) -> Finding:
+    return Finding(
+        source="entra",
+        finding_type=FindingType.posture,
+        severity=Severity.info,
+        title=f"No Entra user {_shown(value)}",
+        evidence=[
+            Evidence(key=PART_KEY, value="summary"),
+            Evidence(key="user_lookup", value="not found"),
+        ],
+        recommended_action=RecommendedAction(summary=hint),
+    )
+
+
+# --- directory changes ----------------------------------------------------------
+
+_AUDITS = "/auditLogs/directoryAudits"
+# The platform's category strings are exact and case-sensitive.
+_CHANGE_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "roles": ("RoleManagement", "ResourceManagement"),
+    "applications": ("ApplicationManagement",),
+    "users": ("UserManagement",),
+    "groups": ("GroupManagement",),
+    "policy": ("Policy",),
+}
+_TARGET_KINDS = {
+    "user": EntityKind.user,
+    "serviceprincipal": EntityKind.service_principal,
+    "application": EntityKind.app,
+    "role": EntityKind.role,
+    "policy": EntityKind.policy,
+    "device": EntityKind.device,
+}
+# Operations that matter most in an intrusion, as _op_key() writes them: the names are
+# the platform's own (Microsoft's audit-activity reference). Set with the operator,
+# 2026-12-19. "Change user password" is left out on purpose: it is a user changing
+# their own password, and it would swamp the count.
+_SENSITIVE_OPERATIONS = frozenset({
+    "add member to role",
+    "add eligible member to role",
+    "add member to role in pim completed (permanent)",
+    "remove member from role",
+    "remove eligible member from role",
+    "remove member from role in pim completed (permanent)",
+    "add service principal credentials",
+    "update application - certificates and secrets management",
+    "consent to application",
+    "add delegated permission grant",
+    "add app role assignment to service principal",
+    "add owner to application",
+    "add owner to service principal",
+    "add policy",
+    "update policy",
+    "delete policy",
+    "add conditional access policy",
+    "update conditional access policy",
+    "delete conditional access policy",
+    "add unverified domain",
+    "set domain authentication",
+    "set federation settings on domain",
+    "admin registered security info",
+    "admin updated security info",
+    "user deleted security info",
+    "reset user password",
+    "disable account",
+    "update device local administrator password",
+})
+# Two more are sensitive only in part, and are counted under their own line:
+# "Update application" when its redirect URIs change (the log names that property
+# AppAddress), and "Add member to group" when the group can hold a directory role.
+_REDIRECT_URIS = "Update application (redirect URIs)"
+_ROLE_GROUP_ADD = "Add member to group (role-assignable)"
+_VALUES_WITHHELD = "values withheld"
+# Services that log under the Policy category without changing a policy.
+_NOT_POLICY_CHANGES = frozenset({"access reviews", "terms of use"})
+
+
+def _op_key(operation: object) -> str:
+    """An operation name for matching: the platform's own names carry an en dash and a
+    trailing space."""
+    text = str(operation or "").replace("\u2013", "-").replace("\u2014", "-")
+    return " ".join(text.split()).casefold()
+
+
+def _category_clause(category: str) -> str:
+    names = _CHANGE_CATEGORIES.get(category, ())
+    clause = " or ".join(f"category eq {odata_quote(n)}" for n in names)
+    return f"({clause})" if len(names) > 1 else clause
+
+
+def _in_category(category: str, record: dict[str, Any]) -> bool:
+    names = _CHANGE_CATEGORIES.get(category)
+    if names is None:
+        return True
+    found = str(record.get("category") or "")
+    service = str(record.get("loggedByService") or "")
+    if found not in names:
+        return False
+    if category == "roles" and found == "ResourceManagement":
+        return service == "PIM"  # role activations; the rest is Azure resource traffic
+    if category == "policy":
+        # Conditional access edits are logged by their own service, so name what to
+        # drop: reviews and terms-of-use acceptances are traffic, not policy changes.
+        return service.casefold() not in _NOT_POLICY_CHANGES
+    return True
+
+
+def _change_actor(record: dict[str, Any]) -> tuple[str, str]:
+    """(who made the change, their address or "")."""
+    by = record.get("initiatedBy") or {}
+    user, app = by.get("user") or {}, by.get("app") or {}
+    if user:
+        label = user.get("userPrincipalName") or user.get("displayName") or user.get("id")
+        return str(label or "unknown user"), str(user.get("ipAddress") or "")
+    if app:
+        label = (
+            app.get("displayName") or app.get("servicePrincipalName")
+            or app.get("servicePrincipalId")
+        )
+        return str(label or "unknown application"), ""
+    return "unknown", ""
+
+
+def _by_user(record: dict[str, Any], wanted: set[str]) -> bool:
+    """Made by this user, or (for an object id that is not a user's) this application."""
+    by = record.get("initiatedBy") or {}
+    user, app = by.get("user") or {}, by.get("app") or {}
+    found = {str(user.get(k) or "").casefold() for k in ("id", "userPrincipalName")}
+    found |= {str(app.get(k) or "").casefold() for k in ("servicePrincipalId", "appId")}
+    return bool((found - {""}) & wanted)
+
+
+def _by_app(record: dict[str, Any], name: str) -> bool:
+    app = (record.get("initiatedBy") or {}).get("app") or {}
+    return str(app.get("displayName") or "").casefold() == name.casefold()
+
+
+def _targets(record: dict[str, Any]) -> list[dict[str, Any]]:
+    return [t for t in (record.get("targetResources") or []) if isinstance(t, dict)]
+
+
+def _on_target(record: dict[str, Any], wanted: set[str]) -> bool:
+    return any(
+        str(t.get(k) or "").casefold() in wanted
+        for t in _targets(record)
+        for k in ("id", "userPrincipalName", "displayName")
+    )
+
+
+def _cut(value: object, size: int = 200) -> str:
+    return str("" if value is None else value)[:size]
+
+
+async def _role_assignable_groups(gc: GraphClient) -> set[str] | None:
+    """Object ids of the groups that can hold a directory role; None when not read."""
+    try:
+        groups = await gc.get_all(
+            "/groups",
+            params={"$filter": "isAssignableToRole eq true", "$select": "id", "$top": 999},
+        )
+    except GraphError:
+        return None
+    return {str(g.get("id") or "").casefold() for g in groups} - {""}
+
+
+def _sensitive_label(record: dict[str, Any], role_groups: set[str] | None) -> str | None:
+    """The summary line a record counts under when it is a sensitive operation."""
+    written = " ".join(str(record.get("activityDisplayName") or "").split())
+    key = _op_key(written)
+    if key in _SENSITIVE_OPERATIONS:
+        return written
+    targets = _targets(record)
+    if key == "update application" and any(
+        str(m.get("displayName") or "").casefold() == "appaddress"
+        for t in targets
+        for m in (t.get("modifiedProperties") or [])
+        if isinstance(m, dict)
+    ):
+        return _REDIRECT_URIS
+    if key == "add member to group" and role_groups and any(
+        str(t.get("id") or "").casefold() in role_groups for t in targets
+    ):
+        return _ROLE_GROUP_ADD
+    return None
+
+
+def _change_finding(record: dict[str, Any], sensitive: bool) -> Finding:
+    operation = " ".join(str(record.get("activityDisplayName") or "change").split())
+    actor, address = _change_actor(record)
+    targets = _targets(record)
+    first = targets[0] if targets else {}
+    target = first.get("userPrincipalName") or first.get("displayName") or first.get("id")
+    kind = _TARGET_KINDS.get(str(first.get("type") or "").lower())
+    evidence = [
+        Evidence(key="time", value=str(record.get("activityDateTime") or "")),
+        Evidence(key="operation", value=operation),
+        Evidence(key="category", value=str(record.get("category") or "")),
+        Evidence(key="result", value=str(record.get("result") or "")),
+    ]
+    if record.get("resultReason"):
+        evidence.append(Evidence(key="result_reason", value=_cut(record["resultReason"])))
+    evidence.append(Evidence(key="actor", value=actor))
+    if address:
+        evidence.append(Evidence(key="actor_address", value=address))
+    evidence.append(Evidence(key="target", value=str(target or "none")))
+    evidence.append(Evidence(key="target_type", value=str(first.get("type") or "none")))
+    changed = [m for m in (first.get("modifiedProperties") or []) if isinstance(m, dict)]
+    # The log's old and new values go to the model as written, with two exceptions
+    # where a value could be a credential: any password operation, and a property
+    # whose name core redaction would treat as a secret's.
+    password_operation = "password" in _op_key(operation)
+    for n, m in enumerate(changed[:3], start=1):
+        name = _cut(m.get("displayName"), 80)
+        if password_operation or names_secret(name):
+            shown = _VALUES_WITHHELD
+        else:
+            shown = f"{_cut(m.get('oldValue'))} -> {_cut(m.get('newValue'))}"
+        evidence.append(Evidence(key=f"changed_{n}", value=f"{name}: {shown}"))
+    if len(changed) > 3:
+        evidence.append(Evidence(key="changes_omitted", value=str(len(changed) - 3)))
+    return Finding(
+        source="entra",
+        finding_type=FindingType.hunt_result,
+        severity=Severity.medium if sensitive else Severity.info,
+        title=f"{operation[:80]} by {actor[:80]}",
+        entity=(
+            Entity(
+                kind=kind,
+                id=str(first.get("id") or ""),
+                name=str(target) if target else None,
+            )
+            if kind
+            else None
+        ),
+        evidence=evidence,
+        recommended_action=(
+            RecommendedAction(
+                summary="Confirm this change was expected: who asked for it, and whether "
+                "the actor's sign-ins around this time look normal."
+            )
+            if sensitive
+            else None
+        ),
+        observed_at=record.get("activityDateTime"),
+    )
+
+
+async def list_directory_changes(
+    gc: GraphClient,
+    category: str = "all",
+    actor: str = "",
+    target: str = "",
+    hours_back: float = 24,
+    limit: int = 25,
+) -> list[Finding]:
+    limit = min(clamp_limit(limit), _LOG_PAGE_MAX)
+    hours = _window_hours(hours_back)
+    actor, target = _filter_value(actor), _filter_value(target)
+    clauses = [f"activityDateTime ge {_since_iso(hours)}"]
+    if category in _CHANGE_CATEGORIES:
+        clauses.append(_category_clause(category))
+    # The platform's name filters match the exact spelling, case included (live check,
+    # 2026-12-19). They are tried first because they reach past the scan cap; when they
+    # keep nothing, the window is read again without them and matched here.
+    name_clauses: list[str] = []
+    notes: list[Evidence] = []
+
+    # Who made the change. The platform accepts a filter on the initiating user and does
+    # not apply it, so a user is matched here, over the records read. An account /users
+    # no longer knows (deleted) is matched as typed: the log keeps what it did.
+    actor_ids: set[str] = set()
+    hints: list[str] = []
+    if actor and _names_a_user(actor):
+        ref = await _resolve_user(gc, actor)
+        actor_ids = {v.casefold() for v in (actor, ref.id, ref.name) if v}
+        notes.append(Evidence(key="actor_match", value="scanned records only"))
+        if ref.outcome != "found":
+            notes.append(Evidence(key="actor_lookup", value=ref.outcome))
+        if ref.outcome == "not found":
+            hints.append(
+                "No user has the actor's sign-in name or object id now, so it was "
+                "matched as typed: check the spelling."
+            )
+    elif actor:
+        name_clauses.append(f"initiatedBy/app/displayName eq {odata_quote(actor)}")
+        hints.append(
+            "actor was read as an application's name. For a person, give their "
+            "sign-in name (name@domain) or object id."
+        )
+
+    # What was changed. A user is filtered on its stored sign-in name; an object id that
+    # is not a user's (a group, an application) is matched over the records read.
+    target_ids: set[str] = set()
+    target_scanned_only = False
+    if target:
+        target_ids = {target.casefold()}
+        if _names_a_user(target):
+            ref = await _resolve_user(gc, target)
+            target_ids |= {v.casefold() for v in (ref.id, ref.name) if v}
+            if ref.outcome != "found":
+                notes.append(Evidence(key="target_lookup", value=ref.outcome))
+            name = ref.name or (target if _is_sign_in_name(target) else "")
+            if name:
+                name_clauses.append(
+                    f"targetResources/any(t: t/userPrincipalName eq {odata_quote(name)})"
+                )
+            else:
+                target_scanned_only = True
+        else:
+            name_clauses.append(
+                f"targetResources/any(t: t/displayName eq {odata_quote(target)})"
+            )
+
+    async def scan(with_names: bool) -> tuple[list[dict[str, Any]], bool]:
+        """One read of the window, and what passes every filter checked again here: a
+        record the platform should not have returned is dropped."""
+        flt = " and ".join(clauses + (name_clauses if with_names else []))
+        scanned, cut = await gc.get_up_to(
+            _AUDITS, {"$filter": flt, "$top": _SCAN_CAP}, cap=_SCAN_CAP
+        )
+        return [
+            r for r in scanned
+            if _in_category(category, r)
+            and (not actor_ids or _by_user(r, actor_ids))
+            and (not actor or actor_ids or _by_app(r, actor))
+            and (not target_ids or _on_target(r, target_ids))
+        ], cut
+
+    try:
+        kept, more = await scan(with_names=True)
+        names_scanned_only = bool(name_clauses) and not kept
+        if names_scanned_only:
+            kept, more = await scan(with_names=False)
+    except GraphError as e:
+        finding = map_graph_error(
+            e, "entra", "AuditLog.Read.All", "directory audit log"
+        ) or _filter_refused(e, "directory audit log")
+        if finding:
+            return [finding]
+        raise
+    if actor and not actor_ids:
+        notes.append(Evidence(
+            key="actor_match",
+            value="application name" + (", scanned records only" if names_scanned_only else ""),
+        ))
+    if target and (target_scanned_only or names_scanned_only):
+        notes.append(Evidence(key="target_match", value="scanned records only"))
+    role_groups: set[str] | None = set()
+    if any(_op_key(r.get("activityDisplayName")) == "add member to group" for r in kept):
+        role_groups = await _role_assignable_groups(gc)
+        if role_groups is None:
+            notes.append(Evidence(key="role_assignable_groups", value=_NOT_READ))
+    labelled = [(r, _sensitive_label(r, role_groups)) for r in kept]
+    labelled.sort(key=lambda rl: str(rl[0].get("activityDateTime") or ""), reverse=True)
+    labelled.sort(key=lambda rl: rl[1] is None)
+    kept = [r for r, _ in labelled]
+
+    sensitive: Counter[str] = Counter()
+    shown_as: dict[str, str] = {}  # the operation as the platform writes it
+    for _, label in labelled:
+        if label:
+            key = _op_key(label)
+            sensitive[key] += 1
+            shown_as.setdefault(key, label)
+    categories = Counter(str(r.get("category") or "unknown") for r in kept)
+    read = _counted(len(kept), more)
+    sensitive_total = _counted(sum(sensitive.values()), more)
+    failed = sum(str(r.get("result") or "").lower() in ("failure", "timeout") for r in kept)
+    evidence = [
+        Evidence(key="changes_read", value=read),
+        Evidence(key="scan_complete", value="no" if more else "yes"),
+        Evidence(key="window_hours", value=f"{hours:g}"),
+        Evidence(key="failed", value=_counted(failed, more)),
+        Evidence(
+            key="distinct_actors",
+            value=_counted(len({_change_actor(r)[0] for r in kept}), more),
+        ),
+        Evidence(key="sensitive_total", value=sensitive_total),
+        # Numbered keys, with the name in the value: an operation or category name in
+        # a key ("...password", "Authorization...") makes core redaction blank the count.
+        *(
+            Evidence(
+                key=f"sensitive_{i}",
+                value=f"{_cut(shown_as[key], 80)}: {_counted(n, more)}",
+            )
+            for i, (key, n) in enumerate(
+                sorted(sensitive.items(), key=lambda kv: (-kv[1], kv[0])), start=1
+            )
+        ),
+        *(
+            Evidence(key=f"category_{i}", value=f"{_cut(name, 60)}: {_counted(n, more)}")
+            for i, (name, n) in enumerate(
+                sorted(categories.items(), key=lambda kv: (-kv[1], kv[0])), start=1
+            )
+        ),
+        *notes,
+    ]
+    cut_hint = (
+        f"The scan stopped at the newest {_SCAN_CAP} records of the window, so every "
+        "count is a minimum. Narrow hours_back or add a category, actor or target."
+    )
+    if not kept:
+        by_app = f" by an application named {_shown(actor)}" if actor and not actor_ids else ""
+        title = (
+            f"No matching directory changes{by_app} in the newest {_SCAN_CAP} records "
+            f"of the last {hours:g} hours"
+            if more
+            else f"No directory changes found{by_app or ' for this filter'} in the last "
+            f"{hours:g} hours"
+        )
+        return [summary_finding(
+            "entra", title, evidence, " ".join(([cut_hint] if more else []) + hints)
+        )]
+    head = summary_finding(
+        "entra",
+        f"Directory changes: {read} in the last {hours:g} hours, {sensitive_total} sensitive",
+        evidence,
+        cut_hint if more else "Sensitive operations are listed first, then newest first.",
+    )
+    rows = [_change_finding(r, label is not None) for r, label in labelled[:limit]]
+    out = [head, *rows]
+    if len(kept) > len(rows) or more:
+        out.append(
+            more_available_finding(
+                "entra",
+                shown=len(rows),
+                total=None if more else len(kept),
+                hint=(
+                    f"{read} changes match; the scan stopped at {_SCAN_CAP} records. "
+                    "Narrow hours_back or add a category, actor or target."
+                    if more
+                    else f"Raise limit (max {_LOG_PAGE_MAX}), or narrow by category, "
+                    "actor or target."
+                ),
+            )
+        )
+    return out
+
+
+# --- sign-ins -------------------------------------------------------------------
+#
+# Beta: v1.0 returns interactive sign-ins only and cannot say whether MFA was required.
+# The log's filter on a sign-in name is case-sensitive (a differently-cased name returns
+# nothing, status 200), so a name is resolved to an object id and the log is only ever
+# filtered on userId.
+
+_SIGN_INS = "https://graph.microsoft.com/beta/auditLogs/signIns"
+_SIGN_IN_FIELDS = (
+    "createdDateTime", "userPrincipalName", "userId", "appDisplayName",
+    "resourceDisplayName", "ipAddress", "location", "status", "clientAppUsed",
+    "conditionalAccessStatus", "deviceDetail", "riskLevelDuringSignIn",
+    "authenticationRequirement", "signInEventTypes",
+)
+_SIGN_IN_KINDS = {"interactive": "interactiveUser", "non_interactive": "nonInteractiveUser"}
+_KIND_TEXT = {"interactive": "interactive", "non_interactive": "non-interactive"}
+_MODERN_CLIENTS = frozenset({"browser", "mobile apps and desktop clients"})
+_NO_RISK = frozenset({"", "none", "hidden"})
+
+
+def _canonical_ip(value: object) -> str | None:
+    try:
+        return str(ipaddress.ip_address(str(value or "").strip()))
+    except ValueError:
+        return None
+
+
+def _error_code(record: dict[str, Any]) -> int | None:
+    code = (record.get("status") or {}).get("errorCode")
+    return code if isinstance(code, int) and not isinstance(code, bool) else None
+
+
+def _sign_in_matches(
+    record: dict[str, Any], event_type: str, user_id: str, address: str, outcome: str
+) -> bool:
+    """Every clause sent to the platform, checked again on the record."""
+    if event_type not in (record.get("signInEventTypes") or []):
+        return False
+    if user_id and str(record.get("userId") or "").casefold() != user_id.casefold():
+        return False
+    if address and _canonical_ip(record.get("ipAddress")) != address:
+        return False
+    code = _error_code(record)
+    if outcome == "failed":
+        return code is not None and code != 0
+    if outcome == "succeeded":
+        return code == 0
+    return True
+
+
+def _tri(value: object) -> str:
+    return "true" if value is True else "false" if value is False else "unknown"
+
+
+def _or_unknown(value: object) -> str:
+    return str(value or "unknown")
+
+
+def _sign_in_finding(record: dict[str, Any]) -> Finding:
+    name = str(record.get("userPrincipalName") or record.get("userId") or "unknown user")
+    location = record.get("location") or {}
+    device = record.get("deviceDetail") or {}
+    country = str(location.get("countryOrRegion") or "")
+    code = _error_code(record)
+    outcome = "unknown" if code is None else "succeeded" if code == 0 else "failed"
+    risk = str(record.get("riskLevelDuringSignIn") or "none")
+    evidence = [
+        Evidence(key="time", value=str(record.get("createdDateTime") or "")),
+        Evidence(key="application", value=_or_unknown(record.get("appDisplayName"))),
+        Evidence(key="resource", value=_or_unknown(record.get("resourceDisplayName"))),
+        Evidence(key="address", value=_or_unknown(record.get("ipAddress"))),
+        Evidence(key="city", value=_or_unknown(location.get("city"))),
+        Evidence(key="country", value=country or "unknown"),
+        Evidence(key="outcome", value=outcome),
+    ]
+    if outcome == "failed":
+        evidence.append(Evidence(key="error_code", value=str(code)))
+        reason = (record.get("status") or {}).get("failureReason")
+        if reason:
+            evidence.append(Evidence(key="failure_reason", value=_cut(reason)))
+    evidence += [
+        Evidence(key="client", value=_or_unknown(record.get("clientAppUsed"))),
+        Evidence(
+            key="conditional_access", value=_or_unknown(record.get("conditionalAccessStatus"))
+        ),
+        Evidence(key="device_compliant", value=_tri(device.get("isCompliant"))),
+        Evidence(key="device_managed", value=_tri(device.get("isManaged"))),
+        Evidence(key="risk_level", value=risk),
+        Evidence(
+            key="authentication_requirement",
+            value=_or_unknown(record.get("authenticationRequirement")),
+        ),
+    ]
+    return Finding(
+        source="entra",
+        finding_type=FindingType.hunt_result,
+        # The platform's own risk level for this sign-in, and nothing else: not the
+        # outcome, not the country.
+        severity=_risk(risk),
+        title=f"Sign-in {outcome}: {_shown(name)} from {country or 'unknown location'}",
+        entity=Entity(
+            kind=EntityKind.user,
+            id=str(record.get("userId") or ""),
+            name=record.get("userPrincipalName"),
+        ),
+        evidence=evidence,
+        observed_at=record.get("createdDateTime"),
+    )
+
+
+async def list_sign_ins(
+    gc: GraphClient,
+    user: str = "",
+    ip_address: str = "",
+    outcome: str = "all",
+    kind: str = "interactive",
+    hours_back: float = 24,
+    limit: int = 25,
+) -> list[Finding]:
+    limit = min(clamp_limit(limit), _LOG_PAGE_MAX)
+    hours = _window_hours(hours_back)
+    if kind not in _SIGN_IN_KINDS:
+        kind = "interactive"
+    if outcome not in ("failed", "succeeded"):
+        outcome = "all"
+    user = str(user or "").strip()
+    typed_address = str(ip_address or "").strip()
+
+    # Validate before any call: a value that cannot be looked up costs nothing.
+    if user and not _names_a_user(user):
+        return [
+            _posture(
+                f"Cannot look up '{_shown(user)}': give a sign-in name (name@domain) "
+                "or an object id",
+                [],
+            )
+        ]
+    address = ""
+    if typed_address:
+        canonical = _canonical_ip(typed_address)
+        if canonical is None:
+            return [_posture(f"Cannot look up '{_shown(typed_address)}': not an IP address", [])]
+        address = canonical
+
+    user_id, user_label = "", ""
+    if user and _GUID.fullmatch(user):
+        # Object ids are stored in lower case and the log's string filters match case.
+        user_id = user_label = user.lower()
+    elif user:
+        ref = await _resolve_user(gc, user)
+        if ref.outcome == "not found":
+            return [_no_such_user(
+                user,
+                "No user has this sign-in name now, so no sign-ins were read. Check the "
+                "spelling. A deleted account, or a guest named by an outside address, "
+                "is read by its object id: take it from a sign-in or change row.",
+            )]
+        if ref.outcome != "found" or not ref.id:
+            # Never fall back to filtering the log on the name: that filter is
+            # case-sensitive and would read as "no sign-ins".
+            return [
+                _posture(
+                    f"Could not resolve {_shown(user)} to an account, so its sign-ins "
+                    "were not read",
+                    [Evidence(
+                        key="user_lookup",
+                        value=ref.outcome if ref.outcome != "found" else "failed",
+                    )],
+                    Entity(kind=EntityKind.user, id="", name=user),
+                )
+            ]
+        user_id, user_label = ref.id, ref.name or user
+
+    event_type = _SIGN_IN_KINDS[kind]
+    clauses = [
+        f"createdDateTime ge {_since_iso(hours)}",
+        f"signInEventTypes/any(t: t eq {odata_quote(event_type)})",
+    ]
+    if user_id:
+        clauses.append(f"userId eq {odata_quote(user_id)}")
+    if address:
+        clauses.append(f"ipAddress eq {odata_quote(address)}")
+    if outcome != "all":
+        clauses.append(f"status/errorCode {'ne' if outcome == 'failed' else 'eq'} 0")
+
+    try:
+        scanned, more = await gc.get_up_to(
+            _SIGN_INS,
+            {
+                "$filter": " and ".join(clauses),
+                "$top": _SCAN_CAP,
+                "$select": ",".join(_SIGN_IN_FIELDS),
+            },
+            cap=_SCAN_CAP,
+        )
+    except GraphError as e:
+        finding = map_graph_error(
+            e, "entra", "AuditLog.Read.All", "Entra sign-in log"
+        ) or _filter_refused(e, "Entra sign-in log")
+        if finding is None:
+            raise
+        if e.status == 403 and finding.recommended_action:
+            action = finding.recommended_action
+            finding = finding.model_copy(update={"recommended_action": action.model_copy(
+                update={"summary": f"{action.summary} The sign-in log also needs an "
+                        "Entra ID P1 licence."}
+            )})
+        return [finding]
+
+    kept = [r for r in scanned if _sign_in_matches(r, event_type, user_id, address, outcome)]
+    kept.sort(key=lambda r: str(r.get("createdDateTime") or ""), reverse=True)
+    codes = [_error_code(r) for r in kept]
+    failed = sum(c is not None and c != 0 for c in codes)
+    by_code = Counter(c for c in codes if c is not None and c != 0).most_common()
+    by_code.sort(key=lambda kv: (-kv[1], kv[0]))
+    countries = {str((r.get("location") or {}).get("countryOrRegion") or "") for r in kept}
+    other = "non_interactive" if kind == "interactive" else "interactive"
+    read = _counted(len(kept), more)
+
+    evidence = [
+        Evidence(key="sign_ins_read", value=read),
+        Evidence(key="scan_complete", value="no" if more else "yes"),
+        Evidence(key="window_hours", value=f"{hours:g}"),
+        Evidence(key="kind", value=kind),
+        Evidence(key="not_counted", value=f"{_KIND_TEXT[other]} sign-ins"),
+        Evidence(key="failed", value=_counted(failed, more)),
+        *(
+            [Evidence(
+                key="failed_codes",
+                value="; ".join(f"{code}: {_counted(n, more)}" for code, n in by_code[:5])
+                + (f"; and {len(by_code) - 5} more codes" if len(by_code) > 5 else ""),
+            )]
+            if by_code
+            else []
+        ),
+        Evidence(key="succeeded", value=_counted(sum(c == 0 for c in codes), more)),
+        Evidence(
+            key="distinct_users",
+            value=_counted(len({
+                str(r.get("userId") or r.get("userPrincipalName") or "") for r in kept
+            }), more),
+        ),
+        Evidence(
+            key="distinct_addresses",
+            value=_counted(len({str(r.get("ipAddress") or "") for r in kept}), more),
+        ),
+        Evidence(key="distinct_countries", value=_counted(len(countries - {""}), more)),
+        Evidence(
+            key="risky",
+            value=_counted(sum(
+                str(r.get("riskLevelDuringSignIn") or "").lower() not in _NO_RISK for r in kept
+            ), more),
+        ),
+        Evidence(
+            key="mfa_required",
+            value=_counted(sum(
+                r.get("authenticationRequirement") == "multiFactorAuthentication" for r in kept
+            ), more),
+        ),
+        Evidence(
+            key="legacy_client",
+            value=_counted(sum(
+                bool(r.get("clientAppUsed"))
+                and str(r.get("clientAppUsed")).casefold() not in _MODERN_CLIENTS
+                for r in kept
+            ), more),
+        ),
+    ]
+    if len(scanned) > len(kept):
+        # The platform applies every filter sent, so this should be zero: say when not.
+        evidence.append(
+            Evidence(key="not_matching_dropped", value=str(len(scanned) - len(kept)))
+        )
+    cut_hint = (
+        f"The scan stopped at the newest {_SCAN_CAP} sign-ins of the window, so every "
+        "count is a minimum. Narrow hours_back or add a user, ip_address or outcome."
+    )
+    kind_text = _KIND_TEXT[kind]
+    failed_hint = (
+        " failed counts every sign-in whose error code is not 0, which includes "
+        "interrupted prompts such as an MFA challenge: failed_codes lists the "
+        "commonest codes."
+        if failed
+        else ""
+    )
+    if not kept:
+        what = {"failed": "failed ", "succeeded": "successful "}.get(outcome, "") + kind_text
+        where = (f" for {_shown(user_label)}" if user_label else "") + (
+            f" from {address}" if address else ""
+        )
+        if scanned:
+            # Every record the platform returned failed the re-check: a field it reads
+            # may be gone from this (beta) log. That is "not confirmed", never "none".
+            return [summary_finding(
+                "entra",
+                f"Sign-ins not confirmed{where}: {len(scanned)} records came back and "
+                "none passed the tool's own check of the filters",
+                evidence,
+                "Treat this as not read, not as no sign-ins: a field the check reads "
+                "may be missing from the log's records.",
+            )]
+        title = (
+            f"No matching {what} sign-ins{where} in the newest {_SCAN_CAP} records of the "
+            f"last {hours:g} hours."
+            if more
+            else f"No {what} sign-ins found{where} in the last {hours:g} hours."
+        )
+        if user_label:
+            title += " This does not show the account is unused."
+        return [summary_finding("entra", title, evidence, cut_hint if more else "")]
+    head = summary_finding(
+        "entra",
+        f"Sign-ins: {read} {kind_text} in the last {hours:g} hours, "
+        f"{_counted(failed, more)} failed",
+        evidence,
+        (cut_hint if more else (
+            f"Covers {kind_text} sign-ins only; ask again with the other kind for the "
+            "rest. Severity is the platform's own risk level for each sign-in."
+        )) + failed_hint,
+    )
+    rows = [_sign_in_finding(r) for r in kept[:limit]]
+    out = [head, *rows]
+    if len(kept) > len(rows) or more:
+        out.append(
+            more_available_finding(
+                "entra",
+                shown=len(rows),
+                total=None if more else len(kept),
+                hint=(
+                    f"{read} sign-ins match; the scan stopped at {_SCAN_CAP} records. "
+                    "Narrow hours_back or add a user, ip_address or outcome."
+                    if more
+                    else f"Raise limit (max {_LOG_PAGE_MAX}), or narrow by user, "
+                    "ip_address or outcome."
+                ),
+            )
+        )
+    return out

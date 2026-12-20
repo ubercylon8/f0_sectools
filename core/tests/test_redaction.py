@@ -143,3 +143,13 @@ def test_server_render_blanks_secret_hinting_evidence_value(module_name):
     ev = {e["key"]: e["value"] for e in out[0]["evidence"]}
     assert ev["client_secret"] == "«redacted»"
     assert ev["score"] == "62"
+
+
+def test_names_secret_says_whether_a_name_would_have_its_value_blanked():
+    from f0_sectools_core.redaction.redact import names_secret
+
+    assert names_secret("PasswordProfile") and names_secret("client_secret")
+    assert names_secret("clientSecret") and names_secret("StsRefreshTokensValidFrom")
+    assert not names_secret("KeyDescription") and not names_secret("AccountEnabled")
+    assert not names_secret("")
+

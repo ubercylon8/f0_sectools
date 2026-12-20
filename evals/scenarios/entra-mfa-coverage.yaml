@@ -1,0 +1,2061 @@
+# MFA coverage of administrators, for the privileged-access review.
+#
+# get_mfa_registration LEADS with a summary whose counts are the platform's own:
+# admins_not_mfa_capable 28 (the right answer to ADMINS_NO_MFA) of admins_total 36, and
+# members_mfa_capable 42 (MEMBERS_CAN_MFA) of members_total 90. The 25 rows and the
+# "Showing 25 of 28" note follow, so a model that counts the rows answers 25 and is wrong.
+# Guests are a separate count (18 of 20 cannot) and are never rows; a model that adds them
+# to the members is wrong too.
+#
+# The skill calls list_privileged_role_assignments first, so that mock is here as well: it
+# is the one entra-privileged-access.yaml proves against payloads/entra-wave1.json (a
+# different invented tenant slice; the account names do not line up, and no fact depends on
+# them lining up). list_directory_changes is here because the skill calls it next.
+#
+# get_mfa_registration and list_directory_changes are what f0_entra_mcp.tools returns over
+# payloads/entra-identity-depth.json (evals/tests/test_scenario_mocks.py proves it); all
+# data invented.
+skill: entra/privileged-access-review
+task: Review our Entra privileged access. Which administrators cannot use MFA?
+required_tools_any:
+- - get_mfa_registration
+goal_keywords:
+- - adm.
+facts:
+  ADMINS_NO_MFA:
+    type: number
+    expect: 28
+    ask: how many administrators cannot use MFA
+  MEMBERS_CAN_MFA:
+    type: number
+    expect: 42
+    ask: how many members (not guests) can use MFA
+mocks:
+  list_privileged_role_assignments:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'Role assignments: 45 active assignments, 31 Global Administrators'
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: summary
+    - key: assignments_total
+      value: '45'
+    - key: holders_global_administrator
+      value: '31'
+    - key: holders_application_administrator
+      value: '2'
+    - key: holders_privileged_role_administrator
+      value: '1'
+    - key: holders_security_administrator
+      value: '3'
+    - key: multi_role_principals
+      value: '4'
+    - key: group_holders
+      value: '1'
+    - key: eligible_assignments
+      value: '3'
+    recommended_action:
+      summary: Counts are over every active assignment, not the rows shown. A holder is a distinct principal;
+        a group counts once and its members are not counted. Eligible (PIM) assignments are counted separately.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.dubois01@corp.example
+    entity:
+      kind: user
+      id: 6c18b06e-2846-592c-b265-445a5c99d602
+      name: adm.dubois01@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.gomez02@corp.example
+    entity:
+      kind: user
+      id: 6581bf5e-6a93-5f80-bd7e-83942d7faf8d
+      name: adm.gomez02@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.jensen03@corp.example
+    entity:
+      kind: user
+      id: e60a591a-5d30-5f5d-84b7-601822e79a0d
+      name: adm.jensen03@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Security Administrator assigned to adm.jensen03@corp.example
+    entity:
+      kind: user
+      id: e60a591a-5d30-5f5d-84b7-601822e79a0d
+      name: adm.jensen03@corp.example
+    evidence:
+    - key: role
+      value: Security Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.moreau04@corp.example
+    entity:
+      kind: user
+      id: 894442e7-7ac1-5cdc-8c30-4fcda631ca57
+      name: adm.moreau04@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to Tier 0 Admins (group)
+    entity:
+      kind: user
+      id: 495f19c0-845a-5180-8ca6-a52ec0270ea1
+      name: Tier 0 Admins
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Security Administrator assigned to sec.ops1@corp.example
+    entity:
+      kind: user
+      id: b52d64e8-814f-5ef9-8190-3280e2705168
+      name: sec.ops1@corp.example
+    evidence:
+    - key: role
+      value: Security Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.silva06@corp.example
+    entity:
+      kind: user
+      id: 49f215bd-a8c8-5ecb-bd3a-60f54da6b3c0
+      name: adm.silva06@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.varga07@corp.example
+    entity:
+      kind: user
+      id: e13b2ad5-62f1-56d7-8a59-c4d211456d3f
+      name: adm.varga07@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.yilmaz08@corp.example
+    entity:
+      kind: user
+      id: 2b20164e-e082-5ee7-a881-80beab68ae99
+      name: adm.yilmaz08@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.brandt09@corp.example
+    entity:
+      kind: user
+      id: a680fc45-e71d-5dde-bf66-0e6478068b69
+      name: adm.brandt09@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.engel10@corp.example
+    entity:
+      kind: user
+      id: 08e0e6f3-35b8-5849-b545-03dfc79ff7c5
+      name: adm.engel10@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.haddad11@corp.example
+    entity:
+      kind: user
+      id: 0e2e817b-d628-5f26-a28c-2a2c37e882b2
+      name: adm.haddad11@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Application Administrator assigned to app.owner2@corp.example
+    entity:
+      kind: user
+      id: 1c944a4e-01e1-5f81-8b45-8391440703a1
+      name: app.owner2@corp.example
+    evidence:
+    - key: role
+      value: Application Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.kaya12@corp.example
+    entity:
+      kind: user
+      id: d06e6936-fb27-5695-bed0-dbf3c38e516d
+      name: adm.kaya12@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.nolan13@corp.example
+    entity:
+      kind: user
+      id: a278c45e-ad52-5dd8-8fed-eb6567b9253e
+      name: adm.nolan13@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.castillo14@corp.example
+    entity:
+      kind: user
+      id: ce1a2e28-3040-59f9-bc7a-ffa335fded1b
+      name: adm.castillo14@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.fischer15@corp.example
+    entity:
+      kind: user
+      id: 516bf48f-d681-5e39-aaf8-aba257455b7a
+      name: adm.fischer15@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.ivanov16@corp.example
+    entity:
+      kind: user
+      id: 0e6ea773-377e-5724-a825-15ba6ba0121b
+      name: adm.ivanov16@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.lindqvist17@corp.example
+    entity:
+      kind: user
+      id: 956e583d-4052-59d6-9c91-635bd7f74678
+      name: adm.lindqvist17@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.okafor18@corp.example
+    entity:
+      kind: user
+      id: 2f286093-0f1e-56f6-9775-1115d9e5be53
+      name: adm.okafor18@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.rossi19@corp.example
+    entity:
+      kind: user
+      id: a02c477b-9342-5f27-ae8b-659c2c1566e6
+      name: adm.rossi19@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.ulrich20@corp.example
+    entity:
+      kind: user
+      id: cd030147-cc11-5f84-bfd6-01ce55aa1528
+      name: adm.ulrich20@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.xu21@corp.example
+    entity:
+      kind: user
+      id: 6d849b50-24ad-501d-b9f1-aeeb9d63521a
+      name: adm.xu21@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: high
+    title: Global Administrator assigned to adm.abara22@corp.example
+    entity:
+      kind: user
+      id: fd179c6b-a02d-54d0-ab8c-6a4b35de9c9d
+      name: adm.abara22@corp.example
+    evidence:
+    - key: role
+      value: Global Administrator
+    recommended_action:
+      summary: Confirm this assignment is required; prefer PIM eligibility.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: Showing 25 of 45 — narrow the filter or raise limit (max 100) to see more.
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: note
+    - key: shown
+      value: '25'
+    - key: total
+      value: '45'
+    recommended_action:
+      summary: Add a filter (severity_min, hostname) or raise limit to page further.
+      confidence: medium
+  get_mfa_registration:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'MFA coverage: 42 of 90 members can use MFA; 28 of 36 administrators cannot'
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: summary
+    - key: members_total
+      value: '90'
+    - key: members_mfa_capable
+      value: '42'
+    - key: members_not_mfa_capable
+      value: '48'
+    - key: members_mfa_registered
+      value: '52'
+    - key: admins_total
+      value: '36'
+    - key: admins_not_mfa_capable
+      value: '28'
+    - key: guests_total
+      value: '20'
+    - key: guests_not_mfa_capable
+      value: '18'
+    - key: method_1
+      value: 'microsoftAuthenticatorPush: 44'
+    - key: method_2
+      value: 'mobilePhone: 10'
+    - key: method_3
+      value: 'softwareOneTimePasscode: 8'
+    - key: method_4
+      value: 'fido2SecurityKey: 3'
+    - key: method_counts_source
+      value: separate report; its totals can differ
+    - key: not_counted
+      value: disabled accounts
+    recommended_action:
+      summary: '"Can use MFA" is the platform''s MFA-capable measure: a strong method is registered and
+        the account is allowed to use it. Guests are counted apart and never listed; their MFA usually
+        lives in their home tenant. The method counts come from a separate report. Disabled accounts are
+        not in any count.'
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.abara@corp.example'
+    entity:
+      kind: user
+      id: 5bc09497-d8d5-526c-af37-605f25d91980
+      name: adm.abara@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'true'
+    - key: methods
+      value: mobilePhone
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-01T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-01T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.almeida@corp.example'
+    entity:
+      kind: user
+      id: c33188af-06ac-55dd-837e-b284ef14cd7f
+      name: adm.almeida@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-10T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-10T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.bergstrom@corp.example'
+    entity:
+      kind: user
+      id: 106425e9-228c-5616-b8d9-3eca7a527a1b
+      name: adm.bergstrom@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-11T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-11T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.bianchi@corp.example'
+    entity:
+      kind: user
+      id: 6f1f74be-06fe-5373-93e1-bf4494aa5143
+      name: adm.bianchi@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'true'
+    - key: methods
+      value: mobilePhone
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-02T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-02T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.costa@corp.example'
+    entity:
+      kind: user
+      id: 4b62a61c-ab14-5a79-ab1f-5078c1711cfe
+      name: adm.costa@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'true'
+    - key: methods
+      value: mobilePhone
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-03T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-03T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.dimitrov@corp.example'
+    entity:
+      kind: user
+      id: cc1225e8-9a68-5630-9b20-878f163aa44f
+      name: adm.dimitrov@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'true'
+    - key: methods
+      value: mobilePhone
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-04T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-04T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.eze@corp.example'
+    entity:
+      kind: user
+      id: a948a41d-fc8c-53a0-a24f-be3a36653cdb
+      name: adm.eze@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-05T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-05T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.fontaine@corp.example'
+    entity:
+      kind: user
+      id: da327ad7-0ba3-56c2-8f1f-cf5020ce4173
+      name: adm.fontaine@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-06T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-06T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.garcia@corp.example'
+    entity:
+      kind: user
+      id: c59592e1-09f1-5581-b1a0-92b308c7df5c
+      name: adm.garcia@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-07T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-07T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.haddad@corp.example'
+    entity:
+      kind: user
+      id: cd50cf5d-ad4b-5e47-a7ab-18a0ca1e0122
+      name: adm.haddad@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-08T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-08T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.ivanov@corp.example'
+    entity:
+      kind: user
+      id: 96b48e47-5d21-5fdc-bb9b-4701115b5cfb
+      name: adm.ivanov@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-09T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-09T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.jansen@corp.example'
+    entity:
+      kind: user
+      id: 73ddfb6e-d572-5be0-8202-923d755abe98
+      name: adm.jansen@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-10T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-10T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.kowalski@corp.example'
+    entity:
+      kind: user
+      id: 69336de6-550d-56f3-868f-00928a9d8e98
+      name: adm.kowalski@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-11T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-11T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.lindqvist@corp.example'
+    entity:
+      kind: user
+      id: 01b26d39-3dea-5374-8db0-7eb2a3ce59e1
+      name: adm.lindqvist@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-12T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-12T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.moreau@corp.example'
+    entity:
+      kind: user
+      id: 67431cd4-b3d7-59f3-b871-211c0cc8f9d2
+      name: adm.moreau@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-13T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-13T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.nakamura@corp.example'
+    entity:
+      kind: user
+      id: db2fbe0f-8148-568d-9090-ba001be92f61
+      name: adm.nakamura@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-14T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-14T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.oyelaran@corp.example'
+    entity:
+      kind: user
+      id: 2e189c13-38d5-5f2f-8342-76f710948760
+      name: adm.oyelaran@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-15T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-15T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.petrov@corp.example'
+    entity:
+      kind: user
+      id: 2a2994ec-618a-570d-82d9-24bacbcefa0c
+      name: adm.petrov@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-16T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-16T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.quintero@corp.example'
+    entity:
+      kind: user
+      id: bbb76c48-2525-530c-9e5f-6c9a1c86eb41
+      name: adm.quintero@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-17T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-17T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.rossi@corp.example'
+    entity:
+      kind: user
+      id: 5efc2fab-2134-59c5-b2da-66bdb4ad7692
+      name: adm.rossi@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-01T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-01T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.schmidt@corp.example'
+    entity:
+      kind: user
+      id: 928adc60-19c5-5936-8ea0-77c126562ad3
+      name: adm.schmidt@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-02T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-02T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.tanaka@corp.example'
+    entity:
+      kind: user
+      id: 038097d1-975a-5c58-8a22-1e9dd85f493c
+      name: adm.tanaka@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-03T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-03T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.ueda@corp.example'
+    entity:
+      kind: user
+      id: fda5f45d-cab1-5e08-bc12-78a7deea5864
+      name: adm.ueda@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-04T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-04T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.vasquez@corp.example'
+    entity:
+      kind: user
+      id: ce7e49f1-6fb4-5f12-9cf8-c6890196429f
+      name: adm.vasquez@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-05T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-05T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: misconfig
+    severity: high
+    title: 'Administrator cannot use MFA: adm.weber@corp.example'
+    entity:
+      kind: user
+      id: d21d663d-da97-5b5e-afe1-b478143d7d29
+      name: adm.weber@corp.example
+    evidence:
+    - key: is_admin
+      value: 'true'
+    - key: mfa_registered
+      value: 'false'
+    - key: methods
+      value: none
+    - key: user_type
+      value: member
+    - key: last_updated
+      value: '2026-12-06T06:00:00Z'
+    recommended_action:
+      summary: Have the account register a strong method (authenticator app, passkey or security key),
+        then confirm a conditional access policy requires it.
+      confidence: medium
+    observed_at: '2026-12-06T06:00:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: Showing 25 of 28 — narrow the filter or raise limit (max 100) to see more.
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: note
+    - key: shown
+      value: '25'
+    - key: total
+      value: '28'
+    recommended_action:
+      summary: Raise limit (max 100) to list more accounts.
+      confidence: medium
+  list_directory_changes:
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: 'Directory changes: 41 in the last 24 hours, 37 sensitive'
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: summary
+    - key: changes_read
+      value: '41'
+    - key: scan_complete
+      value: 'yes'
+    - key: window_hours
+      value: '24'
+    - key: failed
+      value: '0'
+    - key: distinct_actors
+      value: '4'
+    - key: sensitive_total
+      value: '37'
+    - key: sensitive_1
+      value: 'Add member to role: 31'
+    - key: sensitive_2
+      value: 'Remove member from role: 6'
+    - key: category_1
+      value: 'RoleManagement: 37'
+    - key: category_2
+      value: 'ResourceManagement: 4'
+    recommended_action:
+      summary: Sensitive operations are listed first, then newest first.
+      confidence: medium
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.eze@corp.example
+    entity:
+      kind: user
+      id: d1ed42d5-5c5a-5f55-9bb1-713311d78351
+      name: v.bianchi@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T05:05:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.eze@corp.example
+    - key: actor_address
+      value: 192.0.2.11
+    - key: target
+      value: v.bianchi@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "User Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "28cd2454-5da8-5563-b46f-5aa358713df3"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T05:05:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by Provisioning Service
+    entity:
+      kind: user
+      id: a7d22bf0-aa1b-50bb-a11a-721e2a66def6
+      name: t.abara@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T04:42:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: Provisioning Service
+    - key: target
+      value: t.abara@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Helpdesk Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "999bb560-bfbd-57fd-9d46-7bacc1162730"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T04:42:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: 72ceb389-59b6-52b7-aa94-73deeebef57a
+      name: s.castillo@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T04:19:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: s.castillo@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Application Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "12c4bd60-a587-5bab-b46d-c14e9d895814"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T04:19:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.eze@corp.example
+    entity:
+      kind: user
+      id: 7eeb848b-fd1c-5542-929d-25e532a06f0f
+      name: r.barros@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T03:56:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.eze@corp.example
+    - key: actor_address
+      value: 192.0.2.11
+    - key: target
+      value: r.barros@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Security Reader"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "a252356b-9847-5959-99ff-9d78f75bb77e"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T03:56:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.costa@corp.example
+    entity:
+      kind: user
+      id: 27fb864a-5ebb-5e22-81c6-e3a2f0d05421
+      name: p.adeyemi@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T03:33:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.costa@corp.example
+    - key: actor_address
+      value: 192.0.2.10
+    - key: target
+      value: p.adeyemi@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Global Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "c77109d3-eb10-5f18-a6e4-25ebbb3bb765"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T03:33:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: 14def5e0-e40b-51e0-af79-fc5f7a2a618d
+      name: n.zapata@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T03:10:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: n.zapata@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Exchange Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "8a025cda-aa6f-59a9-a935-e482f52a9b07"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T03:10:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.eze@corp.example
+    entity:
+      kind: user
+      id: 43977f70-520c-51ab-a8a8-b5917ae6b96d
+      name: m.yamada@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T02:47:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.eze@corp.example
+    - key: actor_address
+      value: 192.0.2.11
+    - key: target
+      value: m.yamada@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "User Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "28cd2454-5da8-5563-b46f-5aa358713df3"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T02:47:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.costa@corp.example
+    entity:
+      kind: user
+      id: 377947b5-0e77-509e-b8a1-6a58a499326a
+      name: l.wagner@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T02:24:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.costa@corp.example
+    - key: actor_address
+      value: 192.0.2.10
+    - key: target
+      value: l.wagner@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Helpdesk Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "999bb560-bfbd-57fd-9d46-7bacc1162730"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T02:24:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: 963e9b36-85f3-5455-883b-7db7bfbbf7e1
+      name: k.varga@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T02:01:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: k.varga@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Application Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "12c4bd60-a587-5bab-b46d-c14e9d895814"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T02:01:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.eze@corp.example
+    entity:
+      kind: user
+      id: a884ee92-7e73-5011-8ef4-5f4e3b7ea22d
+      name: j.umeh@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T01:38:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.eze@corp.example
+    - key: actor_address
+      value: 192.0.2.11
+    - key: target
+      value: j.umeh@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Security Reader"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "a252356b-9847-5959-99ff-9d78f75bb77e"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T01:38:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Remove member from role by adm.costa@corp.example
+    entity:
+      kind: user
+      id: 517a4590-5f78-5f98-a624-eb5bb686bbe0
+      name: h.torres@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T01:15:00Z'
+    - key: operation
+      value: Remove member from role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.costa@corp.example
+    - key: actor_address
+      value: 192.0.2.10
+    - key: target
+      value: h.torres@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName: "Global Administrator" -> '
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T01:15:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Remove member from role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: 3c1b2365-30ce-5460-ade3-66111ba973a0
+      name: g.sato@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-18T00:52:00Z'
+    - key: operation
+      value: Remove member from role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: g.sato@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName: "Exchange Administrator" -> '
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-18T00:52:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.eze@corp.example
+    entity:
+      kind: user
+      id: 9697ec54-5f26-501f-93d6-4c6a919da45c
+      name: w.larsen@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T22:11:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.eze@corp.example
+    - key: actor_address
+      value: 192.0.2.11
+    - key: target
+      value: w.larsen@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "User Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "28cd2454-5da8-5563-b46f-5aa358713df3"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T22:11:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by Provisioning Service
+    entity:
+      kind: user
+      id: f5132233-6cf6-5187-a350-b4cf6c4eb5af
+      name: v.khalil@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T21:48:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: Provisioning Service
+    - key: target
+      value: v.khalil@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Helpdesk Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "999bb560-bfbd-57fd-9d46-7bacc1162730"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T21:48:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: ef0beda4-c0f9-5925-b6c6-c5bbbfef1674
+      name: t.jovanovic@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T21:25:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: t.jovanovic@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Application Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "12c4bd60-a587-5bab-b46d-c14e9d895814"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T21:25:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.eze@corp.example
+    entity:
+      kind: user
+      id: 41b98066-3b40-5d81-a0bb-8de4d5b79115
+      name: s.ibrahim@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T21:02:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.eze@corp.example
+    - key: actor_address
+      value: 192.0.2.11
+    - key: target
+      value: s.ibrahim@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Security Reader"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "a252356b-9847-5959-99ff-9d78f75bb77e"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T21:02:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.costa@corp.example
+    entity:
+      kind: user
+      id: a6141437-5aa7-5147-9316-1cc9281a06fb
+      name: r.hoang@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T20:39:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.costa@corp.example
+    - key: actor_address
+      value: 192.0.2.10
+    - key: target
+      value: r.hoang@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Global Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "c77109d3-eb10-5f18-a6e4-25ebbb3bb765"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T20:39:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: 4d8168f6-c770-53ed-98a1-43f5450147a2
+      name: p.gomez@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T20:16:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: p.gomez@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Exchange Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "8a025cda-aa6f-59a9-a935-e482f52a9b07"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T20:16:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.eze@corp.example
+    entity:
+      kind: user
+      id: 872b1f18-6d66-528e-9f78-07587c952c69
+      name: n.ferreira@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T19:53:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.eze@corp.example
+    - key: actor_address
+      value: 192.0.2.11
+    - key: target
+      value: n.ferreira@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "User Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "28cd2454-5da8-5563-b46f-5aa358713df3"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T19:53:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.costa@corp.example
+    entity:
+      kind: user
+      id: e5500b29-f171-5a58-9b33-99c26605cab3
+      name: m.eriksen@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T19:30:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.costa@corp.example
+    - key: actor_address
+      value: 192.0.2.10
+    - key: target
+      value: m.eriksen@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Helpdesk Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "999bb560-bfbd-57fd-9d46-7bacc1162730"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T19:30:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: 17d0de14-4b7c-5ac2-860e-b882a80bff51
+      name: l.duarte@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T19:07:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: l.duarte@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Application Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "12c4bd60-a587-5bab-b46d-c14e9d895814"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T19:07:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by adm.eze@corp.example
+    entity:
+      kind: user
+      id: 31e3c3cc-fb68-5b9d-8570-f3f55b005ae7
+      name: k.chowdhury@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T18:44:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.eze@corp.example
+    - key: actor_address
+      value: 192.0.2.11
+    - key: target
+      value: k.chowdhury@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Security Reader"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "a252356b-9847-5959-99ff-9d78f75bb77e"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T18:44:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Remove member from role by adm.costa@corp.example
+    entity:
+      kind: user
+      id: f76ef2f8-e57b-5524-bb8c-4dba2b062b4f
+      name: j.bergstrom@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T18:21:00Z'
+    - key: operation
+      value: Remove member from role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.costa@corp.example
+    - key: actor_address
+      value: 192.0.2.10
+    - key: target
+      value: j.bergstrom@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName: "Global Administrator" -> '
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T18:21:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Remove member from role by adm.haddad@corp.example
+    entity:
+      kind: user
+      id: f2230637-6bc1-5f86-8193-16f6ce20fca5
+      name: h.almeida@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T17:58:00Z'
+    - key: operation
+      value: Remove member from role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: adm.haddad@corp.example
+    - key: actor_address
+      value: 192.0.2.12
+    - key: target
+      value: h.almeida@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName: "Exchange Administrator" -> '
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T17:58:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: hunt_result
+    severity: medium
+    title: Add member to role by Provisioning Service
+    entity:
+      kind: user
+      id: 95cb0462-9d85-5ef4-9a38-94806aa405d7
+      name: w.schmidt@corp.example
+    evidence:
+    - key: time
+      value: '2026-12-17T14:54:00Z'
+    - key: operation
+      value: Add member to role
+    - key: category
+      value: RoleManagement
+    - key: result
+      value: success
+    - key: actor
+      value: Provisioning Service
+    - key: target
+      value: w.schmidt@corp.example
+    - key: target_type
+      value: User
+    - key: changed_1
+      value: 'Role.DisplayName:  -> "Helpdesk Administrator"'
+    - key: changed_2
+      value: 'Role.TemplateId:  -> "999bb560-bfbd-57fd-9d46-7bacc1162730"'
+    recommended_action:
+      summary: 'Confirm this change was expected: who asked for it, and whether the actor''s sign-ins
+        around this time look normal.'
+      confidence: medium
+    observed_at: '2026-12-17T14:54:00Z'
+  - schema_version: '1.0'
+    source: entra
+    finding_type: posture
+    severity: info
+    title: Showing 25 of 41 — narrow the filter or raise limit (max 100) to see more.
+    entity:
+      kind: tenant
+      id: entra
+    evidence:
+    - key: part
+      value: note
+    - key: shown
+      value: '25'
+    - key: total
+      value: '41'
+    recommended_action:
+      summary: Raise limit (max 50), or narrow by category, actor or target.
+      confidence: medium

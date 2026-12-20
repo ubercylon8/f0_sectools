@@ -1,3 +1,5 @@
+import re
+
 import httpx
 import pytest
 import respx
@@ -1373,3 +1375,1457 @@ async def test_at_risk_answer_says_when_the_detections_were_not_read():
             findings = await get_user_risk(gc, "ada@corp.example")
     assert "detections were not read" in findings[0].recommended_action.summary
     assert "password reset" in findings[0].recommended_action.summary
+
+
+# --- identity depth, task 1: follow-ups ---------------------------------------
+
+async def _risk_with_a_failing_recheck(status: int):
+    with respx.mock as router:
+        _token(router)
+        router.get(RISKY).mock(return_value=httpx.Response(200, json={"value": []}))
+        router.get(USERS).mock(return_value=httpx.Response(200, json={"value": [
+            {"id": UID, "userPrincipalName": "ada@corp.example"}]}))
+        router.get(RISKY + "/" + UID).mock(
+            return_value=httpx.Response(status, json={"error": {"message": "x"}},
+                                        headers={"Retry-After": "0"})
+        )
+        async with GraphClient(CFG) as gc:
+            return await get_user_risk(gc, "ADA@corp.example")
+
+
+@pytest.mark.asyncio
+async def test_user_risk_keeps_its_answer_when_the_recheck_is_denied():
+    findings = await _risk_with_a_failing_recheck(403)
+    assert len(findings) == 1
+    f = findings[0]
+    assert f.title == (
+        "No risk record found for ada@corp.example by sign-in name; "
+        "the re-check by object id was not permitted"
+    )
+    assert _ev(f)["risk_state"] == "none" and _ev(f)["risk_recheck"] == "not permitted"
+    assert f.entity.id == UID and f.entity.name == "ada@corp.example"
+    # the read of that permission had just worked: it must not be named as missing
+    assert "IdentityRiskyUser" not in f.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_user_risk_keeps_its_answer_when_the_recheck_fails():
+    findings = await _risk_with_a_failing_recheck(500)
+    f = findings[0]
+    assert f.title.endswith("the re-check by object id failed")
+    assert _ev(f)["risk_recheck"] == "failed"
+    assert not f.title.startswith("No active risk")
+
+
+def test_present_treats_none_string_as_absent():
+    from f0_entra_mcp.tools import _present
+
+    assert not _present("none") and not _present("None") and not _present(" none ")
+    assert not _present({"transferMethods": "none"})
+    assert _present("all") and _present(["None"])
+    assert _present({"transferMethods": "deviceCodeFlow"})
+
+
+# --- identity depth, task 2: conditional access returns a page -----------------
+
+async def _ca_limited(policies, **kw):
+    with respx.mock as router:
+        _token(router)
+        router.get(CA).mock(return_value=httpx.Response(200, json={"value": policies}))
+        async with GraphClient(CFG) as gc:
+            return await list_conditional_access_policies(gc, **kw)
+
+
+@pytest.mark.asyncio
+async def test_conditional_access_returns_a_bounded_page_and_a_note():
+    from f0_sectools_core.paging import is_row
+
+    findings = await _ca_limited([_policy(name=f"P{i}") for i in range(30)])
+    assert _ev(findings[0])["part"] == "summary"
+    assert len([f for f in findings if is_row(f)]) == 25
+    note = findings[-1]
+    assert _ev(note)["part"] == "note"
+    assert _ev(note)["shown"] == "25" and _ev(note)["total"] == "30"
+
+
+@pytest.mark.asyncio
+async def test_conditional_access_summary_counts_every_policy():
+    policies = [_policy(name=f"P{i}") for i in range(28)]
+    policies += [_policy(name="Off1", state="disabled"), _policy(name="Off2", state="disabled")]
+    findings = await _ca_limited(policies, limit=5)
+    head = _ev(findings[0])
+    assert head["policies_total"] == "30" and head["disabled"] == "2"  # both beyond the page
+    assert len(findings) == 1 + 5 + 1
+
+
+@pytest.mark.asyncio
+async def test_conditional_access_under_the_limit_has_no_note():
+    findings = await _ca_limited([_policy(name=f"P{i}") for i in range(3)])
+    assert len(findings) == 4 and all(_ev(f).get("part") != "note" for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_server_conditional_access_takes_a_limit():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    props = tools["list_conditional_access_policies"].input_schema["properties"]
+    assert props["limit"]["type"] == "integer" and props["limit"]["default"] == 25
+
+
+# --- identity depth, task 3: get_mfa_registration ------------------------------
+
+MFA = GRAPH + "/reports/authenticationMethods/userRegistrationDetails"
+MFA_METHODS = r".*/reports/authenticationMethods/usersRegisteredByMethod.*"
+ADMINS_NOT = "isAdmin eq true and isMfaCapable eq false"
+MEMBERS_NOT = "userType eq 'member' and isMfaCapable eq false"
+OTHERS_NOT = "userType eq 'member' and isMfaCapable eq false and isAdmin eq false"
+MFA_COUNTS = {
+    "userType eq 'member'": 120,
+    "userType eq 'member' and isMfaCapable eq true": 90,
+    MEMBERS_NOT: 30,
+    "userType eq 'member' and isMfaRegistered eq true": 95,
+    "isAdmin eq true": 8,
+    ADMINS_NOT: 2,
+    "userType eq 'guest'": 400,
+    "userType eq 'guest' and isMfaCapable eq false": 390,
+}
+MFA_METHOD_MIX = [
+    {"authenticationMethod": "microsoftAuthenticatorPush", "userCount": 80},
+    {"authenticationMethod": "mobilePhone", "userCount": 12},
+    {"authenticationMethod": "fido2SecurityKey", "userCount": 0},
+]
+
+
+def _mfa_user(name, admin=False, capable=False, registered=False, methods=(),
+              user_type="member"):
+    return {"id": f"id-{name}", "userPrincipalName": f"{name}@corp.example",
+            "userType": user_type, "isAdmin": admin, "isMfaCapable": capable,
+            "isMfaRegistered": registered, "methodsRegistered": list(methods),
+            "lastUpdatedDateTime": "2026-12-01T00:00:00Z"}
+
+
+def _mfa_router(router, counts=None, rows=None, no_count=(), methods_status=200,
+                details_status=200, rows_status=200, method_mix=None):
+    """Mock both MFA reports. `rows` maps a row filter to the accounts it returns."""
+    counts = MFA_COUNTS if counts is None else counts
+    rows = rows or {}
+
+    def details(request):
+        p = dict(request.url.params)
+        flt = p.get("$filter", "")
+        if details_status != 200:
+            return httpx.Response(details_status, json={"error": {"message": "x"}},
+                                  headers={"Retry-After": "0"})
+        if p.get("$count") == "true":
+            if flt in no_count:
+                return httpx.Response(200, json={"value": [_mfa_user("someone")]})
+            return httpx.Response(200, json={"@odata.count": counts[flt], "value": []})
+        if rows_status != 200:
+            return httpx.Response(rows_status, json={"error": {"message": "x"}},
+                                  headers={"Retry-After": "0"})
+        return httpx.Response(200, json={"value": rows.get(flt, [])[: int(p["$top"])]})
+
+    router.get(MFA).mock(side_effect=details)
+    router.get(url__regex=MFA_METHODS).mock(return_value=httpx.Response(
+        methods_status,
+        json={"userRegistrationMethodCounts": method_mix or MFA_METHOD_MIX}
+        if methods_status == 200
+        else {"error": {"message": "x"}},
+        headers={"Retry-After": "0"},
+    ))
+
+
+async def _mfa(scope="admins", limit=25, **kw):
+    from f0_entra_mcp.tools import get_mfa_registration
+
+    with respx.mock as router:
+        _token(router)
+        _mfa_router(router, **kw)
+        async with GraphClient(CFG) as gc:
+            findings = await get_mfa_registration(gc, scope, limit)
+        return findings, _requested(router)
+
+
+@pytest.mark.asyncio
+async def test_mfa_summary_counts_come_from_odata_count():
+    findings, calls = await _mfa()
+    head = findings[0]
+    ev = _ev(head)
+    assert ev["part"] == "summary"
+    assert head.title == (
+        "MFA coverage: 90 of 120 members can use MFA; 2 of 8 administrators cannot"
+    )
+    assert [e.key for e in head.evidence] == [
+        "part", "members_total", "members_mfa_capable", "members_not_mfa_capable",
+        "members_mfa_registered", "admins_total", "admins_not_mfa_capable",
+        "guests_total", "guests_not_mfa_capable",
+        "method_1", "method_2", "method_counts_source", "not_counted",
+    ]
+    assert ev["members_not_mfa_capable"] == "30" and ev["members_mfa_registered"] == "95"
+    assert ev["guests_total"] == "400" and ev["guests_not_mfa_capable"] == "390"
+    assert ev["method_1"] == "microsoftAuthenticatorPush: 80"
+    assert ev["method_2"] == "mobilePhone: 12"
+    assert ev["method_counts_source"] == "separate report; its totals can differ"
+    assert ev["not_counted"] == "disabled accounts"
+    counting = [p for path, p in calls if p.get("$count") == "true"]
+    assert len(counting) == 8 and all(p["$top"] == "1" for p in counting)
+
+
+@pytest.mark.asyncio
+async def test_mfa_missing_count_reads_not_read():
+    # The page comes back with a row and no count: one row is not "1 member".
+    findings, _ = await _mfa(no_count=("userType eq 'member'",))
+    ev = _ev(findings[0])
+    assert ev["members_total"] == "not read"
+    assert ev["members_mfa_capable"] == "90"
+    assert findings[0].title == (
+        "MFA coverage: member counts not read; 2 of 8 administrators cannot"
+    )
+
+
+@pytest.mark.asyncio
+async def test_mfa_admin_rows_are_high_and_members_medium():
+    findings, _ = await _mfa("all", rows={
+        ADMINS_NOT: [_mfa_user("root", admin=True, registered=True, methods=["email"])],
+        OTHERS_NOT: [_mfa_user("zed")],
+    })
+    admin, member = findings[1], findings[2]
+    assert admin.title == "Administrator cannot use MFA: root@corp.example"
+    assert admin.severity.value == "high" and admin.finding_type.value == "misconfig"
+    assert admin.entity.kind.value == "user" and admin.entity.id == "id-root"
+    assert admin.entity.name == "root@corp.example"
+    assert _ev(admin) == {"is_admin": "true", "mfa_registered": "true", "methods": "email",
+                          "user_type": "member", "last_updated": "2026-12-01T00:00:00Z"}
+    assert member.title == "Cannot use MFA: zed@corp.example"
+    assert member.severity.value == "medium"
+    assert _ev(member)["methods"] == "none" and _ev(member)["is_admin"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_mfa_scope_all_lists_admins_first_and_no_guests():
+    findings, calls = await _mfa("all", limit=4, rows={
+        ADMINS_NOT: [_mfa_user("root", admin=True)],
+        # a guest and a repeat of the administrator: a filter that was not honoured
+        OTHERS_NOT: [_mfa_user("visitor", user_type="guest"),
+                     _mfa_user("root", admin=True), _mfa_user("zed")],
+    })
+    from f0_sectools_core.paging import is_row
+
+    assert [f.entity.name for f in findings if is_row(f)] == [
+        "root@corp.example", "zed@corp.example"]
+    listing = [p for _, p in calls if p.get("$count") != "true" and "$filter" in p]
+    assert [p["$filter"] for p in listing] == [ADMINS_NOT, OTHERS_NOT]
+    assert [p["$top"] for p in listing] == ["4", "3"]  # the second read fills the page
+    assert all(p["$orderby"] == "userPrincipalName" for p in listing)
+
+
+@pytest.mark.asyncio
+async def test_mfa_row_failing_the_recheck_is_dropped():
+    findings, _ = await _mfa(rows={ADMINS_NOT: [
+        _mfa_user("capable", admin=True, capable=True), _mfa_user("root", admin=True)]})
+    from f0_sectools_core.paging import is_row
+
+    assert [f.entity.name for f in findings if is_row(f)] == ["root@corp.example"]
+
+
+@pytest.mark.asyncio
+async def test_mfa_note_total_is_the_platform_count():
+    counts = {**MFA_COUNTS, ADMINS_NOT: 40}
+    findings, _ = await _mfa(counts=counts, limit=25, rows={
+        ADMINS_NOT: [_mfa_user(f"a{i:02d}", admin=True) for i in range(40)]})
+    note = _ev(findings[-1])
+    assert note["part"] == "note" and note["shown"] == "25" and note["total"] == "40"
+    assert "hostname" not in findings[-1].recommended_action.summary
+    # scope "all" measures against every member who cannot
+    counts = {**MFA_COUNTS, MEMBERS_NOT: 30}
+    findings, _ = await _mfa("all", counts=counts, limit=5, rows={
+        OTHERS_NOT: [_mfa_user(f"m{i:02d}") for i in range(30)]})
+    assert _ev(findings[-1])["shown"] == "5" and _ev(findings[-1])["total"] == "30"
+
+
+@pytest.mark.asyncio
+async def test_mfa_no_note_when_everything_is_shown():
+    findings, _ = await _mfa(rows={
+        ADMINS_NOT: [_mfa_user("root", admin=True), _mfa_user("su", admin=True)]})
+    assert len(findings) == 3 and all(_ev(f).get("part") != "note" for f in findings)
+
+
+@pytest.mark.asyncio
+async def test_mfa_method_report_failure_leaves_counts_intact():
+    findings, _ = await _mfa(methods_status=500)
+    ev = _ev(findings[0])
+    assert ev["members_total"] == "120" and ev["admins_not_mfa_capable"] == "2"
+    assert ev["method_counts_source"] == "not read"
+    assert not [k for k in ev if k.startswith("method_") and k != "method_counts_source"]
+
+
+@pytest.mark.asyncio
+async def test_mfa_row_read_failure_keeps_the_summary():
+    findings, _ = await _mfa(rows_status=500)
+    assert len(findings) == 1
+    ev = _ev(findings[0])
+    assert ev["members_total"] == "120" and ev["accounts_listed"] == "not read"
+
+
+@pytest.mark.asyncio
+async def test_mfa_permission_missing_names_the_permission():
+    findings, calls = await _mfa(details_status=403)
+    assert len(findings) == 1 and "AuditLog.Read.All" in findings[0].title
+    assert len(calls) == 1  # nothing else is asked once the report is refused
+
+
+@pytest.mark.asyncio
+async def test_mfa_invalid_scope_falls_back_to_admins():
+    findings, calls = await _mfa("everyone", rows={
+        ADMINS_NOT: [_mfa_user("root", admin=True)], OTHERS_NOT: [_mfa_user("zed")]})
+    listing = [p["$filter"] for _, p in calls if p.get("$count") != "true" and "$filter" in p]
+    assert listing == [ADMINS_NOT]
+    from f0_sectools_core.paging import is_row
+
+    assert [f.entity.name for f in findings if is_row(f)] == ["root@corp.example"]
+
+
+@pytest.mark.asyncio
+async def test_server_registers_get_mfa_registration():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    props = tools["get_mfa_registration"].input_schema["properties"]
+    assert props["scope"]["enum"] == ["admins", "all"] and props["scope"]["default"] == "admins"
+    assert props["limit"]["default"] == 25
+    assert set(props) == {"scope", "limit"}
+
+
+# --- identity depth, task 4: list_directory_changes ----------------------------
+
+AUDITS = GRAPH + "/auditLogs/directoryAudits"
+BOB_ID = "22222222-3333-4444-5555-666666666666"
+DIRECTORY = {"ada@corp.example": UID, "bob@corp.example": BOB_ID}
+
+
+def _target(name="Bob Stone", upn="bob@corp.example", kind="User", oid=BOB_ID, props=()):
+    return {"displayName": name, "userPrincipalName": upn, "type": kind, "id": oid,
+            "modifiedProperties": [
+                {"displayName": n, "oldValue": old, "newValue": new} for n, old, new in props]}
+
+
+def _change(op="Update user", category="UserManagement", when="2026-12-18T10:00:00Z",
+            actor="ada@corp.example", actor_id=UID, app=None, result="success",
+            targets=None, service="Core Directory", reason="", address=None, by=None):
+    by = by or ({"user": None, "app": {"displayName": app}} if app else
+                {"user": {"userPrincipalName": actor, "id": actor_id,
+                          "displayName": "A User", "ipAddress": address}, "app": None})
+    return {"id": f"{op}-{when}", "activityDateTime": when, "activityDisplayName": op,
+            "category": category, "result": result, "resultReason": reason,
+            "loggedByService": service, "initiatedBy": by,
+            "targetResources": [_target()] if targets is None else targets}
+
+
+def _users_lookup(router, status=200):
+    """/users by sign-in name (a $filter, any case) and by object id (a path)."""
+    def by_name(request):
+        if status != 200:
+            return httpx.Response(status, json={"error": {"message": "x"}},
+                                  headers={"Retry-After": "0"})
+        flt = dict(request.url.params).get("$filter", "")
+        name = flt.removeprefix("userPrincipalName eq '").removesuffix("'").lower()
+        hit = [{"id": DIRECTORY[name], "userPrincipalName": name}] if name in DIRECTORY else []
+        return httpx.Response(200, json={"value": hit})
+
+    router.get(USERS).mock(side_effect=by_name)
+    for name, oid in DIRECTORY.items():
+        router.get(f"{USERS}/{oid}").mock(return_value=httpx.Response(
+            200, json={"id": oid, "userPrincipalName": name}))
+    # Any other object id is not a user: a group, a service principal, a deleted account.
+    router.get(url__regex=rf"{re.escape(USERS)}/[0-9a-f-]{{36}}(\?.*)?$").mock(
+        return_value=httpx.Response(
+            status if status != 200 else 404, json={"error": {"message": "x"}},
+            headers={"Retry-After": "0"}))
+
+
+def _exact_names(flt: str, records: list) -> list:
+    """The platform's name filters as the live check found them: exact spelling, case
+    included. The time and category clauses are not applied (the records are the window)."""
+    def keep(r):
+        app = (r["initiatedBy"].get("app") or {}).get("displayName")
+        for want in re.findall(r"initiatedBy/app/displayName eq '([^']*)'", flt):
+            if app != want:
+                return False
+        for field, want in re.findall(r"t/(displayName|userPrincipalName) eq '([^']*)'", flt):
+            if not any(t.get(field) == want for t in r["targetResources"]):
+                return False
+        return True
+
+    return [r for r in records if keep(r)]
+
+
+ROLE_GROUP_ID = "55555555-6666-7777-8888-999999999999"
+
+
+async def _changes(records=(), more=False, status=200, users_status=200, platform=None,
+                   groups_status=200, **kw):
+    from f0_entra_mcp.tools import list_directory_changes
+
+    with respx.mock as router:
+        _token(router)
+        body: dict = {"value": list(records)}
+        if more:
+            body["@odata.nextLink"] = AUDITS + "?$skiptoken=x"
+
+        def audits(request):
+            if status != 200:
+                return httpx.Response(status, json={"error": {"message": "x"}},
+                                      headers={"Retry-After": "0"})
+            if platform:
+                flt = dict(request.url.params).get("$filter", "")
+                return httpx.Response(200, json={"value": platform(flt, list(records))})
+            return httpx.Response(200, json=body)
+
+        router.get(AUDITS).mock(side_effect=audits)
+        # Groups that can hold a directory role, read to weigh "Add member to group".
+        router.get(GRAPH + "/groups").mock(return_value=httpx.Response(
+            groups_status,
+            json={"value": [{"id": ROLE_GROUP_ID}]} if groups_status == 200
+            else {"error": {"message": "x"}},
+            headers={"Retry-After": "0"}))
+        _users_lookup(router, users_status)
+        async with GraphClient(CFG) as gc:
+            findings = await list_directory_changes(gc, **kw)
+        return findings, _requested(router)
+
+
+def _audit_filter(calls) -> str:
+    return next(p["$filter"] for path, p in calls if path.endswith("/directoryAudits"))
+
+
+def _rows(findings):
+    from f0_sectools_core.paging import is_row
+
+    return [f for f in findings if is_row(f)]
+
+
+@pytest.mark.parametrize("category,clause", [
+    ("all", ""),
+    ("roles", " and (category eq 'RoleManagement' or category eq 'ResourceManagement')"),
+    ("applications", " and category eq 'ApplicationManagement'"),
+    ("users", " and category eq 'UserManagement'"),
+    ("groups", " and category eq 'GroupManagement'"),
+    ("policy", " and category eq 'Policy'"),
+])
+@pytest.mark.asyncio
+async def test_changes_category_filter_strings_are_exact(category, clause):
+    import re
+
+    _, calls = await _changes(category=category)
+    flt = _audit_filter(calls)
+    assert re.fullmatch(
+        r"activityDateTime ge \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ" + re.escape(clause), flt)
+    params = next(p for path, p in calls if path.endswith("/directoryAudits"))
+    assert params["$top"] == "1000"
+
+
+@pytest.mark.asyncio
+async def test_changes_roles_keeps_pim_resource_management_only():
+    findings, _ = await _changes(category="roles", records=[
+        _change("Add member to role", "RoleManagement"),
+        _change("Add member to role completed (PIM activation)", "ResourceManagement",
+                service="PIM", when="2026-12-18T09:00:00Z"),
+        _change("Update resource", "ResourceManagement", service="Azure RBAC"),
+        _change("Update user", "UserManagement"),  # a filter the platform did not honour
+    ])
+    assert [_ev(f)["operation"] for f in _rows(findings)] == [
+        "Add member to role", "Add member to role completed (PIM activation)"]
+    assert _ev(findings[0])["changes_read"] == "2"
+
+
+@pytest.mark.asyncio
+async def test_changes_user_actor_is_matched_by_the_tool_when_the_platform_ignores_it():
+    findings, calls = await _changes(actor="ada@corp.example", records=[
+        _change("Update user", when="2026-12-18T10:00:00Z"),
+        _change("Reset user password", actor="bob@corp.example", actor_id=BOB_ID),
+        _change("Update application", "ApplicationManagement", app="Provisioning Service"),
+    ])
+    rows = _rows(findings)
+    assert [_ev(f)["actor"] for f in rows] == ["ada@corp.example"]
+    assert "initiatedBy" not in _audit_filter(calls)  # the platform's filter is not trusted
+    head = _ev(findings[0])
+    assert head["actor_match"] == "scanned records only" and head["changes_read"] == "1"
+    assert head["sensitive_total"] == "0"  # the other user's password reset is not counted
+
+
+@pytest.mark.asyncio
+async def test_changes_user_actor_matches_ignoring_case():
+    findings, _ = await _changes(actor="ADA@CORP.EXAMPLE", records=[
+        _change("Update user", actor="Ada@Corp.Example", actor_id="other-id"),
+        _change("Update group", "GroupManagement", actor="renamed@corp.example",
+                actor_id=UID, when="2026-12-18T09:00:00Z"),  # same object id, new name
+        _change("Update user", actor="bob@corp.example", actor_id=BOB_ID),
+    ])
+    assert [_ev(f)["actor"] for f in _rows(findings)] == [
+        "Ada@Corp.Example", "renamed@corp.example"]
+
+
+@pytest.mark.asyncio
+async def test_changes_app_actor_is_filtered_by_the_platform():
+    findings, calls = await _changes(actor="  Provisioning Service ", records=[
+        _change("Update application", "ApplicationManagement", app="provisioning service"),
+        _change("Update application", "ApplicationManagement", app="Another App"),
+        _change("Update user"),
+    ])
+    assert _audit_filter(calls).endswith(
+        " and initiatedBy/app/displayName eq 'Provisioning Service'")
+    assert [_ev(f)["actor"] for f in _rows(findings)] == ["provisioning service"]
+    assert not [path for path, _ in calls if "/users" in path]
+    assert _ev(findings[0])["actor_match"] == "application name"
+
+
+@pytest.mark.asyncio
+async def test_changes_target_user_is_resolved_then_filtered():
+    findings, calls = await _changes(target="BOB@corp.example", records=[
+        _change("Reset user password"),
+        _change("Update user", targets=[_target("Ada", "ada@corp.example", oid=UID)]),
+    ])
+    assert _audit_filter(calls).endswith(
+        " and targetResources/any(t: t/userPrincipalName eq 'bob@corp.example')")
+    assert [_ev(f)["target"] for f in _rows(findings)] == ["bob@corp.example"]
+
+
+@pytest.mark.asyncio
+async def test_changes_target_matches_any_target_of_a_record():
+    findings, _ = await _changes(target="Helpdesk Admins", records=[
+        _change("Add member to group", "GroupManagement", targets=[
+            _target(), _target("helpdesk admins", None, "Group", "g-1")]),
+        _change("Add member to group", "GroupManagement", targets=[
+            _target(), _target("Other Group", None, "Group", "g-2")]),
+    ])
+    assert len(_rows(findings)) == 1
+
+
+@pytest.mark.asyncio
+async def test_changes_unknown_actor_is_scanned_and_reads_as_nothing_found_with_a_hint():
+    # Not "No Entra user": a deleted account is unknown to /users and still in the log.
+    findings, calls = await _changes(actor="ghost@corp.example", records=[_change()])
+    head = findings[0]
+    assert len(findings) == 1
+    assert head.title == "No directory changes found for this filter in the last 24 hours"
+    assert _ev(head)["actor_lookup"] == "not found"
+    assert "check the spelling" in head.recommended_action.summary
+    assert [path for path, _ in calls if path.endswith("/directoryAudits")]
+
+
+@pytest.mark.parametrize("status,word", [(403, "not permitted"), (500, "failed")])
+@pytest.mark.asyncio
+async def test_changes_lookup_failure_goes_on_with_the_typed_value(status, word):
+    findings, _ = await _changes(actor="Ada@corp.example", users_status=status, records=[
+        _change("Update user"), _change("Update user", actor="bob@corp.example",
+                                        actor_id=BOB_ID)])
+    assert [_ev(f)["actor"] for f in _rows(findings)] == ["ada@corp.example"]
+    assert _ev(findings[0])["actor_lookup"] == word
+
+
+@pytest.mark.asyncio
+async def test_changes_sensitive_operations_sort_first_across_the_scan():
+    routine = [_change("Update user", when=f"2026-12-18T10:{i:02d}:00Z") for i in range(30)]
+    old = _change("Add member to role", "RoleManagement", when="2026-12-17T01:00:00Z")
+    findings, _ = await _changes(records=[*reversed(routine), old], limit=5)
+    rows = _rows(findings)
+    assert len(rows) == 5
+    assert _ev(rows[0])["operation"] == "Add member to role"
+    assert rows[0].severity.value == "medium" and rows[1].severity.value == "info"
+    assert rows[0].finding_type.value == "hunt_result"
+    assert [_ev(f)["time"] for f in rows[1:]] == [
+        f"2026-12-18T10:{i:02d}:00Z" for i in (29, 28, 27, 26)]
+    note = _ev(findings[-1])
+    assert note["part"] == "note" and note["shown"] == "5" and note["total"] == "31"
+    assert "hostname" not in findings[-1].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_changes_sensitive_match_survives_en_dash_and_trailing_space():
+    findings, _ = await _changes(records=[_change(
+        "Update application \u2013 Certificates and secrets management ",
+        "ApplicationManagement",
+        targets=[_target("Payroll App", None, "Application", "app-1")])])
+    row = _rows(findings)[0]
+    assert row.severity.value == "medium"
+    head = _ev(findings[0])
+    assert head["sensitive_total"] == "1"
+    assert head["sensitive_1"] == (
+        "Update application \u2013 Certificates and secrets management: 1")
+    assert row.entity.kind.value == "app" and row.entity.name == "Payroll App"
+
+
+@pytest.mark.asyncio
+async def test_changes_scan_at_the_cap_reads_at_least():
+    records = [_change(when=f"2026-12-18T{i // 60:02d}:{i % 60:02d}:00Z") for i in range(1000)]
+    findings, _ = await _changes(records=records, more=True)
+    head = findings[0]
+    assert _ev(head)["changes_read"] == "at least 1000" and _ev(head)["scan_complete"] == "no"
+    assert head.title == (
+        "Directory changes: at least 1000 in the last 24 hours, at least 0 sensitive")
+    assert _ev(head)["failed"] == "at least 0" and _ev(head)["distinct_actors"] == "at least 1"
+    assert _ev(head)["sensitive_total"] == "at least 0"
+    assert _ev(head)["category_1"] == "UserManagement: at least 1000"
+    note = findings[-1]
+    assert _ev(note)["part"] == "note" and "total" not in _ev(note)
+    assert "at least 1000" in note.recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_changes_nothing_kept_from_a_cut_scan_does_not_say_none():
+    records = [_change(actor="bob@corp.example", actor_id=BOB_ID) for _ in range(1000)]
+    findings, _ = await _changes(records=records, more=True, actor="ada@corp.example")
+    assert len(findings) == 1
+    assert findings[0].title == (
+        "No matching directory changes in the newest 1000 records of the last 24 hours")
+    assert _ev(findings[0])["scan_complete"] == "no"
+
+
+@pytest.mark.asyncio
+async def test_changes_none_found_is_the_summary_alone():
+    findings, _ = await _changes(hours_back=48)
+    assert len(findings) == 1 and _ev(findings[0])["part"] == "summary"
+    assert findings[0].title == (
+        "No directory changes found for this filter in the last 48 hours")
+    assert _ev(findings[0])["changes_read"] == "0" and _ev(findings[0])["scan_complete"] == "yes"
+
+
+@pytest.mark.asyncio
+async def test_changes_summary_counts_and_row_fields():
+    findings, _ = await _changes(records=[
+        _change("Add member to role", "RoleManagement", when="2026-12-18T12:00:00Z",
+                address="203.0.113.7", result="failure", reason="Not authorized"),
+        _change("Add member to role", "RoleManagement", when="2026-12-18T11:00:00Z",
+                actor="bob@corp.example", actor_id=BOB_ID),
+        _change("Update user", when="2026-12-18T10:00:00Z", targets=[]),
+    ])
+    head = findings[0]
+    assert head.title == "Directory changes: 3 in the last 24 hours, 2 sensitive"
+    assert [(e.key, e.value) for e in head.evidence] == [
+        ("part", "summary"), ("changes_read", "3"), ("scan_complete", "yes"),
+        ("window_hours", "24"), ("failed", "1"), ("distinct_actors", "2"),
+        ("sensitive_total", "2"), ("sensitive_1", "Add member to role: 2"),
+        ("category_1", "RoleManagement: 2"), ("category_2", "UserManagement: 1"),
+    ]
+    first, last = _rows(findings)[0], _rows(findings)[-1]
+    assert first.title == "Add member to role by ada@corp.example"
+    assert _ev(first) == {
+        "time": "2026-12-18T12:00:00Z", "operation": "Add member to role",
+        "category": "RoleManagement", "result": "failure", "result_reason": "Not authorized",
+        "actor": "ada@corp.example", "actor_address": "203.0.113.7",
+        "target": "bob@corp.example", "target_type": "User"}
+    assert first.entity.kind.value == "user" and first.entity.id == BOB_ID
+    assert last.entity is None and _ev(last)["target"] == "none"
+    assert "result_reason" not in _ev(last) and "actor_address" not in _ev(last)
+
+
+@pytest.mark.asyncio
+async def test_changes_modified_properties_are_cut_and_counted():
+    props = [("AccountEnabled", "[true]", "[false]"), ("Notes", "a" * 500, "b" * 500),
+             ("City", "", "Lisbon"), ("Title", "x", "y"), ("Dept", "x", "y")]
+    findings, _ = await _changes(records=[_change(targets=[_target(props=props)])])
+    ev = _ev(_rows(findings)[0])
+    assert ev["changed_1"] == "AccountEnabled: [true] -> [false]"
+    assert ev["changed_2"] == f"Notes: {'a' * 200} -> {'b' * 200}"
+    assert ev["changed_3"] == "City:  -> Lisbon"
+    assert ev["changes_omitted"] == "2" and "changed_4" not in ev
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("op", [
+    "Reset user password", "Change user password", "Reset password (self-service)",
+    "Update device local administrator password",
+])
+async def test_changes_a_password_operation_shows_no_old_or_new_value(op):
+    props = [("AnyProperty", "old-value-9c1", "new-value-7f2")]
+    findings, _ = await _changes(records=[_change(op=op, targets=[_target(props=props)])])
+    row = _rows(findings)[0]
+    assert _ev(row)["changed_1"] == "AnyProperty: values withheld"
+    assert "old-value-9c1" not in row.model_dump_json()
+    assert "new-value-7f2" not in row.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_changes_a_property_named_like_a_secret_shows_no_value_and_its_neighbour_does():
+    props = [("PasswordProfile", "old-value-9c1", "new-value-7f2"),
+             ("ClientSecret", "", "new-value-3aa"), ("DisplayName", "Old app", "New app")]
+    findings, _ = await _changes(records=[_change(
+        op="Update application", category="ApplicationManagement",
+        targets=[_target(name="Payroll app", upn=None, kind="Application", props=props)])])
+    row = _rows(findings)[0]
+    ev = _ev(row)
+    assert ev["changed_1"] == "PasswordProfile: values withheld"
+    assert ev["changed_2"] == "ClientSecret: values withheld"
+    assert ev["changed_3"] == "DisplayName: Old app -> New app"
+    for leaked in ("old-value-9c1", "new-value-7f2", "new-value-3aa"):
+        assert leaked not in row.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_changes_a_new_application_credential_still_shows_which_key_was_added():
+    # The key's id, type and name are what an investigator needs, and none is a secret.
+    props = [("KeyDescription", "[]", "[KeyIdentifier=k-1,KeyType=Password,DisplayName=ci]")]
+    findings, _ = await _changes(records=[_change(
+        op="Add service principal credentials", category="ApplicationManagement",
+        targets=[_target(name="Payroll app", upn=None, kind="ServicePrincipal", props=props)])])
+    assert _ev(_rows(findings)[0])["changed_1"] == (
+        "KeyDescription: [] -> [KeyIdentifier=k-1,KeyType=Password,DisplayName=ci]")
+
+
+@pytest.mark.asyncio
+async def test_changes_quote_in_a_target_is_doubled():
+    _, calls = await _changes(target="O'Brien Group")
+    assert _audit_filter(calls).endswith(
+        " and targetResources/any(t: t/displayName eq 'O''Brien Group')")
+
+
+@pytest.mark.asyncio
+async def test_changes_long_filter_value_is_cut_to_120():
+    _, calls = await _changes(target="g" * 300)
+    assert _audit_filter(calls).endswith(f"t/displayName eq '{'g' * 120}')")
+
+
+@pytest.mark.parametrize("given,shown,hours", [
+    (100000, "720", 720), (0, "1", 1), (-5, "1", 1), ("abc", "24", 24), (6.5, "6.5", 6.5)])
+@pytest.mark.asyncio
+async def test_changes_window_is_clamped(given, shown, hours):
+    from datetime import UTC, datetime, timedelta
+
+    findings, calls = await _changes(hours_back=given)
+    assert _ev(findings[0])["window_hours"] == shown
+    start = datetime.strptime(
+        _audit_filter(calls).removeprefix("activityDateTime ge "), "%Y-%m-%dT%H:%M:%SZ"
+    ).replace(tzinfo=UTC)
+    assert abs((datetime.now(UTC) - timedelta(hours=hours)) - start) < timedelta(minutes=2)
+
+
+@pytest.mark.asyncio
+async def test_changes_permission_missing():
+    findings, _ = await _changes(status=403)
+    assert len(findings) == 1 and "AuditLog.Read.All" in findings[0].title
+
+
+@pytest.mark.asyncio
+async def test_server_registers_list_directory_changes():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    props = tools["list_directory_changes"].input_schema["properties"]
+    assert props["category"]["enum"] == [
+        "all", "roles", "applications", "users", "groups", "policy"]
+    assert props["category"]["default"] == "all"
+    assert props["actor"]["default"] == "" and props["target"]["default"] == ""
+    assert props["hours_back"]["default"] == 24 and props["limit"]["default"] == 25
+    assert set(props) == {"category", "actor", "target", "hours_back", "limit"}
+
+
+# --- identity depth, task 5: list_sign_ins --------------------------------------
+
+SIGNINS = "https://graph.microsoft.com/beta/auditLogs/signIns"
+INTERACTIVE = "signInEventTypes/any(t: t eq 'interactiveUser')"
+
+
+def _sign_in(when="2026-12-18T10:00:00Z", upn="ada@corp.example", uid=UID,
+             address="203.0.113.7", code=0, reason="", country="PT", city="Lisbon",
+             client="Browser", risk="none", auth="multiFactorAuthentication",
+             types=("interactiveUser",), **extra):
+    return {"createdDateTime": when, "userPrincipalName": upn, "userId": uid,
+            "appDisplayName": "Office Portal", "resourceDisplayName": "Graph API",
+            "ipAddress": address, "location": {"city": city, "countryOrRegion": country},
+            "status": {"errorCode": code, "failureReason": reason},
+            "clientAppUsed": client, "conditionalAccessStatus": "success",
+            "deviceDetail": {"isCompliant": True, "isManaged": False},
+            "riskLevelDuringSignIn": risk, "authenticationRequirement": auth,
+            "signInEventTypes": list(types), **extra}
+
+
+async def _sign_ins(records=(), more=False, status=200, users_status=200, **kw):
+    from f0_entra_mcp.tools import list_sign_ins
+
+    with respx.mock as router:
+        _token(router)
+        body: dict = {"value": list(records)}
+        if more:
+            body["@odata.nextLink"] = SIGNINS + "?$skiptoken=x"
+        router.get(SIGNINS).mock(return_value=httpx.Response(
+            status, json=body if status == 200 else {"error": {"message": "x"}},
+            headers={"Retry-After": "0"}))
+        _users_lookup(router, users_status)
+        async with GraphClient(CFG) as gc:
+            findings = await list_sign_ins(gc, **kw)
+        return findings, _requested(router)
+
+
+def _log_calls(calls):
+    return [p for path, p in calls if path.endswith("/auditLogs/signIns")]
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_name_is_resolved_and_the_log_filtered_on_user_id():
+    import re
+
+    findings, calls = await _sign_ins([_sign_in()], user=" ada@corp.example ")
+    flt = _log_calls(calls)[0]["$filter"]
+    assert re.fullmatch(
+        r"createdDateTime ge \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ and "
+        + re.escape(f"{INTERACTIVE} and userId eq '{UID}'"), flt)
+    assert "userPrincipalName" not in flt  # the log is never filtered on a name
+    assert [path for path, _ in calls][-1] == "/beta/auditLogs/signIns"
+    assert _log_calls(calls)[0]["$top"] == "1000"
+    assert len(_rows(findings)) == 1
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_upper_case_name_finds_the_account():
+    findings, calls = await _sign_ins([_sign_in()], user="ADA@CORP.EXAMPLE")
+    assert f"userId eq '{UID}'" in _log_calls(calls)[0]["$filter"]
+    assert _rows(findings)[0].entity.name == "ada@corp.example"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_object_id_needs_no_lookup():
+    findings, calls = await _sign_ins([_sign_in(uid=HEXID)], user=HEXID.upper())
+    assert HEXID != HEXID.upper()
+    assert [path for path, _ in calls] == ["/beta/auditLogs/signIns"]
+    # object ids are stored in lower case, and the log's string filters match case
+    assert f"userId eq '{HEXID}'" in _log_calls(calls)[0]["$filter"]
+    assert len(_rows(findings)) == 1
+
+
+@pytest.mark.parametrize("bad", ["ada", "CORP\\ada", "ada lovelace@corp.example"])
+@pytest.mark.asyncio
+async def test_sign_ins_account_name_makes_no_graph_call(bad):
+    findings, calls = await _sign_ins([_sign_in()], user=bad)
+    assert len(findings) == 1 and calls == []
+    assert findings[0].title == (
+        f"Cannot look up '{bad}': give a sign-in name (name@domain) or an object id")
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_unknown_user_is_one_finding():
+    findings, calls = await _sign_ins([_sign_in()], user="ghost@corp.example")
+    assert len(findings) == 1 and findings[0].title == "No Entra user ghost@corp.example"
+    assert _log_calls(calls) == []
+
+
+@pytest.mark.parametrize("status,word", [(403, "not permitted"), (500, "failed")])
+@pytest.mark.asyncio
+async def test_sign_ins_denied_lookup_does_not_read_the_log(status, word):
+    findings, calls = await _sign_ins(
+        [_sign_in()], user="ada@corp.example", users_status=status)
+    assert len(findings) == 1 and _log_calls(calls) == []
+    assert findings[0].title == (
+        "Could not resolve ada@corp.example to an account, so its sign-ins were not read")
+    assert _ev(findings[0])["user_lookup"] == word
+
+
+@pytest.mark.parametrize("bad", ["10.0.0.999", "example.com", "203.0.113.7' or 1 eq 1"])
+@pytest.mark.asyncio
+async def test_sign_ins_bad_ip_makes_no_graph_call(bad):
+    findings, calls = await _sign_ins([_sign_in()], ip_address=bad)
+    assert len(findings) == 1 and calls == []
+    assert findings[0].title == f"Cannot look up '{bad}': not an IP address"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_address_is_a_quoted_literal_and_ipv6_is_normalised():
+    _, calls = await _sign_ins(ip_address=" 203.0.113.7 ")
+    assert _log_calls(calls)[0]["$filter"].endswith(" and ipAddress eq '203.0.113.7'")
+    findings, calls = await _sign_ins(
+        [_sign_in(address="2001:db8::1")], ip_address="2001:0DB8:0000:0000:0000:0000:0000:0001")
+    assert _log_calls(calls)[0]["$filter"].endswith(" and ipAddress eq '2001:db8::1'")
+    assert len(_rows(findings)) == 1
+
+
+@pytest.mark.parametrize("kind,clause", [
+    ("interactive", INTERACTIVE),
+    ("non_interactive", "signInEventTypes/any(t: t eq 'nonInteractiveUser')"),
+    ("service", INTERACTIVE),  # not a kind: the default
+])
+@pytest.mark.asyncio
+async def test_sign_ins_kind_clause_is_always_sent(kind, clause):
+    _, calls = await _sign_ins(kind=kind)
+    assert f" and {clause}" in _log_calls(calls)[0]["$filter"]
+
+
+@pytest.mark.parametrize("outcome,clause", [
+    ("failed", " and status/errorCode ne 0"), ("succeeded", " and status/errorCode eq 0"),
+    ("all", None), ("blocked", None)])
+@pytest.mark.asyncio
+async def test_sign_ins_outcome_clauses(outcome, clause):
+    _, calls = await _sign_ins(outcome=outcome)
+    flt = _log_calls(calls)[0]["$filter"]
+    assert flt.endswith(clause) if clause else "errorCode" not in flt
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_row_failing_a_recheck_is_dropped():
+    findings, _ = await _sign_ins(
+        [
+            _sign_in(when="2026-12-18T10:00:00Z", code=50126, reason="Bad password"),
+            _sign_in(upn="bob@corp.example", uid=BOB_ID, code=50126),  # another account
+            _sign_in(address="198.51.100.9", code=50126),  # another address
+            _sign_in(types=("nonInteractiveUser",), code=50126),  # the other kind
+            _sign_in(code=0),  # succeeded, and only failures were asked for
+        ],
+        user="ada@corp.example", ip_address="203.0.113.7", outcome="failed",
+    )
+    assert len(_rows(findings)) == 1
+    head = _ev(findings[0])
+    assert head["sign_ins_read"] == "1" and head["failed"] == "1"
+    assert head["not_matching_dropped"] == "4"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_summary_counts():
+    findings, _ = await _sign_ins([
+        _sign_in(when="2026-12-18T12:00:00Z"),
+        _sign_in(when="2026-12-18T11:00:00Z", code=50126, reason="Bad password",
+                 address="198.51.100.9", country="BR", risk="high",
+                 auth="singleFactorAuthentication", client="IMAP4"),
+        _sign_in(when="2026-12-18T10:00:00Z", upn="bob@corp.example", uid=BOB_ID,
+                 risk="hidden", client="Mobile Apps and Desktop clients"),
+    ])
+    head = findings[0]
+    assert head.title == "Sign-ins: 3 interactive in the last 24 hours, 1 failed"
+    assert [(e.key, e.value) for e in head.evidence] == [
+        ("part", "summary"), ("sign_ins_read", "3"), ("scan_complete", "yes"),
+        ("window_hours", "24"), ("kind", "interactive"),
+        ("not_counted", "non-interactive sign-ins"), ("failed", "1"),
+        ("failed_codes", "50126: 1"), ("succeeded", "2"),
+        ("distinct_users", "2"), ("distinct_addresses", "2"), ("distinct_countries", "2"),
+        ("risky", "1"), ("mfa_required", "2"), ("legacy_client", "1"),
+    ]
+    rows = _rows(findings)
+    assert [_ev(r)["time"] for r in rows] == [
+        "2026-12-18T12:00:00Z", "2026-12-18T11:00:00Z", "2026-12-18T10:00:00Z"]
+    assert rows[0].title == "Sign-in succeeded: ada@corp.example from PT"
+    assert rows[0].finding_type.value == "hunt_result"
+    assert rows[0].entity.kind.value == "user" and rows[0].entity.id == UID
+    assert _ev(rows[0]) == {
+        "time": "2026-12-18T12:00:00Z", "application": "Office Portal",
+        "resource": "Graph API", "address": "203.0.113.7", "city": "Lisbon",
+        "country": "PT", "outcome": "succeeded", "client": "Browser",
+        "conditional_access": "success", "device_compliant": "true",
+        "device_managed": "false", "risk_level": "none",
+        "authentication_requirement": "multiFactorAuthentication"}
+    assert rows[1].title == "Sign-in failed: ada@corp.example from BR"
+    assert _ev(rows[1])["error_code"] == "50126"
+    assert _ev(rows[1])["failure_reason"] == "Bad password"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_rows_are_newest_first_and_cut_with_a_note():
+    records = [_sign_in(when=f"2026-12-18T10:{i:02d}:00Z") for i in range(30)]
+    findings, _ = await _sign_ins(records, limit=5)
+    assert [_ev(r)["time"][14:16] for r in _rows(findings)] == ["29", "28", "27", "26", "25"]
+    note = _ev(findings[-1])
+    assert note["part"] == "note" and note["shown"] == "5" and note["total"] == "30"
+    assert "hostname" not in findings[-1].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_scan_at_the_cap_reads_at_least():
+    records = [_sign_in(when=f"2026-12-18T{i // 60:02d}:{i % 60:02d}:00Z") for i in range(1000)]
+    findings, _ = await _sign_ins(records, more=True)
+    head = findings[0]
+    assert _ev(head)["sign_ins_read"] == "at least 1000" and _ev(head)["scan_complete"] == "no"
+    assert head.title == (
+        "Sign-ins: at least 1000 interactive in the last 24 hours, at least 0 failed")
+    assert _ev(head)["failed"] == "at least 0" and _ev(head)["succeeded"] == "at least 1000"
+    assert _ev(head)["distinct_users"] == "at least 1"
+    note = findings[-1]
+    assert _ev(note)["part"] == "note" and "total" not in _ev(note)
+    assert "at least 1000" in note.recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_zero_records_wording():
+    findings, _ = await _sign_ins(user="ada@corp.example", kind="non_interactive",
+                                  hours_back=72)
+    assert len(findings) == 1 and _ev(findings[0])["part"] == "summary"
+    assert findings[0].title == (
+        "No non-interactive sign-ins found for ada@corp.example in the last 72 hours. "
+        "This does not show the account is unused.")
+    assert _ev(findings[0])["not_counted"] == "interactive sign-ins"
+    findings, _ = await _sign_ins(ip_address="203.0.113.7", outcome="failed")
+    assert findings[0].title == (
+        "No failed interactive sign-ins found from 203.0.113.7 in the last 24 hours.")
+    findings, _ = await _sign_ins()
+    assert findings[0].title == "No interactive sign-ins found in the last 24 hours."
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_severity_follows_platform_risk_only():
+    findings, _ = await _sign_ins([
+        _sign_in(when="2026-12-18T12:00:00Z", risk="high"),
+        _sign_in(when="2026-12-18T11:00:00Z", risk="medium"),
+        _sign_in(when="2026-12-18T10:00:00Z", risk="hidden"),
+        # a failure from an unusual place with no platform risk stays info
+        _sign_in(when="2026-12-18T09:00:00Z", code=50126, country="KP", risk="none"),
+        _sign_in(when="2026-12-18T08:00:00Z", riskLevelDuringSignIn=None),
+    ])
+    assert [r.severity.value for r in _rows(findings)] == [
+        "high", "medium", "info", "info", "info"]
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_missing_fields_do_not_break_a_row():
+    record = {"createdDateTime": "2026-12-18T10:00:00Z", "userId": UID,
+              "signInEventTypes": ["interactiveUser"], "status": {"errorCode": 0},
+              "location": None, "deviceDetail": None}
+    findings, _ = await _sign_ins([record])
+    row = _rows(findings)[0]
+    assert row.title == f"Sign-in succeeded: {UID} from unknown location"
+    assert _ev(row)["country"] == "unknown" and _ev(row)["device_compliant"] == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_select_lists_only_used_fields():
+    _, calls = await _sign_ins()
+    assert set(_log_calls(calls)[0]["$select"].split(",")) == {
+        "createdDateTime", "userPrincipalName", "userId", "appDisplayName",
+        "resourceDisplayName", "ipAddress", "location", "status", "clientAppUsed",
+        "conditionalAccessStatus", "deviceDetail", "riskLevelDuringSignIn",
+        "authenticationRequirement", "signInEventTypes"}
+
+
+@pytest.mark.parametrize("given,shown", [(100000, "720"), (0, "1"), ("abc", "24")])
+@pytest.mark.asyncio
+async def test_sign_ins_window_is_clamped(given, shown):
+    findings, _ = await _sign_ins(hours_back=given)
+    assert _ev(findings[0])["window_hours"] == shown
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_permission_missing():
+    findings, _ = await _sign_ins(status=403)
+    assert len(findings) == 1 and "AuditLog.Read.All" in findings[0].title
+    assert "Entra ID P1" in findings[0].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_server_registers_list_sign_ins():
+    from f0_entra_mcp import server
+
+    tools = {t.name: t for t in await server.mcp.list_tools()}
+    assert len(tools) == 8
+    props = tools["list_sign_ins"].input_schema["properties"]
+    assert props["outcome"]["enum"] == ["all", "failed", "succeeded"]
+    assert props["kind"]["enum"] == ["interactive", "non_interactive"]
+    assert props["outcome"]["default"] == "all" and props["kind"]["default"] == "interactive"
+    assert props["user"]["default"] == "" and props["ip_address"]["default"] == ""
+    assert props["hours_back"]["default"] == 24 and props["limit"]["default"] == 25
+    assert set(props) == {"user", "ip_address", "outcome", "kind", "hours_back", "limit"}
+
+
+# --- identity depth: fixes from the whole-branch review -------------------------------
+
+GROUP_ID = "33333333-4444-5555-6666-777777777777"
+SP_ID = "44444444-5555-6666-7777-888888888888"
+
+
+def _listed(finding, prefix) -> dict[str, str]:
+    """{name: count} from numbered evidence such as sensitive_1 = "Add member to role: 2"."""
+    out = {}
+    for e in finding.evidence:
+        if re.fullmatch(rf"{prefix}_\d+", e.key):
+            name, _, count = e.value.rpartition(": ")
+            out[name] = count
+    return out
+
+
+def _redacted(finding):
+    from f0_sectools_core.redaction.redact import redact_finding
+
+    return redact_finding(finding)
+
+
+@pytest.mark.asyncio
+async def test_changes_summary_counts_survive_redaction():
+    # A count must not sit under a key that names the operation: "password", "secret"
+    # and "credentials" in a key make core redaction blank the value.
+    from f0_sectools_core.redaction.patterns import REDACTED
+
+    findings, _ = await _changes(records=[
+        _change("Reset user password"),
+        _change("Add service principal credentials", "ApplicationManagement"),
+        _change("Update application \u2013 Certificates and secrets management ",
+                "ApplicationManagement"),
+        _change("Update authorization policy", "AuthorizationPolicy"),
+    ])
+    head = _redacted(findings[0])
+    assert REDACTED not in [e.value for e in head.evidence]
+    assert _listed(head, "sensitive") == {
+        "Add service principal credentials": "1",
+        "Reset user password": "1",
+        "Update application \u2013 Certificates and secrets management": "1",
+    }
+    assert _listed(head, "category") == {
+        "ApplicationManagement": "2", "AuthorizationPolicy": "1", "UserManagement": "1"}
+    assert _ev(head)["sensitive_total"] == "3"
+
+
+@pytest.mark.asyncio
+async def test_changes_summary_lists_are_ordered_by_count_and_say_at_least_when_cut():
+    records = [_change("Add member to role", "RoleManagement") for _ in range(666)]
+    records += [_change("Reset user password") for _ in range(334)]
+    findings, _ = await _changes(records=records, more=True)
+    head = _ev(findings[0])
+    assert head["sensitive_1"] == "Add member to role: at least 666"
+    assert head["sensitive_2"] == "Reset user password: at least 334"
+    assert head["category_1"] == "RoleManagement: at least 666"
+
+
+@pytest.mark.asyncio
+async def test_mfa_method_counts_survive_redaction():
+    from f0_sectools_core.redaction.patterns import REDACTED
+
+    findings, _ = await _mfa(method_mix=[
+        {"authenticationMethod": "microsoftAuthenticatorPasswordless", "userCount": 7},
+        {"authenticationMethod": "mobilePhone", "userCount": 12},
+    ])
+    head = _redacted(findings[0])
+    assert REDACTED not in [e.value for e in head.evidence]
+    assert _listed(head, "method") == {
+        "mobilePhone": "12", "microsoftAuthenticatorPasswordless": "7"}
+
+
+@pytest.mark.asyncio
+async def test_changes_plain_name_actor_is_read_as_an_application_and_says_so():
+    # "Ada Lovelace" is not a sign-in name or an object id, so it can only be matched as
+    # an application's name. With nothing found, the answer must not read as "Ada
+    # changed nothing".
+    findings, calls = await _changes(actor="Ada Lovelace", records=[])
+    head = findings[0]
+    assert "initiatedBy/app/displayName eq 'Ada Lovelace'" in _audit_filter(calls)
+    assert _ev(head)["actor_match"] == "application name, scanned records only"
+    assert "sign-in name" in head.recommended_action.summary
+    assert "application" in head.title
+
+
+@pytest.mark.asyncio
+async def test_changes_application_actor_with_results_carries_the_match_note():
+    findings, _ = await _changes(actor="provisioning", records=[
+        _change(app="Provisioning"), _change()])
+    assert len(_rows(findings)) == 1
+    assert _ev(findings[0])["actor_match"] == "application name"
+
+
+@pytest.mark.asyncio
+async def test_changes_actor_no_longer_in_the_directory_is_matched_over_the_log():
+    # The log keeps a deleted account's changes; /users no longer knows the account.
+    findings, calls = await _changes(actor="Ghost@corp.example", records=[
+        _change(actor="ghost@corp.example", actor_id="gone-1"), _change()])
+    head = _ev(findings[0])
+    assert [r.evidence[4].value for r in _rows(findings)] == ["ghost@corp.example"]
+    assert head["actor_lookup"] == "not found"
+    assert head["actor_match"] == "scanned records only"
+    assert "initiatedBy" not in _audit_filter(calls)
+
+
+@pytest.mark.asyncio
+async def test_changes_target_no_longer_in_the_directory_is_still_read():
+    findings, calls = await _changes(target="ghost@corp.example", records=[
+        _change(targets=[_target("Ghost", "ghost@corp.example", "User", "gone-1")]),
+        _change()])
+    assert len(_rows(findings)) == 1
+    assert "t/userPrincipalName eq 'ghost@corp.example'" in _audit_filter(calls)
+    assert _ev(findings[0])["target_lookup"] == "not found"
+
+
+@pytest.mark.asyncio
+async def test_changes_object_id_that_is_not_a_user_matches_a_target_by_id():
+    findings, calls = await _changes(target=GROUP_ID.upper(), records=[
+        _change("Add member to group", "GroupManagement",
+                targets=[_target("Helpdesk Admins", None, "Group", GROUP_ID)]),
+        _change()])
+    head = _ev(findings[0])
+    assert len(_rows(findings)) == 1
+    assert head["target_lookup"] == "not found"
+    assert head["target_match"] == "scanned records only"
+    assert "targetResources" not in _audit_filter(calls)
+
+
+@pytest.mark.asyncio
+async def test_changes_object_id_actor_matches_a_service_principal():
+    by = {"user": None,
+          "app": {"displayName": "Provisioning", "servicePrincipalId": SP_ID}}
+    findings, _ = await _changes(actor=SP_ID, records=[_change(by=by), _change()])
+    assert len(_rows(findings)) == 1
+    assert _ev(findings[0])["actor_lookup"] == "not found"
+
+
+def _audit_filters(calls) -> list[str]:
+    return [p["$filter"] for path, p in calls if path.endswith("/directoryAudits")]
+
+
+# The live check found the platform's name filters match the exact spelling, case
+# included. A name in another case must still be found: when the filtered scan keeps
+# nothing, the window is read again without the name clauses and matched here.
+@pytest.mark.asyncio
+async def test_changes_application_actor_in_another_case_is_found_by_a_second_scan():
+    findings, calls = await _changes(actor="provisioning service", platform=_exact_names,
+                                     records=[_change(app="Provisioning Service"), _change()])
+    first, second = _audit_filters(calls)
+    assert "initiatedBy/app/displayName eq 'provisioning service'" in first
+    assert "initiatedBy" not in second
+    assert [_ev(r)["actor"] for r in _rows(findings)] == ["Provisioning Service"]
+    assert _ev(findings[0])["actor_match"] == "application name, scanned records only"
+    assert _ev(findings[0])["changes_read"] == "1"
+
+
+@pytest.mark.asyncio
+async def test_changes_application_actor_as_stored_needs_one_scan():
+    findings, calls = await _changes(actor="Provisioning Service", platform=_exact_names,
+                                     records=[_change(app="Provisioning Service"), _change()])
+    assert len(_audit_filters(calls)) == 1 and len(_rows(findings)) == 1
+    assert _ev(findings[0])["actor_match"] == "application name"
+
+
+@pytest.mark.asyncio
+async def test_changes_target_display_name_in_another_case_is_found_by_a_second_scan():
+    findings, calls = await _changes(target="helpdesk admins", platform=_exact_names, records=[
+        _change("Add member to group", "GroupManagement",
+                targets=[_target("Helpdesk Admins", None, "Group", GROUP_ID)]),
+        _change()])
+    first, second = _audit_filters(calls)
+    assert "t/displayName eq 'helpdesk admins'" in first and "targetResources" not in second
+    assert len(_rows(findings)) == 1
+    assert _ev(findings[0])["target_match"] == "scanned records only"
+
+
+@pytest.mark.asyncio
+async def test_changes_target_sign_in_name_the_log_spells_differently_is_found():
+    # The directory stores bob@corp.example; this log wrote the name in another case.
+    findings, calls = await _changes(target="bob@corp.example", platform=_exact_names, records=[
+        _change(targets=[_target("Bob Stone", "Bob@Corp.Example", "User", BOB_ID)]),
+        _change(targets=[_target("Ada", "ada@corp.example", "User", UID)])])
+    assert len(_audit_filters(calls)) == 2 and len(_rows(findings)) == 1
+    assert _ev(findings[0])["target_match"] == "scanned records only"
+
+
+@pytest.mark.asyncio
+async def test_changes_nothing_found_by_either_scan_reads_as_none_after_two_scans():
+    findings, calls = await _changes(target="helpdesk admins", platform=_exact_names,
+                                     records=[_change()])
+    assert len(_audit_filters(calls)) == 2 and len(findings) == 1
+    assert findings[0].title == (
+        "No directory changes found for this filter in the last 24 hours")
+    assert _ev(findings[0])["target_match"] == "scanned records only"
+
+
+@pytest.mark.asyncio
+async def test_changes_second_scan_cut_at_the_cap_says_at_least():
+    records = [_change(when=f"2026-12-18T{i // 60:02d}:{i % 60:02d}:00Z") for i in range(999)]
+    records.append(_change(app="Provisioning Service"))
+
+    def platform(flt, recs):
+        return [] if "initiatedBy" in flt else recs
+
+    with respx.mock as router:
+        from f0_entra_mcp.tools import list_directory_changes
+
+        _token(router)
+        router.get(AUDITS).mock(side_effect=lambda request: httpx.Response(200, json=(
+            {"value": []} if "initiatedBy" in dict(request.url.params).get("$filter", "")
+            else {"value": records, "@odata.nextLink": AUDITS + "?$skiptoken=x"})))
+        async with GraphClient(CFG) as gc:
+            findings = await list_directory_changes(gc, actor="provisioning service")
+    head = _ev(findings[0])
+    assert head["changes_read"] == "at least 1" and head["scan_complete"] == "no"
+
+
+@pytest.mark.asyncio
+async def test_changes_filter_refused_by_the_platform_is_a_finding():
+    findings, _ = await _changes(status=400, target="Helpdesk Admins")
+    assert len(findings) == 1
+    assert findings[0].title == "The directory audit log refused this filter (HTTP 400)"
+    assert "Helpdesk" not in findings[0].model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_filter_refused_by_the_platform_is_a_finding():
+    findings, _ = await _sign_ins(status=400, ip_address="203.0.113.7")
+    assert len(findings) == 1
+    assert findings[0].title == "The Entra sign-in log refused this filter (HTTP 400)"
+
+
+@pytest.mark.asyncio
+async def test_changes_page_is_at_most_50_rows():
+    records = [_change(when=f"2026-12-18T10:{i:02d}:00Z") for i in range(60)]
+    findings, _ = await _changes(records=records, limit=100)
+    assert len(_rows(findings)) == 50
+    assert "max 50" in findings[-1].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_page_is_at_most_50_rows():
+    records = [_sign_in(when=f"2026-12-18T10:{i:02d}:00Z") for i in range(60)]
+    findings, _ = await _sign_ins(records, limit=100)
+    assert len(_rows(findings)) == 50
+    assert "max 50" in findings[-1].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_unknown_name_points_to_the_object_id():
+    findings, _ = await _sign_ins([_sign_in()], user="ghost@corp.example")
+    hint = findings[0].recommended_action.summary
+    assert "deleted" in hint and "object id" in hint
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_all_dropped_by_the_recheck_does_not_read_as_none():
+    # The endpoint is beta. If a field the re-check reads goes missing, every record is
+    # dropped; that is "could not confirm", never "no sign-ins".
+    findings, _ = await _sign_ins(
+        [_sign_in(types=()) for _ in range(3)], user="ada@corp.example")
+    f = findings[0]
+    assert len(findings) == 1 and not f.title.startswith("No ")
+    assert f.title == (
+        "Sign-ins not confirmed for ada@corp.example: 3 records came back and none "
+        "passed the tool's own check of the filters")
+    assert _ev(f)["not_matching_dropped"] == "3" and _ev(f)["sign_ins_read"] == "0"
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_summary_lists_the_commonest_error_codes():
+    records = [_sign_in(code=50126) for _ in range(3)] + [_sign_in(code=50074), _sign_in()]
+    findings, _ = await _sign_ins(records)
+    head = _ev(findings[0])
+    assert head["failed"] == "4"
+    assert head["failed_codes"] == "50126: 3; 50074: 1"
+    assert "interrupted" in findings[0].recommended_action.summary
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_without_failures_carry_no_error_code_list():
+    findings, _ = await _sign_ins([_sign_in()])
+    assert "failed_codes" not in _ev(findings[0])
+
+
+@pytest.mark.asyncio
+async def test_conditional_access_page_puts_disabled_then_report_only_first():
+    policies = [_policy(f"E{i}") for i in range(28)]
+    policies += [_policy("Report", state="enabledForReportingButNotEnforced"),
+                 _policy("Off", state="disabled")]
+    findings = await _ca_limited(policies)
+    assert [r.entity.name for r in _rows(findings)[:3]] == ["Off", "Report", "E0"]
+    hint = findings[-1].recommended_action.summary
+    assert "severity_min" not in hint and "limit" in hint
+
+
+# --- the sensitive-operation list, as the operator set it (2026-12-19) ----------------
+
+def test_sensitive_operations_are_the_operators_list():
+    from f0_entra_mcp.tools import _SENSITIVE_OPERATIONS
+
+    assert _SENSITIVE_OPERATIONS == {
+        "add member to role", "add eligible member to role",
+        "add member to role in pim completed (permanent)",
+        "remove member from role", "remove eligible member from role",
+        "remove member from role in pim completed (permanent)",
+        "add service principal credentials",
+        "update application - certificates and secrets management",
+        "consent to application", "add delegated permission grant",
+        "add app role assignment to service principal",
+        "add owner to application", "add owner to service principal",
+        "add policy", "update policy", "delete policy",
+        "add conditional access policy", "update conditional access policy",
+        "delete conditional access policy",
+        "add unverified domain", "set domain authentication",
+        "set federation settings on domain",
+        "admin registered security info", "admin updated security info",
+        "user deleted security info",
+        "reset user password", "disable account",
+        "update device local administrator password",
+    }
+
+
+@pytest.mark.parametrize("operation,category", [
+    ("Remove member from role", "RoleManagement"),
+    ("Remove eligible member from role", "RoleManagement"),
+    ("Remove member from role in PIM completed (permanent)", "RoleManagement"),
+    ("Add unverified domain", "DirectoryManagement"),
+    ("Set domain authentication", "DirectoryManagement"),
+    ("Set federation settings on domain", "DirectoryManagement"),
+    ("Add Conditional Access policy", "Policy"),
+    ("Update Conditional Access policy", "Policy"),
+    ("Delete Conditional Access policy", "Policy"),
+])
+@pytest.mark.asyncio
+async def test_changes_operations_the_operator_added_are_sensitive(operation, category):
+    findings, _ = await _changes(records=[_change(operation, category)])
+    assert _rows(findings)[0].severity.value == "medium"
+    assert _listed(findings[0], "sensitive") == {operation: "1"}
+
+
+@pytest.mark.asyncio
+async def test_changes_a_user_changing_their_own_password_is_not_sensitive():
+    findings, _ = await _changes(records=[_change("Change user password")])
+    assert _rows(findings)[0].severity.value == "info"
+    assert _ev(findings[0])["sensitive_total"] == "0"
+
+
+def _app_update(*props):
+    return _change("Update application", "ApplicationManagement", targets=[
+        _target("Payroll App", None, "Application", "app-1",
+                props=[(p, "[]", "[x]") for p in props])])
+
+
+@pytest.mark.asyncio
+async def test_changes_application_update_is_sensitive_only_when_redirect_uris_change():
+    findings, _ = await _changes(records=[
+        _app_update("DisplayName"), _app_update("Included Updated Properties", "appaddress")])
+    rows = _rows(findings)
+    assert [r.severity.value for r in rows] == ["medium", "info"]
+    assert _ev(rows[0])["changed_2"].startswith("appaddress: ")
+    assert _listed(findings[0], "sensitive") == {"Update application (redirect URIs)": "1"}
+    assert _ev(findings[0])["sensitive_total"] == "1"
+
+
+def _group_add(group_id, name="Some Group"):
+    return _change("Add member to group", "GroupManagement", targets=[
+        _target(), _target(name, None, "Group", group_id)])
+
+
+@pytest.mark.asyncio
+async def test_changes_group_add_is_sensitive_only_for_a_role_assignable_group():
+    findings, calls = await _changes(records=[
+        _group_add(GROUP_ID), _group_add(ROLE_GROUP_ID.upper(), "Tier 0 Admins")])
+    rows = _rows(findings)
+    assert [(r.severity.value, r.entity is not None) for r in rows] == [
+        ("medium", True), ("info", True)]
+    assert _listed(findings[0], "sensitive") == {
+        "Add member to group (role-assignable)": "1"}
+    groups = [p for path, p in calls if path.endswith("/groups")]
+    assert len(groups) == 1 and groups[0]["$filter"] == "isAssignableToRole eq true"
+    assert "role_assignable_groups" not in _ev(findings[0])
+
+
+@pytest.mark.parametrize("status", [403, 400, 500])
+@pytest.mark.asyncio
+async def test_changes_group_list_not_read_is_said_and_no_group_add_is_raised(status):
+    findings, _ = await _changes(groups_status=status, records=[_group_add(ROLE_GROUP_ID)])
+    assert _rows(findings)[0].severity.value == "info"
+    assert _ev(findings[0])["sensitive_total"] == "0"
+    assert _ev(findings[0])["role_assignable_groups"] == "not read"
+
+
+@pytest.mark.asyncio
+async def test_changes_without_a_group_add_do_not_read_the_groups():
+    _, calls = await _changes(records=[_change()])
+    assert not [path for path, _ in calls if path.endswith("/groups")]
+
+
+@pytest.mark.asyncio
+async def test_changes_policy_category_keeps_conditional_access_and_drops_reviews_and_terms():
+    findings, _ = await _changes(category="policy", records=[
+        _change("Update Conditional Access policy", "Policy", service="Conditional Access"),
+        _change("Update policy", "Policy"),
+        _change("Create access review", "Policy", service="Access Reviews"),
+        _change("Accept Terms Of Use", "Policy", service="Terms Of Use"),
+    ])
+    assert sorted(_ev(r)["operation"] for r in _rows(findings)) == [
+        "Update Conditional Access policy", "Update policy"]

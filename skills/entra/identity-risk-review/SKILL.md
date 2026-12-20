@@ -19,7 +19,8 @@ now", "any impossible-travel sign-ins", "review our identity risk". Uses the
 ## Tools
 
 Base tool names (runtime may prefix — see the Entra server README):
-`list_risky_users`, `list_risk_detections`. Read-only.
+`list_risky_users`, `list_risk_detections`, `get_user_risk`, `list_sign_ins`.
+Read-only.
 
 ## Procedure
 
@@ -35,9 +36,18 @@ Base tool names (runtime may prefix — see the Entra server README):
 3. Correlate: do the elevated-risk users have active detections explaining the
    risk? For one user's detections call `get_user_risk`; a user missing from
    `list_risk_detections` proves nothing (it shows only the newest page).
-4. Summarize: the top risky users (by level), the notable detections, and what
-   they suggest.
-5. Recommend next steps — e.g. risk-based Conditional Access, a password reset
+4. For a user found at `medium` or `high` risk, call `list_sign_ins` with that
+   `user`. **Read the summary first**: `failed`, `distinct_countries`, `risky`
+   and `legacy_client` are counts over every sign-in read; the rows after it are
+   only the newest page, so never count them. It covers interactive sign-ins
+   unless you pass `kind`; say the other kind was not counted. `failed` includes
+   interrupted prompts such as an MFA challenge: `failed_codes` gives the
+   commonest error codes. When `scan_complete` is `no`, every count is a
+   minimum — say "at least". "No sign-ins found" does not show the account is
+   unused.
+5. Summarize: the top risky users (by level), the notable detections, what the
+   sign-ins show, and what they suggest.
+6. Recommend next steps — e.g. risk-based Conditional Access, a password reset
    for a confirmed-compromised account, or investigating an impossible-travel
    detection. (You cannot take these actions; recommend them.)
 
@@ -60,5 +70,6 @@ Base tool names (runtime may prefix — see the Entra server README):
 
 ## Verification
 
-Every named user and detection traces to a `list_risky_users` /
-`list_risk_detections` finding. Counts match the tool output.
+Every named user and detection traces to a `list_risky_users`,
+`list_risk_detections` or `get_user_risk` finding. Counts match the tool output;
+a sign-in count is the `list_sign_ins` summary's, not a count of rows.

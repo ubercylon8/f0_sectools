@@ -293,6 +293,30 @@ def test_entra_conditional_access_factory_bounds_unbounded_result(monkeypatch):
     assert len(result) == 11  # the ten rows and the "showing 10 of 25" note
 
 
+def test_report_conditional_access_total_comes_from_the_summary(monkeypatch):
+    # The tool returns a page now. The report's "showing M of N" must take N from the
+    # tool's summary (every policy), not from the number of rows it was handed.
+    from unittest.mock import AsyncMock, patch
+
+    from f0_sectools_core.paging import more_available_finding, summary_finding
+    from f0_sectools_core.schema.findings import Evidence
+
+    for k in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET"):
+        monkeypatch.setenv(f"ENTRA_{k}", "x")
+    rows = [Finding(source="entra", finding_type=FindingType.posture,
+                    severity=Severity.info, title=f"Policy {i}") for i in range(100)]
+    fake = [summary_finding("entra", "150 policies",
+                            [Evidence(key="policies_total", value="150")]),
+            *rows, more_available_finding("entra", shown=100, total=150)]
+    tool = AsyncMock(return_value=fake)
+    with patch("f0_entra_mcp.tools.list_conditional_access_policies", tool):
+        result = asyncio.run(report_gather._entra_conditional_access(168))
+
+    assert tool.await_args.kwargs == {"limit": 100}
+    note = {e.key: e.value for e in result[-1].evidence}
+    assert note["shown"] == "10" and note["total"] == "150"
+
+
 def _gather_conditional_access(monkeypatch, n_policies):
     # The real tool through the real gather path, over n invented policies.
     from unittest.mock import patch
