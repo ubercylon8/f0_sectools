@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **`claude-f0`: f0_sectools on or off per Claude Code session.** A launcher
+  (`integrations/claude-code/claude-f0`) starts Claude Code with an in-repo plugin
+  loaded for that session only: the nine read-only servers, each in cloud mode
+  (`F0_MODEL_BOUNDARY=cloud`), and the 32 skills as links into `skills/`
+  (invoked as `/f0-sectools:<name>`). The gated-write server is left out. It also
+  loads deny rules for reading `.env*` files anywhere on disk and running
+  `scripts/`, the two obvious routes around the egress log (each form probed in a
+  headless session), and appends `f0-session-prompt.md`: a
+  list stops at 100 rows with no page 2, totals come from the summaries, and the
+  model sees further by narrowing the question and asking again. Plain `claude` loads none of it; `/mcp`
+  turns single servers off mid-session. Drift-guarded like the other runtimes.
 - **Cryptography inventory for post-quantum planning** (two read tools and a skill;
   Defender goes from eight tools to nine, Tenable from seven to eight, the library
   to 69). Both lead with a summary whose counts cover everything read, not the rows

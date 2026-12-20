@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Start Claude Code with f0_sectools switched ON for this session only:
+# 9 read-only MCP servers in cloud mode + the 32 skills (as /f0-sectools:<name>)
+# + f0-session-prompt.md (how the tools' output is bounded and how to see more).
+# Plain `claude` stays off. Arguments pass through, e.g. `claude-f0 --resume`.
+# Install once: ln -s "$PWD/integrations/claude-code/claude-f0" ~/.local/bin/claude-f0
+set -euo pipefail
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+exec claude --plugin-dir "$here/plugin" --settings "$here/f0-settings.json" \
+  --append-system-prompt-file "$here/f0-session-prompt.md" "$@"

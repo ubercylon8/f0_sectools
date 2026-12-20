@@ -3,8 +3,8 @@
 The uv workspace is the single source of truth for which servers exist
 (every ``servers/*/pyproject.toml`` declares one ``[project.scripts]`` entry).
 These tests fail CI whenever a runtime template — pi's mcp.json, the Hermes
-example config, the Hermes distribution config.yaml, or the generic
-examples/mcp/mcp.json — is missing a server,
+example config, the Hermes distribution config.yaml, the generic
+examples/mcp/mcp.json, opencode.json or the Claude Code plugin — is missing a server,
 references one that no longer exists, or leaks a real local path instead of
 the placeholder. Adding server #8 without wiring it into every runtime becomes
 a red build, not silent drift.
@@ -200,17 +200,16 @@ def _skill_names_to_dirs() -> dict[str, Path]:
     return out
 
 
-def test_opencode_skill_symlinks_complete_and_valid():
-    # opencode (>=1.18) discovers .opencode/skills/*/SKILL.md natively; each entry
-    # is a committed RELATIVE symlink to the portable skill dir (Critical Rule 9:
-    # one skill set, wiring only). Adding skill #23 without a link = red build.
-    links_dir = ROOT / ".opencode/skills"
+def _assert_skill_links_complete(links_dir: Path) -> None:
+    """Every skill has exactly one RELATIVE symlink in links_dir, named after its
+    frontmatter `name` and resolving to the portable skill dir (Critical Rule 9:
+    one skill set, wiring only). Adding a skill without a link = red build."""
+    rel = links_dir.relative_to(ROOT)
     expected = _skill_names_to_dirs()
-    assert links_dir.is_dir(), ".opencode/skills is missing"
+    assert links_dir.is_dir(), f"{rel} is missing"
     actual = {p.name: p for p in links_dir.iterdir()}
     assert set(actual) == set(expected), (
-        ".opencode/skills is out of sync with skills/* — "
-        "add/remove the symlink (recipe step 11)"
+        f"{rel} is out of sync with skills/* — add/remove the symlink (recipe step 11)"
     )
     for name, link in actual.items():
         assert link.is_symlink(), f"{link} must be a symlink, not a copy"
@@ -219,6 +218,90 @@ def test_opencode_skill_symlinks_complete_and_valid():
             f"{link} resolves to {link.resolve()}, expected {expected[name]}"
         )
         assert (link / "SKILL.md").is_file(), f"{link}/SKILL.md unreadable via symlink"
+
+
+def test_opencode_skill_symlinks_complete_and_valid():
+    # opencode (>=1.18) discovers .opencode/skills/*/SKILL.md natively.
+    _assert_skill_links_complete(ROOT / ".opencode/skills")
+
+
+# --- Claude Code session plugin (integrations/claude-code/) -------------------
+# Loaded per session by the `claude-f0` launcher via `--plugin-dir`, so plain
+# `claude` stays free of the servers, the tools and the skills.
+
+CC_DIR = ROOT / "integrations/claude-code"
+CC_PLUGIN = CC_DIR / "plugin"
+# Claude Code always sends tool results to a hosted model, so the gated-write
+# server is left out: cloud mode would refuse every write it offers anyway.
+CC_EXCLUDED_SCRIPTS = {"f0-projectachilles-actions-mcp"}
+
+
+def test_claude_code_plugin_wires_every_read_server_in_cloud_mode():
+    assert CC_EXCLUDED_SCRIPTS <= _server_scripts(), "excluded server was renamed"
+    cfg = json.loads((CC_PLUGIN / ".mcp.json").read_text(encoding="utf-8"))
+    servers = cfg["mcpServers"]
+    assert _wired(servers) == _server_scripts() - CC_EXCLUDED_SCRIPTS, (
+        "integrations/claude-code/plugin/.mcp.json is out of sync with servers/* "
+        "(recipe step 11)"
+    )
+    for name, s in servers.items():
+        assert s["command"] == "uv", name
+        # The plugin is loaded in place, so the checkout is three levels up from it.
+        assert s["args"][:3] == ["run", "--directory", "${CLAUDE_PLUGIN_ROOT}/../../.."], name
+        # Must be in the server's process env; a .env.<platform> file has no effect.
+        assert s.get("env", {}).get("F0_MODEL_BOUNDARY") == "cloud", (
+            f"{name}: Claude Code runs a hosted model — every server needs cloud mode"
+        )
+
+
+def test_claude_code_plugin_manifest_and_no_real_paths():
+    manifest = json.loads(
+        (CC_PLUGIN / ".claude-plugin/plugin.json").read_text(encoding="utf-8")
+    )
+    assert manifest["name"] == "f0-sectools"
+    for rel in ("plugin/.mcp.json", "plugin/.claude-plugin/plugin.json",
+                "f0-settings.json", "claude-f0"):
+        text = (CC_DIR / rel).read_text(encoding="utf-8")
+        for real_root in ("/home/", "/Users/"):
+            assert real_root not in text, f"integrations/claude-code/{rel} leaks a real path"
+
+
+def test_claude_code_plugin_skill_symlinks_complete_and_valid():
+    _assert_skill_links_complete(CC_PLUGIN / "skills")
+
+
+def test_claude_code_launcher_loads_plugin_and_settings():
+    launcher = CC_DIR / "claude-f0"
+    assert launcher.stat().st_mode & 0o111, "claude-f0 must be executable"
+    text = launcher.read_text(encoding="utf-8")
+    assert "--plugin-dir" in text and "/plugin" in text
+    assert "--settings" in text and "f0-settings.json" in text
+    assert '"$@"' in text, "claude-f0 must pass its arguments through (e.g. --resume)"
+    settings = json.loads((CC_DIR / "f0-settings.json").read_text(encoding="utf-8"))
+    deny = settings["permissions"]["deny"]
+    # The egress log is complete only if the model cannot call the tools around it
+    # (scripts/) or read the credentials (.env*) — see the runtime guide.
+    # Forms probed in headless sessions on 2026-12-20. A pattern without `//` is
+    # anchored to the working directory, so `Read(**/.env*)` let a .env outside
+    # the checkout through (the $F0_SECTOOLS_ENV_DIR setup the guide recommends);
+    # per-interpreter Bash rules missed `uv run python3 scripts/...`, and rules
+    # needing a space or `/` before `scripts/` missed `python3 "scripts/x.py"`.
+    assert "Read(//**/.env*)" in deny, "must be absolute (//) to cover .env outside the repo"
+    assert "Bash(*scripts/*)" in deny, "no separator: covers every interpreter, path and quote form"
+    assert "--append-system-prompt-file" in text and "f0-session-prompt.md" in text
+
+
+def test_claude_code_session_prompt_matches_core_paging():
+    """The session prompt states the page limits and quotes the truncation
+    finding; both come from core/paging, so a change there must fail here
+    rather than leave the model reasoning from stale numbers."""
+    from f0_sectools_core.paging import DEFAULT_LIMIT, MAX_LIMIT, more_available_finding
+
+    # Compare with line wrapping collapsed: the file is wrapped Markdown.
+    prompt = " ".join((CC_DIR / "f0-session-prompt.md").read_text(encoding="utf-8").split())
+    assert f"default {DEFAULT_LIMIT}, max {MAX_LIMIT}" in prompt
+    quoted = more_available_finding("x", shown=25, total=340).title
+    assert quoted.removesuffix(".") in prompt, f"prompt no longer quotes: {quoted!r}"
 
 
 def test_distribution_manifest_valid():
