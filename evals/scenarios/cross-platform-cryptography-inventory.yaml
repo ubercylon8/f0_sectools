@@ -1323,5 +1323,5 @@ mocks:
     - key: total
       value: '47'
     recommended_action:
-      summary: Add a filter (severity_min, hostname) or raise limit to page further.
+      summary: Raise limit (max 100) for more rows; the counts are in the summary.
       confidence: medium

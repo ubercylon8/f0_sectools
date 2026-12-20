@@ -10,7 +10,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from f0_sectools_core.paging import clamp_limit, more_available_finding, summary_finding
+from f0_sectools_core.paging import (
+    MAX_LIMIT,
+    clamp_limit,
+    more_available_finding,
+    summary_finding,
+)
 from f0_sectools_core.schema.findings import (
     Entity,
     EntityKind,
@@ -34,6 +39,8 @@ _CHECKS: tuple[tuple[str, str, bool], ...] = (
     ("SSH weak key-exchange algorithms", "153953", True),
 )
 _LIST_CAP = 5000
+# clamp_limit's maximum is MAX_LIMIT; the default hint names filters this tool lacks.
+_MORE_HINT = f"Raise limit (max {MAX_LIMIT}) for more rows; the counts are in the summary."
 _TLS = (0, 1, 2, 3)
 _WEAK = tuple(i for i, c in enumerate(_CHECKS) if c[2])
 
@@ -73,20 +80,33 @@ def _severity(value: Any) -> int:
 
 
 def _read_list(body: Any) -> _List:
-    out = _List(read=True)
+    """A plugin's host list. A body that is not a dict with an `outputs` list is not read.
+
+    The list is cut when the raw entries (every asset entry of every state, `fixed` too,
+    before de-duplication) or the outputs reach the cap: Tenable's cap is on the list it
+    returns, so over-reporting "cut" is the honest side.
+    """
     outputs = body.get("outputs") if isinstance(body, dict) else None
-    for o in outputs if isinstance(outputs, list) else []:
+    if not isinstance(outputs, list):
+        return _List()
+    out = _List(read=True)
+    entries = 0
+    for o in outputs:
         states = o.get("states") if isinstance(o, dict) else None
         for st in states if isinstance(states, list) else []:
-            if not isinstance(st, dict) or st.get("name") == "fixed":
+            if not isinstance(st, dict):
                 continue
+            fixed = str(st.get("name")).strip().lower() == "fixed"
             results = st.get("results")
             for res in results if isinstance(results, list) else []:
                 if not isinstance(res, dict):
                     continue
                 sev = _severity(res.get("severity"))
                 assets = res.get("assets")
-                for a in assets if isinstance(assets, list) else []:
+                if not isinstance(assets, list):
+                    continue
+                entries += len(assets)
+                for a in [] if fixed else assets:
                     if not isinstance(a, dict):
                         continue
                     hid = a.get("id") or a.get("uuid")
@@ -98,7 +118,7 @@ def _read_list(body: Any) -> _List:
                     if t is not None and (seen.last is None or t > seen.last):
                         seen.last, seen.last_text = t, str(a["last_seen"])
                         seen.asset = a
-    out.cut = len(out.hosts) >= _LIST_CAP
+    out.cut = max(entries, len(outputs), len(out.hosts)) >= _LIST_CAP
     return out
 
 
@@ -150,6 +170,7 @@ async def get_cryptography_exposure(
             lists.append(_List())
             continue
         lists.append(_read_list(body))
+    # Seven failed requests raise; a body of the wrong shape is "not read", not an error.
     if failures == len(_CHECKS) and first_exc is not None:
         raise first_exc
 
@@ -178,7 +199,7 @@ async def get_cryptography_exposure(
         if not lst.read:
             v = "not read"
         elif lst.cut:
-            v = f"at least {_LIST_CAP}"
+            v = f"at least {len(fresh_by[i - 1])}"
         else:
             v = str(len(fresh_by[i - 1]))
         evidence.append(Evidence(key=f"check_{i}", value=f"{name}: {v}"))
@@ -196,8 +217,13 @@ async def get_cryptography_exposure(
     if cut:
         evidence.append(Evidence(key="lists_cut", value="; ".join(cut)))
 
-    title = (f"Cryptography exposure: {weak_n} hosts fail a weak-cryptography check; "
-             f"{t12} of {tls_n} TLS hosts offer TLS 1.2 without 1.3")
+    partial = sum(1 for lst in lists if not lst.read or lst.cut)
+    if any(v.startswith("not computed") for v in (weak_n, t12, tls_n)):
+        title = (f"Cryptography exposure: some counts not computed ({partial} of "
+                 f"{len(_CHECKS)} lists not read or cut); see the evidence")
+    else:
+        title = (f"Cryptography exposure: {weak_n} hosts fail a weak-cryptography check; "
+                 f"{t12} of {tls_n} TLS hosts offer TLS 1.2 without 1.3")
     out = [summary_finding("tenable", title, evidence)]
 
     weak_hosts = union(_WEAK)
@@ -230,5 +256,5 @@ async def get_cryptography_exposure(
     if len(rows) > limit:
         known = not unread and not cut
         out.append(more_available_finding(
-            "tenable", shown=limit, total=len(rows) if known else None))
+            "tenable", shown=limit, total=len(rows) if known else None, hint=_MORE_HINT))
     return out
