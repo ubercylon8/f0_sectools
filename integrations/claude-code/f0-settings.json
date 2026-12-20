@@ -3,10 +3,7 @@
     "deny": [
       "Read(//**/.env*)",
       "Edit(//**/.env*)",
-      "Bash(* scripts/*)",
-      "Bash(*/scripts/*)",
-      "Bash(scripts/*)",
-      "Bash(./scripts/*)"
+      "Bash(*scripts/*)"
     ]
   }
 }

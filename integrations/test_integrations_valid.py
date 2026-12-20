@@ -284,11 +284,10 @@ def test_claude_code_launcher_loads_plugin_and_settings():
     # Forms probed in headless sessions on 2026-12-20. A pattern without `//` is
     # anchored to the working directory, so `Read(**/.env*)` let a .env outside
     # the checkout through (the $F0_SECTOOLS_ENV_DIR setup the guide recommends);
-    # per-interpreter Bash rules missed `uv run python3 scripts/...`.
+    # per-interpreter Bash rules missed `uv run python3 scripts/...`, and rules
+    # needing a space or `/` before `scripts/` missed `python3 "scripts/x.py"`.
     assert "Read(//**/.env*)" in deny, "must be absolute (//) to cover .env outside the repo"
-    assert "Bash(* scripts/*)" in deny, "one wildcard rule covers every interpreter form"
-    assert {"Bash(scripts/*)", "Bash(./scripts/*)"} <= set(deny), "no-space forms"
-    assert "Bash(*/scripts/*)" in deny, "path-qualified: python3 /abs/path/scripts/x.py"
+    assert "Bash(*scripts/*)" in deny, "no separator: covers every interpreter, path and quote form"
     assert "--append-system-prompt-file" in text and "f0-session-prompt.md" in text
 
 
