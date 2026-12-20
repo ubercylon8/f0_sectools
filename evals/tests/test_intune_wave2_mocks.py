@@ -13,9 +13,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import pytest
 import yaml
-from f0_intune_mcp import tools
 from f0_sectools_core.auth.graph import GraphError
 from f0_sectools_core.paging import is_row
 from f0_sectools_core.redaction.redact import redact_finding
