@@ -127,10 +127,14 @@ _INCIDENT_DETAIL_EXPAND = (
 
 # list_incidents' leading summary: one $count request per Graph severity plus one for the
 # total, each with the state filter of the rows. Graph has no group-by here, and the page's
-# own count covers only the severity floor asked for. Graph allows 150 requests a minute
-# per app on /security, so the five small requests are affordable.
+# own count covers only the severity floor asked for. Each list_incidents call is six
+# requests; the Defender XDR incidents API documents 50 calls a minute and 1,500 an hour,
+# so a caller looping on list_incidents meets throttling sooner than before (a throttled
+# count reads "not read (HTTP 429)", and the rows still return).
 _COUNT_SEVERITIES = ("high", "medium", "low", "informational")
 _NOT_READ = "not read"
+# The counts are awaited after the rows; past this, the rows return with counts unread.
+_COUNT_DEADLINE_S = 20.0
 _SEVERITY_NOTE = (
     "Defender has no critical severity. A row marked critical here is a high-severity "
     "incident with more than three alerts; it is counted under high.")
@@ -146,7 +150,7 @@ _OBJECT_ID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A
                            r"[0-9A-Fa-f]{12}$")
 # A name inside a "name: id" list may not carry the list's own separators.
 _SEPARATORS_RE = re.compile(r"[\s,:]+")
-_NO_SIGN_IN = " (account name, no sign-in name)"
+_NO_SIGN_IN = " (not a sign-in name)"
 
 
 def _sev(value: str) -> Severity:
@@ -377,6 +381,8 @@ async def _incident_count(gc: GraphClient, clauses: list[str]) -> int | str:
         return f"{_NOT_READ} (timeout)"
     except httpx.HTTPError:
         return f"{_NOT_READ} (network error)"
+    except ValueError:  # a body that is not JSON
+        return f"{_NOT_READ} (bad response)"
     count = page.get("@odata.count") if isinstance(page, dict) else None
     if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
         return count
@@ -386,17 +392,25 @@ async def _incident_count(gc: GraphClient, clauses: list[str]) -> int | str:
 async def _incident_summary(gc: GraphClient, state: str, severity_min: str) -> Finding:
     """Totals and per-severity counts for the state asked, whatever the severity floor."""
     base = [] if state == "all" else [f"status ne '{s}'" for s in _INCIDENT_CLOSED]
-    total, *per = await asyncio.gather(
-        _incident_count(gc, base),
-        *(_incident_count(gc, [*base, f"severity eq '{s}'"]) for s in _COUNT_SEVERITIES),
-    )
-    counts = dict(zip(_COUNT_SEVERITIES, per, strict=True))
+    try:
+        total, *per = await asyncio.wait_for(asyncio.gather(
+            _incident_count(gc, base),
+            *(_incident_count(gc, [*base, f"severity eq '{s}'"]) for s in _COUNT_SEVERITIES),
+        ), timeout=_COUNT_DEADLINE_S)
+    except TimeoutError:
+        total, per = f"{_NOT_READ} (timeout)", [f"{_NOT_READ} (timeout)"] * 4
+    counts: dict[str, int | str] = dict(zip(_COUNT_SEVERITIES, per, strict=True))
     other: int | str = f"{_NOT_READ} (a count above was not read)"
     if isinstance(total, int) and all(isinstance(v, int) for v in per):
         rest = total - sum(v for v in per if isinstance(v, int))
-        # The six requests are not one snapshot; a negative remainder means the
-        # incidents changed between them, and a number would be invented.
-        other = rest if rest >= 0 else f"{_NOT_READ} (the counts changed while being read)"
+        if rest >= 0:
+            other = rest
+        else:
+            # More by severity than in total: Graph ignored a severity filter, or the
+            # incidents changed between the requests. Neither gives a number to quote.
+            bad = f"{_NOT_READ} (the severity counts do not add up to the total)"
+            counts = dict.fromkeys(_COUNT_SEVERITIES, bad)
+            other = bad
 
     def short(v: int | str) -> str:
         return str(v) if isinstance(v, int) else _NOT_READ
@@ -495,10 +509,17 @@ def _alert_entities(
 
 
 def _id_pairs(key: str, pairs: list[tuple[str, str]], missing: str) -> list[Evidence]:
-    """`name: id` for each distinct entity, the account mark left off the name."""
-    values = [f"{name.removesuffix(_NO_SIGN_IN)}: {ident or missing}"
-              for name, ident in pairs if name]
-    return _entity_evidence(key, values)
+    """`name: id` for each distinct name (ignoring case), the account mark left off the
+    name. A name seen with and without an id keeps the first id seen, never both."""
+    ids: dict[str, tuple[str, str]] = {}
+    for name, ident in pairs:
+        name = name.removesuffix(_NO_SIGN_IN)
+        if not name:
+            continue
+        seen = ids.get(name.lower())
+        if seen is None or (not seen[1] and ident):
+            ids[name.lower()] = (seen[0] if seen else name, ident)
+    return _entity_evidence(key, [f"{n}: {i or missing}" for n, i in ids.values()])
 
 
 def _techniques(alerts: list[dict[str, Any]]) -> list[str]:

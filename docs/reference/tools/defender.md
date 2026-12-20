@@ -151,7 +151,7 @@ confirmation_token. Requires DEFENDER_ALLOW_WRITE=true.
 | `comment` | `string` | *(required)* |
 | `confirmation_token` | `string` | `""` |
 
-Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md), [`triage-defender-incident`](../../../skills/defender/triage-incident/SKILL.md)
+Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md)
 
 ## `release_host` 🔒 *(gated write)*
 

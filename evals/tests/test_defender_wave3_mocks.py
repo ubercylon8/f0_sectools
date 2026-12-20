@@ -263,5 +263,5 @@ async def test_incident_today_gives_every_technique_and_every_id():
     assert set(pairs) == set(facts["DEVICE_IDS"]["expect"])
     pairs = [p.rsplit(": ", 1)[1] for p in _ev(head, "account_ids").split(", ")]
     assert set(pairs) == set(facts["ACCOUNT_IDS"]["expect"])
-    assert "svc-backup (account name, no sign-in name)" in _ev(head, "accounts")
+    assert "svc-backup (not a sign-in name)" in _ev(head, "accounts")
     assert "lab-07" in _ev(head, "hosts")

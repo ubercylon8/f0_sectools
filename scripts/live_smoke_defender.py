@@ -111,12 +111,16 @@ async def incident_shape_lines(gc: Any, timings: dict[str, float] | None = None)
     kinds = " ".join(f"{e.key}={_kind(e.value)}" for e in summary.evidence if e.key != "part")
     counts = [_ev(summary, k) for k in ("incidents_total", *_SEVERITY_KEYS)]
     read = all(c.isdigit() for c in counts)
-    adds_up = (_yes(int(counts[0]) == sum(int(c) for c in counts[1:])) if read
-               else "not checked")
+    # "other" is the remainder, so the counts always add up when read; what the tenant
+    # settles is whether any incident sits outside the four named severities, and
+    # whether Graph honoured every severity filter (it did not when they exceed the total).
     lines = [
         f"list_incidents summary: {summary.finding_type.value} [{kinds}]",
         f"every summary count was read: {_yes(read)}",
-        f"the severity counts add up to the total: {adds_up}",
+        "the severity counts exceed the total: "
+        + _yes("do not add up" in _ev(summary, "incidents_high")),
+        "every incident has one of the four severities: "
+        + (_yes(counts[-1] == "0") if read else "not checked"),
     ]
     first = next((f for f in rows if f.finding_type.value == "incident" and f.entity), None)
     if first is None or first.entity is None:
@@ -128,6 +132,8 @@ async def incident_shape_lines(gc: Any, timings: dict[str, float] | None = None)
         return [*lines, f"get_incident: {_error(e)}"]
     timings["get_incident"] = time.monotonic() - started
     head = detail[0]
+    if head.finding_type.value != "incident":
+        return [*lines, "get_incident: no incident finding (a posture finding came back)"]
     techniques = [t for t in _ev(head, "techniques").split(", ") if t and "more" not in t]
     shown = {r.id for f in detail[1:] for r in f.references}
     hosts, accounts = _pairs(_ev(head, "host_ids")), _pairs(_ev(head, "account_ids"))
@@ -142,7 +148,8 @@ async def incident_shape_lines(gc: Any, timings: dict[str, float] | None = None)
         + (_yes("no device id" not in hosts) if hosts else "no hosts"),
         "every account has an object id: "
         + (_yes("no object id" not in accounts) if accounts else "no accounts"),
-        f"an account has no sign-in name: {_yes('no sign-in name' in _ev(head, 'accounts'))}",
+        "an account has no sign-in name: "
+        + _yes(tools._NO_SIGN_IN.strip() in _ev(head, "accounts")),
     ]
 
 

@@ -1293,8 +1293,8 @@ async def test_get_incident_marks_an_account_with_no_sign_in_name_and_gives_obje
                                   _user(account="svc-backup", oid=SVC_OID),
                                   _user(account="local-admin")])]
     ev = _ev((await get_incident(_OneIncident(alerts), "4410"))[0])
-    assert ev["accounts"] == ("ana.diaz@corp.example, svc-backup (account name, no sign-in name), "
-                              "local-admin (account name, no sign-in name)")
+    assert ev["accounts"] == ("ana.diaz@corp.example, svc-backup (not a sign-in name), "
+                              "local-admin (not a sign-in name)")
     assert ev["account_ids"] == (f"ana.diaz@corp.example: {ANA_OID}, svc-backup: {SVC_OID}, "
                                  "local-admin: no object id")
 
@@ -1315,5 +1315,73 @@ async def test_get_incident_alert_rows_carry_names_not_ids():
     f = await get_incident(_OneIncident(alerts), "4410")
     ev = _ev(f[1])
     assert ev["hosts"] == "lab-07"
-    assert ev["accounts"] == "svc-backup (account name, no sign-in name)"
+    assert ev["accounts"] == "svc-backup (not a sign-in name)"
     assert "host_ids" not in ev and "account_ids" not in ev
+
+
+# ── review fixes ────────────────────────────────────────────────────────────────
+
+class _IgnoresSeverity(_CountingGraph):
+    """Graph accepting `severity eq` on a count request and ignoring it."""
+
+    async def get(self, path, params=None):
+        params = dict(params or {})
+        if params.get("$top") == 1:
+            self.calls.append((path, params))
+            return {"value": [], "@odata.count": 47}
+        return await super().get(path, params)
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_severity_counts_that_exceed_the_total_are_not_read():
+    f = await list_incidents(_IgnoresSeverity())
+    ev = _ev(f[0])
+    assert ev["incidents_total"] == "47"
+    for sev in ("high", "medium", "low", "informational", "other_severity"):
+        assert ev[f"incidents_{sev}"].startswith("not read"), sev
+    assert "do not add up" in ev["incidents_high"]
+    assert f[0].title == ("Open Defender incidents: 47 (high not read, medium not read, "
+                          "low not read, informational not read)")
+
+
+class _BadCountBody(_CountingGraph):
+    async def get(self, path, params=None):
+        if dict(params or {}).get("$top") == 1:
+            raise ValueError("Expecting value: line 1 column 1 (char 0)")
+        return await super().get(path, params)
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_an_unreadable_count_response_keeps_the_rows():
+    f = await list_incidents(_BadCountBody())
+    assert _ev(f[0])["incidents_total"] == "not read (bad response)"
+    assert len([x for x in f if is_row(x)]) == 25
+
+
+class _SlowCounts(_CountingGraph):
+    async def get(self, path, params=None):
+        if dict(params or {}).get("$top") == 1:
+            import asyncio
+            await asyncio.sleep(5)
+        return await super().get(path, params)
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_slow_counts_do_not_hold_the_rows(monkeypatch):
+    from f0_defender_mcp import tools as dtools
+    monkeypatch.setattr(dtools, "_COUNT_DEADLINE_S", 0.05)
+    f = await list_incidents(_SlowCounts())
+    assert _ev(f[0])["incidents_total"] == "not read (timeout)"
+    assert _ev(f[0])["incidents_high"] == "not read (timeout)"
+    assert len([x for x in f if is_row(x)]) == 25
+
+
+@pytest.mark.asyncio
+async def test_get_incident_one_host_named_twice_keeps_one_pair_with_its_id():
+    alerts = [_alert(1, evidence=[_host("ws-01.corp.example")]),
+              _alert(2, evidence=[_host("WS-01.corp.example", mde=WS_ID)]),
+              _alert(3, evidence=[_user(account="svc-backup"),
+                                  _user(account="svc-backup", oid=SVC_OID)])]
+    ev = _ev((await get_incident(_OneIncident(alerts), "4410"))[0])
+    assert ev["host_ids"] == f"ws-01.corp.example: {WS_ID}"
+    assert ev["account_ids"] == f"svc-backup: {SVC_OID}"

@@ -40,10 +40,10 @@ Base tool names (your runtime may prefix them — Hermes uses
    does not say which incident an alert belongs to.
    The incident's MITRE techniques are the `techniques` evidence of the
    incident finding: it covers every alert, including alerts beyond those
-   shown. The ids to act on are `host_ids` (each host with its Defender device
-   id, the id `isolate_host` takes) and `account_ids` (each account with its
-   Entra object id, which `get_user_risk` accepts). An account marked
-   `(account name, no sign-in name)` has no sign-in name; use its object id.
+   shown. The exact ids are `host_ids` (each host with its Defender device id)
+   and `account_ids` (each account with its Entra object id); report them as
+   given. This skill only reads: it calls no other tool with them. An account
+   marked `(not a sign-in name)` has none; give its object id instead.
    Note each alert's **title** and **category**.
 4. Build a tight summary per incident: *what happened → affected entity →
    evidence → MITRE TTPs → current status.*

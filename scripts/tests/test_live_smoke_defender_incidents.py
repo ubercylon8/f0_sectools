@@ -73,7 +73,8 @@ async def test_shape_lines_answer_the_questions_the_invented_tenant_cannot():
     assert "list_incidents summary: posture [" in lines[0]
     assert "incidents_total=number" in lines[0] and "incidents_high=number" in lines[0]
     assert "every summary count was read: yes" in lines
-    assert "the severity counts add up to the total: yes" in lines
+    assert "the severity counts exceed the total: no" in lines
+    assert "every incident has one of the four severities: yes" in lines
     assert "get_incident techniques listed: yes" in lines
     assert "every technique is a well-formed id: yes" in lines
     assert "a technique is only on an alert beyond those shown: yes" in lines
@@ -86,7 +87,7 @@ async def test_shape_lines_answer_the_questions_the_invented_tenant_cannot():
 async def test_shape_lines_report_unread_counts_without_their_message():
     lines = await incident_shape_lines(Fake(fail_counts=True))
     assert "every summary count was read: no" in lines
-    assert "the severity counts add up to the total: not checked" in lines
+    assert "every incident has one of the four severities: not checked" in lines
     assert "unavailable" not in _printed(lines)
 
 
@@ -111,3 +112,28 @@ async def test_shape_lines_say_so_when_list_incidents_gives_no_summary():
 
     assert await incident_shape_lines(Denied()) == [
         "list_incidents: no summary (a posture finding came back instead)"]
+
+
+@pytest.mark.asyncio
+async def test_shape_lines_say_when_graph_ignored_a_severity_filter():
+    class Ignores(Fake):
+        async def get(self, path, params=None):
+            if dict(params or {}).get("$select") == "id":
+                return {"value": [], "@odata.count": 47}
+            return await super().get(path, params)
+
+    lines = await incident_shape_lines(Ignores())
+    assert "the severity counts exceed the total: yes" in lines
+    assert "every summary count was read: no" in lines
+
+
+@pytest.mark.asyncio
+async def test_shape_lines_say_so_when_get_incident_gives_no_incident():
+    class Gone(Fake):
+        async def get(self, path, params=None):
+            if path.endswith("/8812"):
+                raise GraphError(404, "not found")
+            return await super().get(path, params)
+
+    lines = await incident_shape_lines(Gone())
+    assert lines[-1] == "get_incident: no incident finding (a posture finding came back)"

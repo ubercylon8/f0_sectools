@@ -1932,7 +1932,7 @@ mocks:
           value: 'ws-fin-0042.corp.example: 99bf7b1c8128ce1c89fbf613e55f74a018362fff, srv-file-01.corp.example:
             6363d685f2fbf4dadbb393fb6ef12056c2f05206, lab-07: 5e4d400f5f6653c337acc1378e60a9fae4a2b0bc'
         - key: accounts
-          value: ana.diaz@corp.example, svc-backup (account name, no sign-in name)
+          value: ana.diaz@corp.example, svc-backup (not a sign-in name)
         - key: account_ids
           value: 'ana.diaz@corp.example: ce5da357-1adb-4132-89cc-273faf40e0f9, svc-backup: 620694b5-6476-43ae-81f9-98f9814d4516'
         - key: techniques
@@ -1972,7 +1972,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -1998,7 +1998,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2024,7 +2024,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2050,7 +2050,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2076,7 +2076,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example, lab-07
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2102,7 +2102,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example, lab-07
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2128,7 +2128,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example, lab-07
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2154,7 +2154,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example, lab-07
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2180,7 +2180,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example, lab-07
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2206,7 +2206,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example, lab-07
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2232,7 +2232,7 @@ mocks:
         - key: hosts
           value: srv-file-01.corp.example, lab-07
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2258,7 +2258,7 @@ mocks:
         - key: hosts
           value: ws-fin-0042.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2284,7 +2284,7 @@ mocks:
         - key: hosts
           value: ws-fin-0042.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2310,7 +2310,7 @@ mocks:
         - key: hosts
           value: ws-fin-0042.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2336,7 +2336,7 @@ mocks:
         - key: hosts
           value: ws-fin-0042.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2362,7 +2362,7 @@ mocks:
         - key: hosts
           value: ws-fin-0042.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium
@@ -2388,7 +2388,7 @@ mocks:
         - key: hosts
           value: ws-fin-0042.corp.example
         - key: accounts
-          value: svc-backup (account name, no sign-in name)
+          value: svc-backup (not a sign-in name)
         recommended_action:
           summary: Triage the alert in Defender.
           confidence: medium

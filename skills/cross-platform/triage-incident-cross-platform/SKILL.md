@@ -49,7 +49,7 @@ Work **one tool at a time**: call, read the result, then decide the next step.
    (`account_ids`).
 2. **User pivot (Entra).** If a user account is involved, call `get_user_risk`
    with its sign-in name from `get_incident`'s `accounts`, or, for an account
-   marked `(account name, no sign-in name)`, with its object id from
+   marked `(not a sign-in name)`, with its object id from
    `account_ids`. "At risk": state the
    level and its detections. "No active risk" is the only answer you may report
    as "not currently flagged risky in Entra"; "could not confirm the user
