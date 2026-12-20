@@ -140,9 +140,18 @@ server would load two platforms' credentials, against per-platform isolation.
 - `limit`: rows after the summary, 1 to 100, default 25.
 
 Each call returns a summary finding first, then at most `limit` rows, then a note
-when more rows exist. Each view runs two fixed queries through the advanced
-hunting endpoint the server already uses (`ThreatHunting.Read.All`, already
-required): one that summarises, one that lists.
+when more rows exist. Each view runs at most two fixed queries through the
+advanced hunting endpoint the server already uses (`ThreatHunting.Read.All`,
+already required).
+
+**The queries only filter and group; the rules live in the server's code.** A
+query returns groups (certificates by signature algorithm, key size, issuer and
+expiry window; devices by the set of OpenSSL versions they hold; devices by
+operating system and build). The code decides what is weak, which version class
+a string belongs to and which Windows class a build belongs to, and adds the
+groups up. A rule in a query cannot be tested without a tenant; a rule in code is
+pinned by a contract test. A query that returns as many groups as its bound
+(5,000) is treated as cut, and every count from it reads "at least N".
 
 ### `view="certificates"`
 
@@ -180,7 +189,8 @@ Summary evidence:
 **A short key.** The table has a key size and no key-algorithm column, and the
 signature algorithm describes the issuer's key. The probe found that
 elliptic-curve certificates carry a key size of 0, not 256 or 384, so a bare
-"under 2048" counts every one of them as weak; the hand run made that mistake.
+"under 2048" would count every one of them as weak. The hand run already left
+size 0 out; this keeps that and gives those certificates a line of their own.
 The rule: a key is short when its size is from 1 to 2047 and is not one of the
 elliptic-curve sizes 256, 384 and 521 (kept out in case another tenant reports
 them). A size of 0 is "not reported" and is counted on its own line,
@@ -189,7 +199,8 @@ them). A size of 0 is "not reported" and is counted on its own line,
 Signature algorithm names seen by the probe, all lower-cased by the query:
 `md2rsa`, `md5rsa`, `sha1dsa`, `sha1rsa`, `sha256rsa`, `sha384rsa`, `sha512rsa`,
 `sha256ecdsa`, `sha384ecdsa`. Weak hash: the name starts with `md`. SHA-1: the
-name starts with `sha1`. Key sizes seen: 0, 512, 1024, 1536, 2048, 3072, 4096,
+name starts with `sha1`. Weak and SHA-1 are separate marks: a SHA-1 certificate
+with a short key is counted in both. Key sizes seen: 0, 512, 1024, 1536, 2048, 3072, 4096,
 8192, 16384.
 
 The 2030 and 2035 lines are NIST's transition dates for today's public-key
@@ -211,18 +222,20 @@ in use, which belongs here). A device counts once per class it has a copy in.
 
 The probe found Linux package versions with an epoch in front (`1:3.5.x-…`,
 `1:1.1.1k-…`). The query drops a leading `digits:` before it reads the major and
-minor numbers; without that, a 3.5 package reads as version 1. A version it
-cannot read is counted in `devices_with_unread_version`, in no class.
+minor numbers. The hand run did not, and read a `1:1.1.1k` package as current. A
+version that cannot be read is counted in `devices_with_unread_version`, in no
+class.
 
 Summary evidence: `devices_with_openssl`, `devices_with_1x`,
 `devices_with_3_0_to_3_4`, `devices_with_3_5_or_later`, `devices_only_3_5_or_later`,
-`devices_with_unread_version`, `devices_with_1x_and_no_path`, and `platform_1` …
+`devices_with_unread_version`, `devices_with_1x_located`, and `platform_1` …
 `platform_5` as "OS platform: devices with OpenSSL, of them with 1.x".
 
 Rows: one per product folder that holds a 1.x copy, most devices first, with
 devices and files. The probe found disk paths on Windows only; a Linux package
-has none, so those devices are counted in `devices_with_1x_and_no_path` and get
-no row. The folder, fixed in code:
+has none and gets no row. `devices_with_1x_located` is the number of devices
+whose 1.x copy has a file path, so the reader can see how many of
+`devices_with_1x` the rows cover. The folder:
 
 - under Program Files, Program Files (x86) or ProgramData: that directory and the
   one or two segments below it (the hand run's rule);
@@ -254,7 +267,7 @@ How the class is read, from what the probe found in `OSPlatform` and `OSBuild`:
 
 | `OSPlatform` | Class |
 |---|---|
-| `Windows10`, `WindowsServer2016`, `WindowsServer2019`, and any older Windows name (`Windows7`, `Windows8`, `Windows8.1`, `WindowsServer2008`, `WindowsServer2008R2`, `WindowsServer2012`, `WindowsServer2012R2`) | no TLS 1.3 |
+| `Windows10`, `Windows10WVD`, `WindowsServer2016`, `WindowsServer2019`, and any older Windows name (`Windows7`, `Windows8`, `Windows8.1`, `WindowsServer2008`, `WindowsServer2008R2`, `WindowsServer2012`, `WindowsServer2012R2`) | no TLS 1.3 |
 | `WindowsServer2022` | TLS 1.3, no hybrid groups |
 | `Windows11` (and `Windows11WVD`) with a build under 26100 | TLS 1.3, no hybrid groups |
 | `Windows11` (and `Windows11WVD`) with a build of 26100 or more | hybrid-capable |
@@ -276,10 +289,9 @@ devices and internet-facing devices.
 - A table the tenant does not have (the certificate table is a preview and depends
   on Defender Vulnerability Management) is a finding that says which table is
   missing and what it would have shown. It is not "none found".
-- When the summary query succeeds and the list query fails, the summary is
-  returned with `rows=not read`.
-- Advanced hunting returns at most a bounded result; the list queries ask for the
-  top rows only, and the summary queries return one row.
+- When a view's first query succeeds and its second fails, the summary is
+  returned and every value the second query supplies reads `not read`.
+- Every query is bounded at 5,000 groups; see the rule on cut results above.
 
 ## The Tenable tool
 
@@ -331,6 +343,10 @@ and `states[]`) → `states[]` (`name`, `results[]`) → `results[]` (`port`,
 `assets[]` (`id`, `uuid`, `hostname`, `fqdn`, `ipv4`, `ipv6`, `netbios_name`,
 `first_seen`, `last_seen`). The scanner's free text in `plugin_output` is never
 returned. A row names its host by `hostname`, else `fqdn`, else `ipv4`.
+
+The probe found `fqdn` and `ipv4` are plain strings. The existing
+`list_vulnerability_assets` reads them as lists and so returns their first
+character; that is fixed with this work, accepting either form.
 
 **A list that is not complete.** The per-plugin list is recorded as capped (5,000
 hosts, 450 days) in the design of 2026-07-14. No list in the probe was near the
@@ -391,12 +407,6 @@ the few disk paths that fit no rule look like.
 
 ## Left to the builder
 
-- The exact KQL. The hand run's rules that matter are written into this document;
-  its queries stay outside the repository with their results.
-- How the query helper is shared with `run_hunting_query` without changing that
-  tool's output.
-- Entity kinds for rows that are not a host (an issuer, a product folder, a
-  build).
 - Sample findings, eval tasks, README and changelog wording, generated docs.
 
 ## Calls made here that the operator may reverse
@@ -420,3 +430,6 @@ the few disk paths that fit no rule look like.
 13. A Linux package's epoch is dropped before its version is read.
 14. The Windows class table above, including "not classified" for a Windows 11
     record with no build.
+15. Rules in code, grouping in queries, with a bound of 5,000 groups a query.
+16. Weak and SHA-1 are separate marks, not exclusive classes as in the hand run.
+17. The existing Tenable host-list tool's first-character defect is fixed here.
