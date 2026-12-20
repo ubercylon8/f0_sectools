@@ -28,6 +28,46 @@ The Entra work of the same day measured the principle: when the tool computes th
 number, both deciding models report it right in ten runs of ten; a page of rows
 gives a different number.
 
+## What already exists in the Microsoft ecosystem
+
+Checked on 2026-12-19 against Microsoft's documentation and security blog.
+
+- **Microsoft's stated position** (security blog, 16 April 2026, "Building your
+  cryptographic inventory"): cryptography posture management "is not a single
+  product". It names four domains (code, storage, network, runtime) and the
+  products that hold signals for each: Defender Vulnerability Management
+  (certificates on devices, cryptographic libraries), Defender for Endpoint
+  network protection (encrypted sessions), Defender for Cloud (exposed keys,
+  repositories), Azure Key Vault (keys and certificates held in Azure), Azure
+  Firewall and Network Watcher (encrypted traffic), GitHub Advanced Security with
+  CodeQL (algorithms in source code), and Sentinel to bring them together. For
+  more, it points to partner products (Keyfactor, Forescout, Entrust, ISARA).
+- **Announced on 18 December 2026:** in early 2027 Microsoft will add "secure
+  cryptography and PQC Readiness Initiatives" to Security Exposure Management,
+  bringing those signals into one cryptographic inventory, with a roadmap update
+  due in late January 2027. Nothing is available yet and no API is described.
+- **Licensing and reach of what this design reads.** The certificate inventory
+  (and its `DeviceTvmCertificateInfo` table, a preview) needs the Defender
+  Vulnerability Management add-on or standalone plan, or Defender for Servers
+  Plan 2. It holds only certificates in the local-machine store of Windows
+  devices. The software inventory is in the core plan.
+- **Other Microsoft sources not used here:** Defender External Attack Surface
+  Management (certificates on internet-facing sites, a separate paid product),
+  Intune's device query (certificates of one device at a time), Key Vault.
+
+What this means for the design:
+
+- Nothing available today gives a model one answer; the hand run of 2026-12-07 is
+  still the state of the art for this operator. The design stands.
+- Microsoft's own inventory will overlap the Defender half within months and will
+  not cover Tenable. The Defender tool is therefore kept small and replaceable:
+  three views, no growth into Key Vault, external sites or source code. When the
+  Exposure Management initiative ships with a way to read it, the Defender half is
+  reviewed against it.
+- The skill names coverage in Microsoft's four domains: this inventory covers
+  storage (certificates on Windows devices), runtime (OpenSSL, operating-system
+  builds) and network (what Tenable scans); it does not cover code.
+
 ## Goals
 
 - Two read tools that return the inventory as counts computed over everything the
@@ -107,24 +147,33 @@ required): one that summarises, one that lists.
 ### `view="certificates"`
 
 Source: `DeviceTvmCertificateInfo` (a preview table; `KeySize` and
-`ExpirationDate` are strings and are converted in the query).
+`ExpirationDate` are strings and are converted in the query). It needs the
+vulnerability-management add-on and holds only the local-machine store of Windows
+devices; the summary says so in one evidence line (`scope`).
 
-A certificate is **self-signed** when its subject equals its issuer, otherwise
-**issued**. Counts are of distinct certificates (by thumbprint) unless they say
+A certificate is **self-signed** when its subject equals its issuer (the two
+dynamic columns compared as text, as the hand run did), otherwise **issued**. Counts are of distinct certificates (by thumbprint) unless they say
 records or devices.
 
 Summary evidence:
 
 - `devices_reporting`, `certificate_records`, `distinct_certificates`
 - `self_signed`, `issued`
-- of the issued: `issued_weak` (an MD2/MD4/MD5 signature, or an RSA key under
-  2048 bits), `issued_sha1`, `issued_expired`, `issued_valid_past_2030`,
+- of the issued: `issued_weak` (an MD2/MD4/MD5 signature, or a short RSA key), `issued_sha1`, `issued_expired`, `issued_valid_past_2030`,
   `issued_valid_past_2035`
 - of the self-signed: `self_signed_weak`, `self_signed_sha1`
 - `post_quantum_signatures`: certificates whose signature algorithm names ML-DSA
   or SLH-DSA (expected to be zero; it is the number that will move)
 - `algorithm_1` … `algorithm_5`: the commonest signature algorithm and key size
   among issued certificates, as "name size: count"
+
+**A short RSA key.** The table has a key size and no key-algorithm column, and the
+signature algorithm describes the issuer's key. A bare "under 2048" would count
+every elliptic-curve certificate (256, 384 or 521 bits) as weak; the hand run made
+that mistake. The rule: a key is short when its size is under 2048 and is not one
+of the elliptic-curve sizes 256, 384 and 521. Elliptic-curve certificates are
+counted on their own line, `issued_elliptic_curve`. The probe (see Live check)
+lists the distinct sizes and algorithm names before this rule is fixed in code.
 
 The 2030 and 2035 lines are NIST's transition dates for today's public-key
 algorithms (NIST IR 8547: deprecated after 2030, disallowed after 2035). The
@@ -149,8 +198,12 @@ and `platform_1` … `platform_5` as "OS platform: devices with OpenSSL, of them
 with 1.x".
 
 Rows: one per product folder that holds a 1.x copy, most devices first, with
-devices and files. The folder is the first one or two path segments under the
-program directories, so the row names the product that ships the copy.
+devices and files, on every operating system. The folder is taken as the hand run
+took it: on Windows the first one or two segments under Program Files, Program
+Files (x86) or ProgramData, else the first two segments of the path; elsewhere the
+first two segments. So the row names the product that ships the copy.
+
+OpenSSL is the software named `openssl` or `openssl_for_linux` in the inventory.
 
 ### `view="platforms"`
 
@@ -186,8 +239,11 @@ devices and internet-facing devices.
 
 `get_cryptography_exposure(max_age_days=30, limit=25)` in `tenable-mcp`.
 
-- `max_age_days`: a host counts only when Tenable last saw it within this many
-  days, 1 to 365, default 30.
+- `max_age_days`: a host counts for a check only when that check was last seen on
+  it within this many days, 1 to 365, default 30. The date is the one the plugin's
+  own list carries for the host, so a host can be fresh for one check and stale
+  for another; a result Tenable marks fixed does not count. The probe confirms
+  which date the list carries and whether fixed results appear in it.
 - `limit`: rows after the summary, 1 to 100, default 25.
 
 A fixed table of checks, each a Tenable plugin whose host list the tool reads in
@@ -220,6 +276,13 @@ naming the checks it fails and when it was last seen.
 
 Seven requests a call, one after another.
 
+**A list that is not complete.** The per-plugin list is recorded as capped (5,000
+hosts, 450 days) in the design of 2026-07-14. When a list comes back at the cap,
+its count reads "at least N", and any count worked out from it by comparing lists
+(`tls12_without_tls13`, `hosts_with_any_weak`, `hosts_with_tls`) reads "not
+computed: the <check> list is cut", because a difference of cut lists is wrong.
+The tool does not fall back to another API.
+
 ## The skill
 
 `skills/cross-platform/cryptography-inventory/SKILL.md`. Four calls: the three
@@ -239,9 +302,12 @@ As for the Entra tools, on the two deciding local models:
   without the two tools, with them, with neutral tools in their places. New tasks
   for each tool and confusers on both sides (a plugin's affected hosts; a hunt for
   a process; expiring certificates as an incident question).
-- **Rule for the ninth Defender tool:** if the other Defender tasks score worse
-  with the new tool than with a neutral one, the Defender half moves to approach C
-  before merge.
+- **Rule for the ninth Defender tool,** fixed before the first run, as for the
+  agents server: a Defender task that loses more than one run of three against the
+  neutral condition counts against the tool. The tool's description may be revised
+  once and measured again. If a task still loses more than one run, work stops and
+  goes back to the operator; approach C is not designed here and is not built
+  without a design.
 - **Answers**, ten runs a cell, one scenario over an invented payload, with facts
   the rows cannot give (issued certificates that are weak; devices with an OpenSSL
   1.x copy; hosts offering TLS 1.2 without 1.3). A fact under 80% right or over
@@ -249,15 +315,22 @@ As for the Entra tools, on the two deciding local models:
 
 ## Live check
 
-One read-only run against the operator's tenant, on a fresh go-ahead, with a smoke
-script that prints shapes only (no title, name or figure), for each view and for
-the Tenable tool. It must confirm: the three Defender tables answer; the string
-columns convert; the per-plugin lists are complete and carry `last_seen`.
+Two contacts with the operator's platforms, both read-only, each on its own
+go-ahead, both printing shapes only (no title, host name, account name or count).
+
+1. **A probe before the mocks are written.** The design rests on a preview table
+   with string columns, a beta evidence table and a list shape whose code comment
+   still says live validation is pending. The probe reports: whether each Defender
+   table answers; the column types; the distinct signature-algorithm names and key
+   sizes (configuration values, not tenant data); whether a plugin list carries a
+   date per host, which date, whether fixed results appear, and whether any list
+   is at the cap.
+2. **A smoke run of the finished tools,** as for the Entra tools.
 
 ## Left to the builder
 
-- The exact KQL, starting from the hand run's queries (kept outside the
-  repository; their results are tenant data and stay there).
+- The exact KQL. The hand run's rules that matter are written into this document;
+  its queries stay outside the repository with their results.
 - How the query helper is shared with `run_hunting_query` without changing that
   tool's output.
 - Entity kinds for rows that are not a host (an issuer, a product folder, a
@@ -273,4 +346,9 @@ columns convert; the per-plugin lists are complete and carry `last_seen`.
 4. OpenSSL only.
 5. A host is fresh within 30 days by default.
 6. The skill sits under `cross-platform/` and is named `cryptography-inventory`.
-7. The fallback to approach C is decided by the routing measurement, not by taste.
+7. A routing loss sends the work back to the operator; approach C is not built
+   without its own design.
+8. Build now and keep the Defender half small, with Microsoft's own inventory
+   announced for early 2027.
+9. A cut Tenable list makes the compared counts "not computed", with no second API.
+10. The short-key rule leaves elliptic-curve sizes out, pending the probe.
