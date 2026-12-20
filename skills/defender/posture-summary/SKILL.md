@@ -26,9 +26,14 @@ Base tool names (runtime may prefix — see the Defender server README):
 1. Call `get_secure_score` for the current Microsoft Secure Score (current/max
    and percentage).
 2. Call `list_incidents` with `severity_min: medium` to gather open incidents.
-   It already excludes resolved and redirected ones, so the count it returns is
-   the open count — do not filter it again by status.
-3. Aggregate: count incidents by **severity**; identify the top 2–3 by impact.
+   It already excludes resolved and redirected ones — do not filter it again by
+   status.
+3. Take the counts from the **summary** finding that leads the result:
+   `incidents_total` and `incidents_high`, `incidents_medium`, `incidents_low`,
+   `incidents_informational`. They count every open incident, whatever the
+   floor. Never count the rows: they are one page at the floor you asked for.
+   A count that reads `not read` is unknown; say so, do not guess it. Then
+   identify the top 2–3 incidents by impact from the rows.
 4. Produce a brief rollup:
    - **Posture:** Secure Score X% (and what that band implies).
    - **Open incidents:** N total — breakdown by severity.
@@ -51,8 +56,11 @@ Base tool names (runtime may prefix — see the Defender server README):
   `severity_min` before reporting nothing.
 - A high Secure Score does not mean "no open incidents"; report both.
 - Numbers must match tool output exactly; do not round misleadingly.
+- Defender has no critical severity. A row marked `critical` is a high-severity
+  incident with more than three alerts; the summary counts it under high, so do
+  not add a separate critical count to the high one.
 
 ## Verification
 
-Each number in the summary maps to a `get_secure_score` or `list_incidents`
-finding. The "top risks" are real incidents, named from their `title`.
+Each number in the summary maps to the `get_secure_score` finding or a field of
+the `list_incidents` summary finding. The "top risks" are real incidents, named from their `title`.

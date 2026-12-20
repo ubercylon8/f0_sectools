@@ -38,8 +38,13 @@ Base tool names (your runtime may prefix them — Hermes uses
    are the `hosts` and `accounts` evidence of the incident finding. Do not
    take an incident's alerts from `list_alerts`: that list is tenant-wide and
    does not say which incident an alert belongs to.
-   Note each alert's **title**, **category**, and **MITRE techniques**
-   (the `references` of type `mitre`).
+   The incident's MITRE techniques are the `techniques` evidence of the
+   incident finding: it covers every alert, including alerts beyond those
+   shown. The ids to act on are `host_ids` (each host with its Defender device
+   id, the id `isolate_host` takes) and `account_ids` (each account with its
+   Entra object id, which `get_user_risk` accepts). An account marked
+   `(account name, no sign-in name)` has no sign-in name; use its object id.
+   Note each alert's **title** and **category**.
 4. Build a tight summary per incident: *what happened → affected entity →
    evidence → MITRE TTPs → current status.*
 5. State a recommended next action (e.g. "investigate in the Defender portal",
@@ -50,7 +55,8 @@ Base tool names (your runtime may prefix them — Hermes uses
 
 - Call **one tool at a time**, wait for the result, then decide the next step.
 - Report **only** what the tools return. Never invent incident IDs, alert
-  titles, severities, or counts.
+  titles, severities, counts, device ids or object ids. A host or account whose
+  id reads `no device id` or `no object id` has none; say so.
 - If a tool returns a `posture` finding saying a permission is missing or the
   platform is rate-limited, relay that to the user — do **not** retry blindly.
 

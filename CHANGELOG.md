@@ -162,6 +162,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Scenarios that only use `attribution:` are sent and scored exactly as before.
 
 ### Changed
+- **Defender: incident counts by severity, and an incident's techniques and exact keys**
+  (no new tool; argument schemas unchanged).
+  - **`list_incidents`** now leads with a summary from Defender's own counts: open
+    incidents in total and by severity (`incidents_total`, `incidents_high`,
+    `incidents_medium`, `incidents_low`, `incidents_informational`,
+    `incidents_other_severity`), whatever `severity_min` and `limit` the rows were
+    asked with (`state="all"` counts closed ones too). A count that cannot be read
+    reads `not read` with the HTTP status or `timeout`, never zero, and the rows still
+    return. Defender has no critical severity; the summary says that a row marked
+    critical (a high-severity incident with more than three alerts) is counted under
+    high. The call makes five more small requests than before.
+  - **`get_incident`**'s incident finding adds `techniques` (the MITRE ids of every
+    alert, including alerts beyond the 25 shown, also as `mitre` references),
+    `host_ids` (each host with its Defender device id, the id `isolate_host` takes) and
+    `account_ids` (each account with its Entra object id, which `get_user_risk`
+    accepts). A host with no DNS name is now named by its host name instead of being
+    left out, and an account with no sign-in name is marked
+    `(account name, no sign-in name)`.
+  - `scripts/live_smoke_defender.py --incident-shape` prints the kind of value in each
+    summary field and yes/no answers, with no title, name, id or figure from the tenant.
 - **Intune: the compliance summary counts unencrypted and stale devices, and the stale
   list is worst first** (no new tool; argument schemas unchanged).
   - **`get_compliance_summary`** now also reads the device list (up to 10,000 devices)

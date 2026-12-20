@@ -21,6 +21,8 @@ Used by skills: [`roll-up-ciso-risk`](../../../skills/cross-platform/ciso-risk-r
 
 List unresolved Defender XDR incidents (correlated alert groups), newest first.
 
+Leads with a summary: how many incidents there are in total and per severity, from
+Defender's own counts, whatever severity_min and limit are.
 severity_min: one of info|low|medium|high|critical. limit: max incidents.
 Defaults to state="open" — excludes resolved incidents and ones redirected
 into another incident, which Defender retains indefinitely and which are
@@ -42,7 +44,7 @@ Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platfor
 
 Get ONE Defender incident with the alerts that belong to it, plus the hosts and accounts those alerts name.
 
-Use after list_incidents, with an incident id it returned, to triage or explain that incident. This is the only tool that says which alerts, hosts and accounts belong to an incident; list_alerts does not. incident_id: the id from a list_incidents finding. Read-only.
+Use after list_incidents, with an incident id it returned, to triage or explain that incident. This is the only tool that says which alerts, hosts and accounts belong to an incident; list_alerts does not. It also gives the incident's MITRE techniques, each host's device id and each account's Entra object id. incident_id: the id from a list_incidents finding. Read-only.
 
 | Parameter | Type | Default |
 |---|---|---|
@@ -149,7 +151,7 @@ confirmation_token. Requires DEFENDER_ALLOW_WRITE=true.
 | `comment` | `string` | *(required)* |
 | `confirmation_token` | `string` | `""` |
 
-Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md)
+Used by skills: [`triage-incident-cross-platform`](../../../skills/cross-platform/triage-incident-cross-platform/SKILL.md), [`triage-defender-incident`](../../../skills/defender/triage-incident/SKILL.md)
 
 ## `release_host` 🔒 *(gated write)*
 

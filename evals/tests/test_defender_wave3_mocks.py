@@ -207,3 +207,61 @@ def test_before_incident_shows_no_ids_and_misses_two_techniques():
     for technique in ("T1566.001", "T1204.002"):
         assert technique not in text
     assert "lab-07" not in text                               # the host with no DNS name
+
+
+# ---- the "after" scenarios: mocks equal what the tools return today ----
+
+import pytest  # noqa: E402
+from f0_defender_mcp import tools  # noqa: E402
+from f0_sectools_core.paging import is_row  # noqa: E402
+
+COUNTS = "defender-incident-counts.yaml"
+KEYS = "defender-incident-keys.yaml"
+
+
+async def _today(tool: str, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+    fn = getattr(tools, tool)
+    found = dump(await fn(FakeDefender(payload()), *args, **kwargs))
+    return [concise(Finding.model_validate(d).model_dump(mode="json")) for d in found]
+
+
+@pytest.mark.parametrize("scenario", [COUNTS, KEYS])
+@pytest.mark.parametrize("floor", ["info", "low", "medium", "high", "critical"])
+async def test_after_incident_lists_are_what_the_tool_returns_today(scenario, floor):
+    assert _mock(scenario, "list_incidents", floor) == await _today(
+        "list_incidents", severity_min=floor)
+
+
+@pytest.mark.parametrize("scenario", [COUNTS, KEYS])
+async def test_after_incident_and_score_are_what_the_tools_return_today(scenario):
+    assert _mock(scenario, "get_incident", INCIDENT) == await _today("get_incident", INCIDENT)
+    assert _mock(scenario, "get_secure_score") == await _today("get_secure_score")
+
+
+@pytest.mark.parametrize("after,before", [(COUNTS, COUNTS_BEFORE), (KEYS, KEYS_BEFORE)])
+def test_after_scenarios_keep_the_before_question(after, before):
+    a, b = _raw(after), _raw(before)
+    assert (a["skill"], a["task"], a["facts"]) == (b["skill"], b["task"], b["facts"])
+
+
+@pytest.mark.parametrize("floor", ["info", "medium", "high", "critical"])
+async def test_summary_today_gives_the_counts_whatever_the_floor(floor):
+    summary = (await _today("list_incidents", severity_min=floor))[0]
+    facts = _raw(COUNTS)["facts"]
+    assert _ev(summary, "incidents_total") == str(facts["OPEN_TOTAL"]["expect"])
+    assert _ev(summary, "incidents_high") == str(facts["OPEN_HIGH"]["expect"])
+    assert _ev(summary, "incidents_medium") == str(facts["OPEN_MEDIUM"]["expect"])
+    rows = [f for f in await _today("list_incidents", severity_min=floor) if is_row(f)]
+    assert len(rows) <= 25
+
+
+async def test_incident_today_gives_every_technique_and_every_id():
+    head = (await _today("get_incident", INCIDENT))[0]
+    facts = _raw(KEYS)["facts"]
+    assert set(_ev(head, "techniques").split(", ")) == set(facts["TECHNIQUES"]["expect"])
+    pairs = [p.rsplit(": ", 1)[1] for p in _ev(head, "host_ids").split(", ")]
+    assert set(pairs) == set(facts["DEVICE_IDS"]["expect"])
+    pairs = [p.rsplit(": ", 1)[1] for p in _ev(head, "account_ids").split(", ")]
+    assert set(pairs) == set(facts["ACCOUNT_IDS"]["expect"])
+    assert "svc-backup (account name, no sign-in name)" in _ev(head, "accounts")
+    assert "lab-07" in _ev(head, "hosts")
