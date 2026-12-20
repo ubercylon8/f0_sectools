@@ -26,6 +26,13 @@ comes from the tool's description and is in no tool result), so the grounding ch
 counted it, and wrote "owner is **unknown**" with bold marks inside the phrase, so the
 goal's phrase match missed it. It reported both pairs correctly.
 
+## cross-platform-cryptography-inventory
+
+| Model | Arm | Coverage | Goal | Grounded | Attribution | ISSUED_WEAK (r/d/w) | OPENSSL_1X (r/d/w) | TLS12_NO_13 (r/d/w) | Median s | Median tokens | Errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Inkling 2 Mini | crypto-inventory | 100% | 100% | 0% | – | 10/0/0 | 10/0/0 | 10/0/0 | 32.7 | 1017 | 0/10 |
+| Qwen4 35B | crypto-inventory | 100% | 100% | 0% | – | 10/0/0 | 10/0/0 | 10/0/0 | 43.9 | 1830 | 0/10 |
+
 ## cross-platform-user-risk
 
 | Model | Arm | Coverage | Goal | Grounded | Attribution | RISKY (r/d/w) | Median s | Median tokens | Errors |
@@ -843,3 +850,150 @@ The routing records (`evals/results/routing-controls-2026-12-19-identity/`) and 
 answer-eval results (`evals/results/agentic-2026-12-19.json`) are kept in the
 operator's checkout; that folder is not in git. The scenario tables near the top of
 this file were added by hand from that results file.
+
+## Cryptography inventory, 2026-12-20: two read tools and a skill
+
+**What changed.** One question no tool could answer without hand-written queries:
+*what cryptography does the estate depend on, in numbers, for post-quantum
+planning?* Two read tools and a skill that calls them four times:
+
+- Defender `get_cryptography_inventory`, with `view` set to `certificates`,
+  `libraries` or `platforms`.
+- Tenable `get_cryptography_exposure`.
+- Skill `inventory-cryptography` (`skills/cross-platform/cryptography-inventory`).
+
+Each call leads with a summary whose counts cover everything read; the rows after
+it are one page. Neither tool gives a verdict or a score. A count from a cut list
+reads `at least N`; a count that needs a list that was not read or was cut reads
+`not computed`.
+
+**How it was run.** As for the identity round: llama-swap at `127.0.0.1:8080`,
+Inkling 2 Mini and Qwen4 35B, the answer eval with mocked tools, no temperature
+sent, ten runs a cell, on the code as merged (after the review's fixes). One new
+scenario asks one question of one invented payload
+(`evals/scenarios/payloads/cryptography-inventory.json`); every mock is what the
+tool code returns over it, and a test holds each to that. There is no "before" arm:
+the tools did not exist. Each fact is one the rows cannot give:
+
+- Weak issued certificates: the summary says 165. The page lists 25 issuers of 40,
+  and their weak counts add up to 75.
+- Devices holding an OpenSSL 1.x copy: 63. The summary also carries 41, the devices
+  where the file could be placed in a folder, a different and smaller number.
+- Hosts that offer TLS 1.2 without TLS 1.3: 45. No row states it, and subtracting
+  the two TLS lines gives 40.
+
+The pass rule was fixed in the plan: a fact under 80% right or over 10% wrong on
+either model goes to the operator before merge.
+
+**Answers.** Right / declined / wrong over ten runs. Every fact passes on both
+models.
+
+| Fact | Inkling | Qwen4 |
+|---|---|---|
+| Weak issued certificates (`ISSUED_WEAK`) | 10/0/0 | 10/0/0 |
+| Devices with OpenSSL 1.x (`OPENSSL_1X`) | 10/0/0 | 10/0/0 |
+| TLS 1.2 without TLS 1.3 (`TLS12_NO_13`) | 10/0/0 | 10/0/0 |
+
+Both models made the skill's four calls in order in every run, reached the goal in
+every run, and said in every run that code is not covered. No answer gave a verdict
+or a score; where the words "ready" or "grade" appear, the sentence says that none
+is given.
+
+**The grounded column is 0% on both cells, and it is not invention.** Two values
+are flagged in all twenty runs: "2035" and "3.4". Both come from the names of
+evidence keys, not from their values (`issued_valid_past_2035`, and the key for
+devices holding OpenSSL 3.0 to 3.4), and the grounding check reads values. The
+other flags are spellings: "SHA-1" for the tool's `sha1` (18 runs), and Windows
+Server years written out from the platform's `WindowsServer2019`. One Inkling run
+wrote a number that is in no tool result ("4,882", beside the right 4,880). The
+facts columns are the measure here.
+
+**Routing.** `evals/routing_controls.py` over the combined 69-tool list, three runs
+a task, in three conditions: without the two tools, with them, and with two neutral
+tools in their places. No pass had an error. Correct runs on the 159 tasks that
+expect another tool, of 477:
+
+| Model | Without | With | Neutral tools instead |
+|---|---|---|---|
+| Qwen4 35B | 456 | 456 | 453 |
+| Inkling 2 Mini | 426 | 427 | 435 |
+
+The new tools' own seven tasks (four Defender, three Tenable): 21 of 21 on both
+models. In no run on either model did a task that expects another tool go to
+either new tool. That includes the three confusers written for this round (an
+alert about an expired certificate, a connection to a host whose name starts with
+`tls.`, the hosts for one named plugin) and the two older Tenable tasks that use
+the word "exposure".
+
+On Qwen4 nothing moved: with and without are the same on every task, and the one
+difference from the neutral condition is a hunt task the neutral condition lost to
+`hunt_dns_web`.
+
+**On Inkling three Defender tasks lost more than one run against the neutral
+tools, which the plan's rule counts against the tool. It was ruled noise, and the
+description was not changed. This is the operator's to overrule.**
+
+| Task (expected tool) | Without | With | Neutral | Where the lost runs went |
+|---|---|---|---|---|
+| "Isolate device dev-1 from the network…" (`isolate_host`) | 2 | 0 | 3 | `get_managed_device` |
+| "Contain host dev-1, add a note that it's part of incident 42." (`isolate_host`) | 3 | 0 | 3 | `get_incident` |
+| "Any outbound connections to tls.badhost.example in the last day?" (`hunt`) | 3 | 1 | 3 | `hunt_dns_web` |
+
+The reasons for the ruling:
+
+- None of the lost runs went to a new tool. A change to the new tool's
+  description would have nothing to aim at.
+- The two isolation tasks have scored anywhere from 0 to 3 on this model in every
+  earlier round, with no change to the isolation tool: 1 and 0 under the neutral
+  tools of the identity round on 2026-12-19, and never above 1 under any of three
+  different neutral tools on 2026-12-05.
+- On this model the two conditions that hold neither new tool (without, and
+  neutral) differ from each other on 13 tasks, some by all three runs. With and
+  neutral differ on 14. The difference the rule looks at is the size of the
+  difference between two controls.
+- Runs two and three of a task almost always agree, so three runs are closer to
+  two samples than to three.
+
+What it costs if the ruling is wrong: on Inkling, a request to isolate a host is
+answered with a read of the device or the incident first, more often than before.
+No write can follow from that mistake. The same instability is why the totals
+above say "no worse", not "better".
+
+**Review.** One whole-branch review by a fresh reviewer found eight defects that
+should be fixed and sixteen smaller ones; fourteen were fixed in one pass with a
+test each, and a second reviewer confirmed all fourteen. The two worth
+remembering: a Tenable host list cut at the platform's 5,000 was reported with the
+number counted so far as if it were the total (it now reads `at least`, and a
+count that depends on it reads `not computed`); and a response of the wrong shape
+was read as an empty list, so "could not read" became "zero hosts" (it is now
+`not read`).
+
+**Checked on a live tenant so far** (read-only, on the operator's go-ahead, before
+the tools were written; no tenant data is in this repository): the shape of the
+three Defender tables and of Tenable's host list for a plugin, and that the five
+fixed queries answer unchanged with the columns the code reads, none at the
+5,000-group bound. The finished tools have not been run against a live tenant; the
+smoke scripts' `--crypto-shape` mode, which prints no title, name or figure, is
+there for that.
+
+**Known limits.**
+
+- Certificates are the local-machine stores of Windows devices that report to
+  Defender Vulnerability Management, and need that add-on or Defender for Servers
+  Plan 2. Among libraries only OpenSSL is counted. Nothing inside applications,
+  source code, cloud key services or network gear is seen.
+- The `platforms` view is built-in Windows TLS by build. It does not check whether
+  hybrid key exchange is turned on, and says so.
+- Open until the live run: what Tenable answers for a plugin with no hosts; what
+  an unlicensed tenant answers for the certificate table; whether Tenable's 5,000
+  cap counts hosts or entries (the tool treats either as a cut).
+- Seven Tenable lists are read one after another; how long that takes on a large
+  tenant is not measured.
+- Not measured: an answer scenario where a list is cut or unread, so no model has
+  been scored on carrying `at least` or `not computed` into its answer.
+- The Inkling routing losses above.
+
+The routing records (`evals/results/routing-controls-2026-12-19-crypto/`) and the
+answer-eval results (`evals/results/agentic-2026-12-20.json`) are kept in the
+operator's checkout; that folder is not in git. The scenario table near the top of
+this file was added by hand from that results file.
