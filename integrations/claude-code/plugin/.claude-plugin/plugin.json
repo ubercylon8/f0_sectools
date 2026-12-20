@@ -1,0 +1,6 @@
+{
+  "name": "f0-sectools",
+  "version": "0.3.0",
+  "description": "f0_sectools read-only security tools and skills for one Claude Code session, in cloud mode (every tool result logged locally, gated writes refused). Load with integrations/claude-code/claude-f0.",
+  "license": "Apache-2.0"
+}

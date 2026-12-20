@@ -1,0 +1,112 @@
+{
+  "mcpServers": {
+    "f0-defender": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-defender-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    },
+    "f0-entra": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-entra-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    },
+    "f0-agents": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-agents-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    },
+    "f0-limacharlie": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-limacharlie-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    },
+    "f0-projectachilles": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-projectachilles-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    },
+    "f0-intune": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-intune-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    },
+    "f0-tenable": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-tenable-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    },
+    "f0-purview": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-purview-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    },
+    "f0-sentinel": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}/../../..",
+        "f0-sentinel-mcp"
+      ],
+      "env": {
+        "F0_MODEL_BOUNDARY": "cloud"
+      }
+    }
+  }
+}

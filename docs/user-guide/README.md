@@ -28,7 +28,8 @@ gated actions and the AI-agent inventory) are live-validated today — see the s
    - **[LM Studio](runtimes/lm-studio.md)** — turnkey desktop app (model + MCP +
      chat).
    - **[Open WebUI](runtimes/open-webui.md)** — web UI (needs the `mcpo` bridge).
-   - **[Claude Code](runtimes/claude-code.md)** — terminal agent (skills + MCP).
+   - **[Claude Code](runtimes/claude-code.md)** — terminal agent (skills + MCP);
+     `claude-f0` switches f0_sectools on for one session.
    - **[pi](runtimes/pi.md)** — minimal terminal harness (skills + personas; MCP
      via the `pi-mcp-extension` bridge).
    - **[opencode](runtimes/opencode.md)** — terminal agent (native MCP + native
