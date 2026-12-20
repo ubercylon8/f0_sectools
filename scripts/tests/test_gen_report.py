@@ -795,3 +795,29 @@ def test_privileged_roles_tile_reads_ten_of_total_and_the_summary_is_not_a_row(m
     assert tile.value == "10/45"
     assert len(findings) == 10 and meta.findings_count == 10
     assert all(not f.title.startswith("Role assignments:") for f in findings)
+
+
+def test_defender_incident_summary_is_never_a_report_row(monkeypatch):
+    # list_incidents leads with a summary of ALL open incidents (not the window's); the
+    # report's incidents group keeps its rows and cut note, and never shows or counts it.
+    from datetime import UTC, datetime
+    from unittest.mock import AsyncMock, patch
+
+    from f0_sectools_core.paging import is_row, more_available_finding, summary_finding
+
+    for k in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET"):
+        monkeypatch.setenv(f"DEFENDER_{k}", "x")
+    now = datetime.now(UTC).isoformat()
+    rows = [Finding(source="defender", finding_type=FindingType.incident, severity=Severity.high,
+                    title=f"Incident {i}", observed_at=now) for i in range(3)]
+    summary = summary_finding("defender", "Open Defender incidents: 47 (high 14, ...)", [])
+    fake = [summary, *rows, more_available_finding("defender", shown=3, total=35)]
+
+    with patch("f0_defender_mcp.tools.list_incidents", AsyncMock(return_value=fake)):
+        group, findings, note = asyncio.run(
+            report_gather._run_group("incidents", report_gather._defender_incidents, 168))
+
+    assert [f.title for f in findings] == ["Incident 0", "Incident 1", "Incident 2"]
+    assert all(is_row(f) for f in findings)
+    assert note is not None and "Showing 3" in note.title
+    assert "47" not in note.title

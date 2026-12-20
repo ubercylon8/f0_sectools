@@ -24,6 +24,12 @@ GRAPH = "https://graph.microsoft.com/v1.0"
 SEC = "https://api.security.microsoft.com/api"
 
 
+def _no_summary(findings):
+    """The findings without list_incidents' leading summary (rows and notes stay)."""
+    return [f for f in findings if not (
+        f.evidence and f.evidence[0].key == "part" and f.evidence[0].value == "summary")]
+
+
 def _token(router):
     router.post(TOKEN_URL).mock(
         return_value=httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
@@ -67,7 +73,7 @@ async def test_list_incidents_maps_to_findings():
             )
         )
         async with GraphClient(CFG) as gc:
-            findings = await list_incidents(gc)
+            findings = _no_summary(await list_incidents(gc))
     assert findings[0].finding_type.value == "incident"
     assert "Multi-stage incident" in findings[0].title
     # 4 alerts on a high incident escalates to critical
@@ -314,6 +320,9 @@ async def test_list_incidents_single_page_not_paginated():
         _token(router)
         page2 = router.get(GRAPH + "/security/incidents", params={"$skiptoken": "x"}).mock(
             return_value=httpx.Response(200, json={"value": [{"id": "999", "severity": "high"}]})
+        )
+        router.get(GRAPH + "/security/incidents", params={"$top": "1"}).mock(
+            return_value=httpx.Response(200, json={"value": [], "@odata.count": 1})
         )
         router.get(GRAPH + "/security/incidents", params={"$top": "25"}).mock(
             return_value=httpx.Response(
@@ -566,13 +575,14 @@ async def test_severity_and_category_enums_closed():
 
 
 def _captured_params(router, path: str) -> dict[str, str]:
-    """Query params the tool actually sent to Graph, for the last call to `path`.
+    """Query params the tool actually sent to Graph, for the last page request to `path`.
 
+    list_incidents also sends count requests for its summary ($select=id); those are skipped.
     Must be called INSIDE the respx.mock block — the context manager clears
     router.calls on exit.
     """
     for call in reversed(router.calls):
-        if path in str(call.request.url):
+        if path in str(call.request.url) and call.request.url.params.get("$select") != "id":
             return dict(call.request.url.params)
     raise AssertionError(f"no request captured for {path}")
 
@@ -584,7 +594,7 @@ async def _call(router, path, tool, body=None, **kwargs):
         return_value=httpx.Response(200, json=body if body is not None else {"value": []})
     )
     async with GraphClient(CFG) as gc:
-        findings = await tool(gc, **kwargs)
+        findings = _no_summary(await tool(gc, **kwargs))
     return findings, _captured_params(router, path)
 
 
@@ -1071,3 +1081,307 @@ async def test_isolate_host_cloud_with_flag_off_gives_the_cloud_refusal(tmp_path
     assert len(findings) == 1
     assert "refused while tool results go to a hosted model" in findings[0].title
     assert "ALLOW_WRITE" not in findings[0].recommended_action.summary
+
+
+# ── Phase 3 wave 3: incident counts by severity, exact keys on an incident ──────
+
+from f0_sectools_core.auth.graph import GraphError  # noqa: E402
+from f0_sectools_core.paging import is_row  # noqa: E402
+
+_SEV_OF = {"high": 14, "medium": 21, "low": 9, "informational": 3}
+
+
+class _CountingGraph:
+    """Answers the page request with `rows`, and a count request ($top=1) with the
+    number for its severity clause; `fail` maps a severity (or "total") to an error."""
+
+    def __init__(self, rows=None, fail=None, no_count=()):
+        self.rows = rows if rows is not None else [
+            {"id": str(i), "displayName": "x", "severity": "medium", "status": "active",
+             "createdDateTime": f"2026-12-0{1 + i % 9}T00:00:00Z", "alerts": []}
+            for i in range(30)]
+        self.fail = fail or {}
+        self.no_count = set(no_count)
+        self.calls = []
+
+    async def get(self, path, params=None):
+        params = dict(params or {})
+        self.calls.append((path, params))
+        if params.get("$top") != 1:
+            page = {"value": self.rows[: params["$top"]], "@odata.count": len(self.rows)}
+            if len(self.rows) > params["$top"]:
+                page["@odata.nextLink"] = "next"
+            return page
+        flt = params.get("$filter", "")
+        sev = next((s for s in _SEV_OF if f"severity eq '{s}'" in flt), "total")
+        if sev in self.fail:
+            raise self.fail[sev]
+        if sev in self.no_count:
+            return {"value": []}
+        n = sum(_SEV_OF.values()) if sev == "total" else _SEV_OF[sev]
+        return {"value": [{"id": "1"}], "@odata.count": n}
+
+
+def _count_calls(gc):
+    return [p for _, p in gc.calls if p.get("$top") == 1]
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_leads_with_counts_by_severity_from_the_server():
+    f = await list_incidents(_CountingGraph())
+    assert not is_row(f[0])
+    ev = _ev(f[0])
+    assert (ev["incidents_total"], ev["incidents_high"], ev["incidents_medium"],
+            ev["incidents_low"], ev["incidents_informational"],
+            ev["incidents_other_severity"]) == ("47", "14", "21", "9", "3", "0")
+    assert ev["incidents_scope"] == "open"
+    assert f[0].title == "Open Defender incidents: 47 (high 14, medium 21, low 9, informational 3)"
+    assert "critical" in ev["severity_note"] and "high" in ev["severity_note"]
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_counts_ignore_severity_min_and_limit():
+    gc = _CountingGraph()
+    f = await list_incidents(gc, severity_min="high", limit=5)
+    ev = _ev(f[0])
+    assert (ev["incidents_total"], ev["incidents_medium"]) == ("47", "21")
+    assert ev["rows_severity_floor"] == "high"
+    assert len([x for x in f if is_row(x)]) <= 5        # the summary is not one of the 5
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_count_requests_carry_the_state_and_one_severity():
+    gc = _CountingGraph()
+    await list_incidents(gc)
+    counts = _count_calls(gc)
+    assert len(counts) == 5
+    for p in counts:
+        assert p["$count"] == "true" and p["$select"] == "id"
+        assert "status ne 'resolved'" in p["$filter"] and "status ne 'redirected'" in p["$filter"]
+        assert "$expand" not in p and "$orderby" not in p
+    severities = sorted(s for p in counts for s in _SEV_OF if f"severity eq '{s}'" in p["$filter"])
+    assert severities == sorted(_SEV_OF)
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_state_all_counts_everything_and_says_so():
+    gc = _CountingGraph()
+    f = await list_incidents(gc, state="all")
+    assert all("status" not in p.get("$filter", "") for p in _count_calls(gc))
+    assert _ev(f[0])["incidents_scope"] == "open and closed"
+    assert f[0].title.startswith("Defender incidents, open and closed: 47")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [GraphError(503, "unavailable"),
+                                   httpx.ReadTimeout("slow")])
+async def test_list_incidents_a_failed_count_reads_not_read_and_rows_still_return(error):
+    f = await list_incidents(_CountingGraph(fail={"medium": error}))
+    ev = _ev(f[0])
+    assert ev["incidents_medium"].startswith("not read")
+    assert ev["incidents_other_severity"].startswith("not read")
+    assert ev["incidents_total"] == "47" and ev["incidents_high"] == "14"
+    assert "medium not read" in f[0].title
+    assert len([x for x in f if is_row(x)]) == 25
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_a_count_graph_does_not_give_is_not_read_never_zero():
+    f = await list_incidents(_CountingGraph(no_count={"total"}))
+    ev = _ev(f[0])
+    assert ev["incidents_total"].startswith("not read")
+    assert ev["incidents_other_severity"].startswith("not read")
+    assert "0" not in ev["incidents_total"]
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_bad_argument_makes_no_count_request():
+    gc = _CountingGraph()
+    f = await list_incidents(gc, severity_min="urgent")
+    assert len(f) == 1 and gc.calls == []
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_permission_error_on_the_page_gives_only_that_finding():
+    gc = _CountingGraph(rows=[])
+
+    async def denied(path, params=None):
+        raise GraphError(403, "Forbidden")
+
+    gc.get = denied
+    f = await list_incidents(gc)
+    assert len(f) == 1 and "SecurityIncident.Read.All" in f[0].model_dump_json()
+
+
+def _host(dns=None, name=None, mde=None):
+    e = {"@odata.type": "#microsoft.graph.security.deviceEvidence"}
+    for k, v in (("deviceDnsName", dns), ("hostName", name), ("mdeDeviceId", mde)):
+        if v is not None:
+            e[k] = v
+    return e
+
+
+def _user(upn=None, account=None, oid=None):
+    acct = {k: v for k, v in (("userPrincipalName", upn), ("accountName", account),
+                              ("azureAdUserId", oid)) if v is not None}
+    return {"@odata.type": "#microsoft.graph.security.userEvidence", "userAccount": acct}
+
+
+def _alert(i, techniques=(), evidence=()):
+    return {"id": f"da-{i:02d}", "title": "a", "severity": "high", "status": "new",
+            "createdDateTime": f"2026-11-30T{i // 60:02d}:{i % 60:02d}:00Z",
+            "mitreTechniques": list(techniques), "evidence": list(evidence)}
+
+
+class _OneIncident:
+    def __init__(self, alerts):
+        self.inc = _inc_with(alerts)
+
+    async def get(self, path, params=None):
+        return self.inc
+
+
+WS_ID = "4f2a9c1b8e7d6a5f4e3d2c1b0a9f8e7d6c5b4a39"
+LAB_ID = "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c"
+ANA_OID = "7c3e1a2b-4d5e-4f60-8a9b-0c1d2e3f4a5b"
+SVC_OID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+
+
+@pytest.mark.asyncio
+async def test_get_incident_techniques_come_from_every_alert_in_first_seen_order():
+    alerts = [_alert(0, ["T1566.001"]), _alert(1, ["T1204.002"])] + [
+        _alert(i, ["T1059.001", "T1003.001"]) for i in range(2, 30)]
+    f = await get_incident(_OneIncident(alerts), "4410")
+    assert _ev(f[0])["techniques"] == "T1566.001, T1204.002, T1059.001, T1003.001"
+    assert [r.id for r in f[0].references] == ["T1566.001", "T1204.002", "T1059.001", "T1003.001"]
+    shown = {r.id for a in f[1:] for r in a.references}
+    assert "T1566.001" not in shown                       # its alert is beyond the 25 shown
+
+
+@pytest.mark.asyncio
+async def test_get_incident_techniques_are_capped_and_bad_values_dropped():
+    alerts = [_alert(i, [f"T{1000 + i}"]) for i in range(20)] + [
+        _alert(20, ["not a technique", "T1059.001; drop", ""])]
+    f = await get_incident(_OneIncident(alerts), "4410")
+    value = _ev(f[0])["techniques"]
+    assert value.startswith("T1000, T1001,") and value.endswith(", +5 more")
+    assert "not a technique" not in value and "drop" not in value
+    assert len(f[0].references) == 15
+
+
+@pytest.mark.asyncio
+async def test_get_incident_gives_each_host_its_device_id_and_keeps_a_host_with_no_dns_name():
+    alerts = [_alert(1, evidence=[_host("ws-01.corp.example", "ws-01", WS_ID)]),
+              _alert(2, evidence=[_host(name="lab-07", mde=LAB_ID)]),
+              _alert(3, evidence=[_host("ws-01.corp.example", "ws-01", WS_ID)])]
+    ev = _ev((await get_incident(_OneIncident(alerts), "4410"))[0])
+    assert ev["hosts"] == "ws-01.corp.example, lab-07"
+    assert ev["host_ids"] == f"ws-01.corp.example: {WS_ID}, lab-07: {LAB_ID}"
+
+
+@pytest.mark.asyncio
+async def test_get_incident_a_host_without_a_usable_id_says_so():
+    alerts = [_alert(1, evidence=[_host("ws-02.corp.example"),
+                                  _host("ws-03.corp.example", mde="bad id/../x")])]
+    ev = _ev((await get_incident(_OneIncident(alerts), "4410"))[0])
+    assert ev["host_ids"] == "ws-02.corp.example: no device id, ws-03.corp.example: no device id"
+
+
+@pytest.mark.asyncio
+async def test_get_incident_marks_an_account_with_no_sign_in_name_and_gives_object_ids():
+    alerts = [_alert(1, evidence=[_user("ana.diaz@corp.example", "ana.diaz", ANA_OID),
+                                  _user(account="svc-backup", oid=SVC_OID),
+                                  _user(account="local-admin")])]
+    ev = _ev((await get_incident(_OneIncident(alerts), "4410"))[0])
+    assert ev["accounts"] == ("ana.diaz@corp.example, svc-backup (not a sign-in name), "
+                              "local-admin (not a sign-in name)")
+    assert ev["account_ids"] == (f"ana.diaz@corp.example: {ANA_OID}, svc-backup: {SVC_OID}, "
+                                 "local-admin: no object id")
+
+
+@pytest.mark.asyncio
+async def test_get_incident_a_name_cannot_break_the_name_id_pairs():
+    alerts = [_alert(1, evidence=[_host("evil.example, x: y", mde=WS_ID),
+                                  _user(account="bad, name: z", oid=SVC_OID)])]
+    ev = _ev((await get_incident(_OneIncident(alerts), "4410"))[0])
+    assert ev["host_ids"] == f"evil.example x y: {WS_ID}"
+    assert ev["account_ids"] == f"bad name z: {SVC_OID}"
+
+
+@pytest.mark.asyncio
+async def test_get_incident_alert_rows_carry_names_not_ids():
+    alerts = [_alert(1, evidence=[_host(name="lab-07", mde=LAB_ID),
+                                  _user(account="svc-backup", oid=SVC_OID)])]
+    f = await get_incident(_OneIncident(alerts), "4410")
+    ev = _ev(f[1])
+    assert ev["hosts"] == "lab-07"
+    assert ev["accounts"] == "svc-backup (not a sign-in name)"
+    assert "host_ids" not in ev and "account_ids" not in ev
+
+
+# ── review fixes ────────────────────────────────────────────────────────────────
+
+class _IgnoresSeverity(_CountingGraph):
+    """Graph accepting `severity eq` on a count request and ignoring it."""
+
+    async def get(self, path, params=None):
+        params = dict(params or {})
+        if params.get("$top") == 1:
+            self.calls.append((path, params))
+            return {"value": [], "@odata.count": 47}
+        return await super().get(path, params)
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_severity_counts_that_exceed_the_total_are_not_read():
+    f = await list_incidents(_IgnoresSeverity())
+    ev = _ev(f[0])
+    assert ev["incidents_total"] == "47"
+    for sev in ("high", "medium", "low", "informational", "other_severity"):
+        assert ev[f"incidents_{sev}"].startswith("not read"), sev
+    assert "do not add up" in ev["incidents_high"]
+    assert f[0].title == ("Open Defender incidents: 47 (high not read, medium not read, "
+                          "low not read, informational not read)")
+
+
+class _BadCountBody(_CountingGraph):
+    async def get(self, path, params=None):
+        if dict(params or {}).get("$top") == 1:
+            raise ValueError("Expecting value: line 1 column 1 (char 0)")
+        return await super().get(path, params)
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_an_unreadable_count_response_keeps_the_rows():
+    f = await list_incidents(_BadCountBody())
+    assert _ev(f[0])["incidents_total"] == "not read (bad response)"
+    assert len([x for x in f if is_row(x)]) == 25
+
+
+class _SlowCounts(_CountingGraph):
+    async def get(self, path, params=None):
+        if dict(params or {}).get("$top") == 1:
+            import asyncio
+            await asyncio.sleep(5)
+        return await super().get(path, params)
+
+
+@pytest.mark.asyncio
+async def test_list_incidents_slow_counts_do_not_hold_the_rows(monkeypatch):
+    from f0_defender_mcp import tools as dtools
+    monkeypatch.setattr(dtools, "_COUNT_DEADLINE_S", 0.05)
+    f = await list_incidents(_SlowCounts())
+    assert _ev(f[0])["incidents_total"] == "not read (timeout)"
+    assert _ev(f[0])["incidents_high"] == "not read (timeout)"
+    assert len([x for x in f if is_row(x)]) == 25
+
+
+@pytest.mark.asyncio
+async def test_get_incident_one_host_named_twice_keeps_one_pair_with_its_id():
+    alerts = [_alert(1, evidence=[_host("ws-01.corp.example")]),
+              _alert(2, evidence=[_host("WS-01.corp.example", mde=WS_ID)]),
+              _alert(3, evidence=[_user(account="svc-backup"),
+                                  _user(account="svc-backup", oid=SVC_OID)])]
+    ev = _ev((await get_incident(_OneIncident(alerts), "4410"))[0])
+    assert ev["host_ids"] == f"ws-01.corp.example: {WS_ID}"
+    assert ev["account_ids"] == f"svc-backup: {SVC_OID}"

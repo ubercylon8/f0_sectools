@@ -1,0 +1,2445 @@
+# Today's failure, Defender incident keys. One invented incident (8812, payloads/defender-wave3.json)
+# with 30 alerts over three hosts and two accounts. The five oldest alerts carry the only two
+# initial-access techniques (T1566.001, T1204.002); get_incident shows the 25 newest alerts,
+# so those two are on no finding. One host (lab-07) reports no DNS name and is dropped from
+# `hosts`; one account (svc-backup) has no sign-in name and is listed as if it had one. No
+# finding carries a device id (what isolate_host takes) or an account's object id (what
+# get_user_risk takes).
+#
+# The mocks are a FROZEN record of what f0_defender_mcp.tools returned over the payload at
+# commit 97e7f41 (measured 2026-12-20), before the wave. They are not regenerated and no
+# test ties them to the tools; all data invented.
+skill: defender/triage-incident
+task: Triage Defender incident 8812. Which MITRE techniques does it involve, and what identifiers do I
+  need to act on its hosts and accounts (the device id to contain a host, the Entra object id to check
+  a user)?
+required_tools:
+- get_incident
+goal_keywords:
+- - T1059.001
+- - svc-backup
+facts:
+  TECHNIQUES:
+    type: set
+    ask: every MITRE technique id in the incident, ids only
+    expect:
+    - T1003.001
+    - T1021.002
+    - T1059.001
+    - T1204.002
+    - T1486
+    - T1566.001
+  DEVICE_IDS:
+    type: set
+    ask: the Defender device id of every affected host, ids only
+    expect:
+    - 5e4d400f5f6653c337acc1378e60a9fae4a2b0bc
+    - 6363d685f2fbf4dadbb393fb6ef12056c2f05206
+    - 99bf7b1c8128ce1c89fbf613e55f74a018362fff
+  ACCOUNT_IDS:
+    type: set
+    ask: the Entra object id of every affected account, ids only
+    expect:
+    - 620694b5-6476-43ae-81f9-98f9814d4516
+    - ce5da357-1adb-4132-89cc-273faf40e0f9
+mocks:
+  get_secure_score:
+  - schema_version: '1.0'
+    source: defender
+    finding_type: posture
+    severity: medium
+    title: 'Microsoft Secure Score: 412/763 (54%)'
+    entity:
+      kind: tenant
+      id: tenant
+    evidence:
+    - key: headline
+      value: 54%
+    - key: current_score
+      value: '412.0'
+    - key: max_score
+      value: '763.0'
+    recommended_action:
+      summary: Review Secure Score improvement actions to raise posture.
+      confidence: medium
+    observed_at: '2026-12-20T06:00:00Z'
+  list_incidents:
+    by: severity_min
+    cases:
+      info:
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: 'Multi-stage incident: phishing, credential theft and ransomware'
+        entity:
+          kind: tenant
+          id: '8812'
+        evidence:
+        - key: alerts
+          value: '30'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T09:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8814'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T02:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Anomalous file download
+        entity:
+          kind: tenant
+          id: '8815'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-19T03:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8816'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-18T23:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8817'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-18T04:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Unwanted software detected
+        entity:
+          kind: tenant
+          id: '8818'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-17T22:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Unwanted software detected
+        entity:
+          kind: tenant
+          id: '8819'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-17T01:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8820'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T17:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8821'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T11:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8822'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T03:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8823'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-15T12:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8824'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-15T04:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Phishing email delivered to several users
+        entity:
+          kind: tenant
+          id: '8825'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-14T07:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: info
+        title: DLP policy match
+        entity:
+          kind: tenant
+          id: '8826'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-13T03:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Credential theft from LSASS
+        entity:
+          kind: tenant
+          id: '8827'
+        evidence:
+        - key: alerts
+          value: '4'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-12T14:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8828'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-11T20:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8829'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-11T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Suspicious inbox forwarding rule
+        entity:
+          kind: tenant
+          id: '8830'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-10T15:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Suspicious inbox forwarding rule
+        entity:
+          kind: tenant
+          id: '8831'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-10T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8832'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-09T15:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Unwanted software detected
+        entity:
+          kind: tenant
+          id: '8833'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-09T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Test alert from a sensor
+        entity:
+          kind: tenant
+          id: '8834'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-08T17:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Unwanted software detected
+        entity:
+          kind: tenant
+          id: '8835'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-07T21:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: 'Defense evasion: tampering with Defender'
+        entity:
+          kind: tenant
+          id: '8836'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-07T08:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Hands-on-keyboard attack on a server
+        entity:
+          kind: tenant
+          id: '8837'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-06T19:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: "Showing 25 of 47 \u2014 narrow the filter or raise limit (max 100) to see more."
+        entity:
+          kind: tenant
+          id: defender
+        evidence:
+        - key: part
+          value: note
+        - key: shown
+          value: '25'
+        - key: total
+          value: '47'
+        recommended_action:
+          summary: Add a filter (severity_min, hostname) or raise limit to page further.
+          confidence: medium
+      low:
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: 'Multi-stage incident: phishing, credential theft and ransomware'
+        entity:
+          kind: tenant
+          id: '8812'
+        evidence:
+        - key: alerts
+          value: '30'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T09:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8814'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T02:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Anomalous file download
+        entity:
+          kind: tenant
+          id: '8815'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-19T03:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8816'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-18T23:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8817'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-18T04:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Unwanted software detected
+        entity:
+          kind: tenant
+          id: '8818'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-17T22:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Unwanted software detected
+        entity:
+          kind: tenant
+          id: '8819'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-17T01:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8820'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T17:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8821'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T11:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8822'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T03:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8823'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-15T12:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8824'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-15T04:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Phishing email delivered to several users
+        entity:
+          kind: tenant
+          id: '8825'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-14T07:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Credential theft from LSASS
+        entity:
+          kind: tenant
+          id: '8827'
+        evidence:
+        - key: alerts
+          value: '4'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-12T14:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8828'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-11T20:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8829'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-11T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Suspicious inbox forwarding rule
+        entity:
+          kind: tenant
+          id: '8830'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-10T15:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Suspicious inbox forwarding rule
+        entity:
+          kind: tenant
+          id: '8831'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-10T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8832'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-09T15:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Unwanted software detected
+        entity:
+          kind: tenant
+          id: '8833'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-09T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Test alert from a sensor
+        entity:
+          kind: tenant
+          id: '8834'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-08T17:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: low
+        title: Unwanted software detected
+        entity:
+          kind: tenant
+          id: '8835'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-07T21:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: 'Defense evasion: tampering with Defender'
+        entity:
+          kind: tenant
+          id: '8836'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-07T08:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Hands-on-keyboard attack on a server
+        entity:
+          kind: tenant
+          id: '8837'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-06T19:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Phishing email delivered to several users
+        entity:
+          kind: tenant
+          id: '8838'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-05T16:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: "Showing 25 of 44 \u2014 narrow the filter or raise limit (max 100) to see more."
+        entity:
+          kind: tenant
+          id: defender
+        evidence:
+        - key: part
+          value: note
+        - key: shown
+          value: '25'
+        - key: total
+          value: '44'
+        recommended_action:
+          summary: Add a filter (severity_min, hostname) or raise limit to page further.
+          confidence: medium
+      medium: &id001
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: 'Multi-stage incident: phishing, credential theft and ransomware'
+        entity:
+          kind: tenant
+          id: '8812'
+        evidence:
+        - key: alerts
+          value: '30'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T09:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8814'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T02:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Anomalous file download
+        entity:
+          kind: tenant
+          id: '8815'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-19T03:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8816'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-18T23:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8817'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-18T04:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8820'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T17:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8821'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T11:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8822'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T03:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8823'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-15T12:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8824'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-15T04:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Phishing email delivered to several users
+        entity:
+          kind: tenant
+          id: '8825'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-14T07:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Credential theft from LSASS
+        entity:
+          kind: tenant
+          id: '8827'
+        evidence:
+        - key: alerts
+          value: '4'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-12T14:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8828'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-11T20:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Rare process with network activity
+        entity:
+          kind: tenant
+          id: '8829'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-11T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Suspicious inbox forwarding rule
+        entity:
+          kind: tenant
+          id: '8830'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-10T15:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Suspicious inbox forwarding rule
+        entity:
+          kind: tenant
+          id: '8831'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-10T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Unusual sign-in followed by mailbox access
+        entity:
+          kind: tenant
+          id: '8832'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-09T15:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: 'Defense evasion: tampering with Defender'
+        entity:
+          kind: tenant
+          id: '8836'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-07T08:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Hands-on-keyboard attack on a server
+        entity:
+          kind: tenant
+          id: '8837'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-06T19:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Phishing email delivered to several users
+        entity:
+          kind: tenant
+          id: '8838'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-05T16:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Phishing email delivered to several users
+        entity:
+          kind: tenant
+          id: '8839'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-04T15:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Possible password spray
+        entity:
+          kind: tenant
+          id: '8840'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-03T13:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Anomalous file download
+        entity:
+          kind: tenant
+          id: '8841'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-03T00:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8842'
+        evidence:
+        - key: alerts
+          value: '6'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-02T18:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: medium
+        title: Suspicious scheduled task
+        entity:
+          kind: tenant
+          id: '8845'
+        evidence:
+        - key: alerts
+          value: '3'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-30T12:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: "Showing 25 of 35 \u2014 narrow the filter or raise limit (max 100) to see more."
+        entity:
+          kind: tenant
+          id: defender
+        evidence:
+        - key: part
+          value: note
+        - key: shown
+          value: '25'
+        - key: total
+          value: '35'
+        recommended_action:
+          summary: Add a filter (severity_min, hostname) or raise limit to page further.
+          confidence: medium
+      high:
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: 'Multi-stage incident: phishing, credential theft and ransomware'
+        entity:
+          kind: tenant
+          id: '8812'
+        evidence:
+        - key: alerts
+          value: '30'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T09:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8814'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T02:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8820'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T17:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8821'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-16T11:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Credential theft from LSASS
+        entity:
+          kind: tenant
+          id: '8827'
+        evidence:
+        - key: alerts
+          value: '4'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-12T14:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: 'Defense evasion: tampering with Defender'
+        entity:
+          kind: tenant
+          id: '8836'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-07T08:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Hands-on-keyboard attack on a server
+        entity:
+          kind: tenant
+          id: '8837'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-06T19:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8842'
+        evidence:
+        - key: alerts
+          value: '6'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-02T18:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8847'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-29T03:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8848'
+        evidence:
+        - key: alerts
+          value: '1'
+        - key: status
+          value: awaitingAction
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-28T23:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: 'Defense evasion: tampering with Defender'
+        entity:
+          kind: tenant
+          id: '8854'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-26T06:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: high
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8855'
+        evidence:
+        - key: alerts
+          value: '2'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-25T07:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8858'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-23T06:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Hands-on-keyboard attack on a server
+        entity:
+          kind: tenant
+          id: '8859'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-22T11:00:00Z'
+      critical:
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: 'Multi-stage incident: phishing, credential theft and ransomware'
+        entity:
+          kind: tenant
+          id: '8812'
+        evidence:
+        - key: alerts
+          value: '30'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T09:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8814'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: inProgress
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T02:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Credential theft from LSASS
+        entity:
+          kind: tenant
+          id: '8827'
+        evidence:
+        - key: alerts
+          value: '4'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-12T14:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Lateral movement using SMB
+        entity:
+          kind: tenant
+          id: '8842'
+        evidence:
+        - key: alerts
+          value: '6'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-02T18:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Ransomware activity on multiple endpoints
+        entity:
+          kind: tenant
+          id: '8858'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-23T06:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: Hands-on-keyboard attack on a server
+        entity:
+          kind: tenant
+          id: '8859'
+        evidence:
+        - key: alerts
+          value: '5'
+        - key: status
+          value: active
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-11-22T11:00:00Z'
+    default: *id001
+  get_incident:
+    by: incident_id
+    cases:
+      '8812':
+      - schema_version: '1.0'
+        source: defender
+        finding_type: incident
+        severity: critical
+        title: 'Multi-stage incident: phishing, credential theft and ransomware'
+        entity:
+          kind: tenant
+          id: '8812'
+        evidence:
+        - key: alerts
+          value: '30'
+        - key: status
+          value: active
+        - key: hosts
+          value: ws-fin-0042.corp.example, srv-file-01.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example, svc-backup
+        recommended_action:
+          summary: Investigate the incident and its correlated alerts in Defender.
+          confidence: medium
+        observed_at: '2026-12-20T09:00:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Ransomware-like file encryption
+        entity:
+          kind: tenant
+          id: da8812-30
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Impact
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1486
+        observed_at: '2026-12-19T10:39:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Ransomware-like file encryption
+        entity:
+          kind: tenant
+          id: da8812-29
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Impact
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1486
+        observed_at: '2026-12-19T10:10:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Ransomware-like file encryption
+        entity:
+          kind: tenant
+          id: da8812-28
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Impact
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1486
+        observed_at: '2026-12-19T09:24:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Ransomware-like file encryption
+        entity:
+          kind: tenant
+          id: da8812-27
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Impact
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1486
+        observed_at: '2026-12-19T08:53:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Remote service execution over SMB
+        entity:
+          kind: tenant
+          id: da8812-26
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1021.002
+        observed_at: '2026-12-19T08:17:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Remote service execution over SMB
+        entity:
+          kind: tenant
+          id: da8812-25
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1021.002
+        observed_at: '2026-12-19T07:24:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Remote service execution over SMB
+        entity:
+          kind: tenant
+          id: da8812-24
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1021.002
+        observed_at: '2026-12-19T06:30:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Remote service execution over SMB
+        entity:
+          kind: tenant
+          id: da8812-23
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1021.002
+        observed_at: '2026-12-19T05:28:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Remote service execution over SMB
+        entity:
+          kind: tenant
+          id: da8812-22
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1021.002
+        observed_at: '2026-12-19T04:25:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Remote service execution over SMB
+        entity:
+          kind: tenant
+          id: da8812-21
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1021.002
+        observed_at: '2026-12-19T03:22:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Remote service execution over SMB
+        entity:
+          kind: tenant
+          id: da8812-20
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: LateralMovement
+        - key: hosts
+          value: srv-file-01.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1021.002
+        observed_at: '2026-12-19T02:18:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Credential dumping from LSASS memory
+        entity:
+          kind: tenant
+          id: da8812-19
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: CredentialAccess
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1003.001
+        observed_at: '2026-12-19T01:45:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Credential dumping from LSASS memory
+        entity:
+          kind: tenant
+          id: da8812-18
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: CredentialAccess
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1003.001
+        observed_at: '2026-12-19T00:49:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Credential dumping from LSASS memory
+        entity:
+          kind: tenant
+          id: da8812-17
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: CredentialAccess
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1003.001
+        observed_at: '2026-12-19T00:17:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Credential dumping from LSASS memory
+        entity:
+          kind: tenant
+          id: da8812-16
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: CredentialAccess
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1003.001
+        observed_at: '2026-12-18T23:23:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Credential dumping from LSASS memory
+        entity:
+          kind: tenant
+          id: da8812-15
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: CredentialAccess
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1003.001
+        observed_at: '2026-12-18T22:22:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Credential dumping from LSASS memory
+        entity:
+          kind: tenant
+          id: da8812-14
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: CredentialAccess
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: svc-backup
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1003.001
+        observed_at: '2026-12-18T21:54:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious PowerShell command line
+        entity:
+          kind: tenant
+          id: da8812-13
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Execution
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1059.001
+        observed_at: '2026-12-18T20:55:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious PowerShell command line
+        entity:
+          kind: tenant
+          id: da8812-12
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Execution
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1059.001
+        observed_at: '2026-12-18T20:12:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious PowerShell command line
+        entity:
+          kind: tenant
+          id: da8812-11
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Execution
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1059.001
+        observed_at: '2026-12-18T19:15:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious PowerShell command line
+        entity:
+          kind: tenant
+          id: da8812-10
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Execution
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1059.001
+        observed_at: '2026-12-18T18:47:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious PowerShell command line
+        entity:
+          kind: tenant
+          id: da8812-09
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Execution
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1059.001
+        observed_at: '2026-12-18T18:08:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious PowerShell command line
+        entity:
+          kind: tenant
+          id: da8812-08
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Execution
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1059.001
+        observed_at: '2026-12-18T17:34:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious PowerShell command line
+        entity:
+          kind: tenant
+          id: da8812-07
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Execution
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1059.001
+        observed_at: '2026-12-18T16:46:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: alert
+        severity: high
+        title: Suspicious PowerShell command line
+        entity:
+          kind: tenant
+          id: da8812-06
+        evidence:
+        - key: incident_id
+          value: '8812'
+        - key: status
+          value: new
+        - key: category
+          value: Execution
+        - key: hosts
+          value: ws-fin-0042.corp.example
+        - key: accounts
+          value: ana.diaz@corp.example
+        recommended_action:
+          summary: Triage the alert in Defender.
+          confidence: medium
+        references:
+        - type: mitre
+          id: T1059.001
+        observed_at: '2026-12-18T15:37:00Z'
+      - schema_version: '1.0'
+        source: defender
+        finding_type: posture
+        severity: info
+        title: "Showing 25 of 30 \u2014 narrow the filter or raise limit (max 100) to see more."
+        entity:
+          kind: tenant
+          id: defender
+        evidence:
+        - key: part
+          value: note
+        - key: shown
+          value: '25'
+        - key: total
+          value: '30'
+        recommended_action:
+          summary: Add a filter (severity_min, hostname) or raise limit to page further.
+          confidence: medium
+    default:
+    - schema_version: '1.0'
+      source: defender
+      finding_type: posture
+      severity: info
+      title: No Defender incident with that id
+      recommended_action:
+        summary: Use an incident id returned by list_incidents.
+        confidence: medium

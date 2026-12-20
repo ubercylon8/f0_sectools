@@ -6,14 +6,16 @@ produces actionable guidance instead of failing.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any
 
+import httpx
 from f0_sectools_core.auth.graph import GraphClient, GraphError
 from f0_sectools_core.gating.actions import GatedAction, GateDenied
 from f0_sectools_core.gating.cloud import cloud_refusal
 from f0_sectools_core.graph_errors import map_graph_error
-from f0_sectools_core.paging import clamp_limit, more_available_finding
+from f0_sectools_core.paging import clamp_limit, more_available_finding, summary_finding
 from f0_sectools_core.schema.findings import (
     Entity,
     EntityKind,
@@ -122,6 +124,33 @@ _MAX_ENTITIES = 5
 # it is the only place Graph says which host and account an alert is about.
 _INCIDENT_DETAIL_EXPAND = (
     "alerts($select=id,title,severity,status,category,mitreTechniques,createdDateTime,evidence)")
+
+# list_incidents' leading summary: one $count request per Graph severity plus one for the
+# total, each with the state filter of the rows. Graph has no group-by here, and the page's
+# own count covers only the severity floor asked for. Each list_incidents call is six
+# requests; the Defender XDR incidents API documents 50 calls a minute and 1,500 an hour,
+# so a caller looping on list_incidents meets throttling sooner than before (a throttled
+# count reads "not read (HTTP 429)", and the rows still return).
+_COUNT_SEVERITIES = ("high", "medium", "low", "informational")
+_NOT_READ = "not read"
+# The counts are awaited after the rows; past this, the rows return with counts unread.
+_COUNT_DEADLINE_S = 20.0
+_SEVERITY_NOTE = (
+    "Defender has no critical severity. A row marked critical here is a high-severity "
+    "incident with more than three alerts; it is counted under high.")
+_SUMMARY_HINT = (
+    "Take totals and per-severity counts from this summary; the rows that follow are one "
+    "page at the severity floor asked for.")
+
+# get_incident: techniques and exact keys on the incident finding.
+_MAX_TECHNIQUES = 15
+_TECHNIQUE_RE = re.compile(r"^T\d{4}(\.\d{3})?$")
+# Entra object ids are GUIDs; anything else is reported as no id, never passed on.
+_OBJECT_ID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-"
+                           r"[0-9A-Fa-f]{12}$")
+# A name inside a "name: id" list may not carry the list's own separators.
+_SEPARATORS_RE = re.compile(r"[\s,:]+")
+_NO_SIGN_IN = " (not a sign-in name)"
 
 
 def _sev(value: str) -> Severity:
@@ -334,6 +363,74 @@ def _alert_finding(
     )
 
 
+async def _incident_count(gc: GraphClient, clauses: list[str]) -> int | str:
+    """The server's count of incidents matching `clauses`, or "not read (<reason>)".
+
+    Never a page count and never zero for a failure: a count that cannot be had is said
+    to be unread, with the HTTP status or the kind of failure (not the message, which
+    can repeat a filter value back).
+    """
+    params: dict[str, Any] = {"$top": 1, "$count": "true", "$select": "id"}
+    if clauses:
+        params["$filter"] = " and ".join(clauses)
+    try:
+        page = await gc.get("/security/incidents", params=params)
+    except GraphError as e:
+        return f"{_NOT_READ} (HTTP {e.status})"
+    except httpx.TimeoutException:
+        return f"{_NOT_READ} (timeout)"
+    except httpx.HTTPError:
+        return f"{_NOT_READ} (network error)"
+    except ValueError:  # a body that is not JSON
+        return f"{_NOT_READ} (bad response)"
+    count = page.get("@odata.count") if isinstance(page, dict) else None
+    if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
+        return count
+    return f"{_NOT_READ} (no count returned)"
+
+
+async def _incident_summary(gc: GraphClient, state: str, severity_min: str) -> Finding:
+    """Totals and per-severity counts for the state asked, whatever the severity floor."""
+    base = [] if state == "all" else [f"status ne '{s}'" for s in _INCIDENT_CLOSED]
+    try:
+        total, *per = await asyncio.wait_for(asyncio.gather(
+            _incident_count(gc, base),
+            *(_incident_count(gc, [*base, f"severity eq '{s}'"]) for s in _COUNT_SEVERITIES),
+        ), timeout=_COUNT_DEADLINE_S)
+    except TimeoutError:
+        total, per = f"{_NOT_READ} (timeout)", [f"{_NOT_READ} (timeout)"] * 4
+    counts: dict[str, int | str] = dict(zip(_COUNT_SEVERITIES, per, strict=True))
+    other: int | str = f"{_NOT_READ} (a count above was not read)"
+    if isinstance(total, int) and all(isinstance(v, int) for v in per):
+        rest = total - sum(v for v in per if isinstance(v, int))
+        if rest >= 0:
+            other = rest
+        else:
+            # More by severity than in total: Graph ignored a severity filter, or the
+            # incidents changed between the requests. Neither gives a number to quote.
+            bad = f"{_NOT_READ} (the severity counts do not add up to the total)"
+            counts = dict.fromkeys(_COUNT_SEVERITIES, bad)
+            other = bad
+
+    def short(v: int | str) -> str:
+        return str(v) if isinstance(v, int) else _NOT_READ
+
+    scope = "open" if state == "open" else "open and closed"
+    lead = "Open Defender incidents" if state == "open" else "Defender incidents, open and closed"
+    parts = ", ".join(f"{s} {short(v)}" for s, v in counts.items())
+    evidence = [
+        Evidence(key="headline", value=f"{short(total)} {scope}"),
+        Evidence(key="incidents_scope", value=scope),
+        Evidence(key="incidents_total", value=str(total)),
+        *(Evidence(key=f"incidents_{s}", value=str(v)) for s, v in counts.items()),
+        Evidence(key="incidents_other_severity", value=str(other)),
+        Evidence(key="severity_note", value=_SEVERITY_NOTE),
+        Evidence(key="rows_severity_floor", value=severity_min),
+    ]
+    return summary_finding(
+        "defender", f"{lead}: {short(total)} ({parts})", evidence, hint=_SUMMARY_HINT)
+
+
 async def list_incidents(
     gc: GraphClient, severity_min: str = "medium", limit: int = 25, state: str = "open"
 ) -> list[Finding]:
@@ -370,26 +467,70 @@ async def list_incidents(
     note = _truncation(page, len(findings), len(raw))
     if note:
         findings.append(note)
-    return findings
+    return [await _incident_summary(gc, state, severity_min), *findings]
 
 
-def _alert_entities(alert: dict[str, Any]) -> tuple[list[str], list[str]]:
-    """(hosts, accounts) named by one alert's evidence, in order, unfiltered."""
-    hosts: list[str] = []
-    accounts: list[str] = []
+def _clean_name(value: Any) -> str:
+    """A platform name made safe for a comma-separated "name: id" list."""
+    return _SEPARATORS_RE.sub(" ", str(value or "")).strip()
+
+
+def _alert_entities(
+    alert: dict[str, Any],
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """(hosts, accounts) named by one alert's evidence, in order, unfiltered.
+
+    Each is (name, id). A host's name is its DNS name, else its bare host name; its id
+    is the Defender device id (what isolate_host takes). An account's name is its sign-in
+    name, else its account name marked as not one; its id is the Entra object id (what
+    get_user_risk takes). A missing or malformed id is "".
+    """
+    hosts: list[tuple[str, str]] = []
+    accounts: list[tuple[str, str]] = []
     for item in alert.get("evidence") or []:
         if not isinstance(item, dict):
             continue
         kind = str(item.get("@odata.type", ""))
         if kind.endswith("deviceEvidence"):
-            hosts.append(str(item.get("deviceDnsName") or "").strip())
+            name = _clean_name(item.get("deviceDnsName") or item.get("hostName"))
+            device_id = str(item.get("mdeDeviceId") or "").strip()
+            hosts.append((name, device_id if _DEVICE_ID_RE.match(device_id) else ""))
         elif kind.endswith("userEvidence"):
             acct = item.get("userAccount") or {}
-            if isinstance(acct, dict):
-                accounts.append(
-                    str(acct.get("userPrincipalName") or acct.get("accountName") or "").strip()
-                )
+            if not isinstance(acct, dict):
+                continue
+            upn = _clean_name(acct.get("userPrincipalName"))
+            name = upn or _clean_name(acct.get("accountName"))
+            if name and not upn:
+                name += _NO_SIGN_IN
+            object_id = str(acct.get("azureAdUserId") or "").strip()
+            accounts.append((name, object_id if _OBJECT_ID_RE.match(object_id) else ""))
     return hosts, accounts
+
+
+def _id_pairs(key: str, pairs: list[tuple[str, str]], missing: str) -> list[Evidence]:
+    """`name: id` for each distinct name (ignoring case), the account mark left off the
+    name. A name seen with and without an id keeps the first id seen, never both."""
+    ids: dict[str, tuple[str, str]] = {}
+    for name, ident in pairs:
+        name = name.removesuffix(_NO_SIGN_IN)
+        if not name:
+            continue
+        seen = ids.get(name.lower())
+        if seen is None or (not seen[1] and ident):
+            ids[name.lower()] = (seen[0] if seen else name, ident)
+    return _entity_evidence(key, [f"{n}: {i or missing}" for n, i in ids.values()])
+
+
+def _techniques(alerts: list[dict[str, Any]]) -> list[str]:
+    """Every alert's MITRE technique ids, first seen first, well-formed ones only."""
+    seen: list[str] = []
+    for alert in alerts:
+        for t in alert.get("mitreTechniques") or []:
+            t = str(t).strip()
+            if _TECHNIQUE_RE.match(t) and t not in seen:
+                seen.append(t)
+    return seen
 
 
 def _unique(values: list[str]) -> list[str]:
@@ -446,8 +587,18 @@ async def get_incident(gc: GraphClient, incident_id: str) -> list[Finding]:
     # The incident-level union keeps Graph's own alert order ("first seen"); only
     # the alert findings are re-ordered newest first.
     per_alert = [_alert_entities(a) for a in alerts]
-    extra = _entity_evidence("hosts", [h for hs, _ in per_alert for h in hs])
-    extra += _entity_evidence("accounts", [a for _, ac in per_alert for a in ac])
+    all_hosts = [h for hs, _ in per_alert for h in hs]
+    all_accounts = [a for _, ac in per_alert for a in ac]
+    techniques = _techniques(alerts)
+    extra = _entity_evidence("hosts", [name for name, _ in all_hosts])
+    extra += _id_pairs("host_ids", all_hosts, "no device id")
+    extra += _entity_evidence("accounts", [name for name, _ in all_accounts])
+    extra += _id_pairs("account_ids", all_accounts, "no object id")
+    if techniques:
+        shown = ", ".join(techniques[:_MAX_TECHNIQUES])
+        if len(techniques) > _MAX_TECHNIQUES:
+            shown += f", +{len(techniques) - _MAX_TECHNIQUES} more"
+        extra.append(Evidence(key="techniques", value=shown))
     ordered = sorted(
         zip(alerts, per_alert, strict=True),
         key=lambda pair: str(pair[0].get("createdDateTime") or ""),
@@ -456,9 +607,12 @@ async def get_incident(gc: GraphClient, incident_id: str) -> list[Finding]:
     sev = _sev(inc.get("severity", "medium"))
     if sev == Severity.high and len(alerts) > 3:
         sev = Severity.critical
-    findings = [_incident_finding(inc, sev, len(alerts), extra)]
+    head = _incident_finding(inc, sev, len(alerts), extra)
+    head.references = [Reference(type="mitre", id=t) for t in techniques[:_MAX_TECHNIQUES]]
+    findings = [head]
     for alert, (hosts, accounts) in ordered:
-        entities = _entity_evidence("hosts", hosts) + _entity_evidence("accounts", accounts)
+        entities = (_entity_evidence("hosts", [name for name, _ in hosts])
+                    + _entity_evidence("accounts", [name for name, _ in accounts]))
         findings.append(
             _alert_finding(
                 alert, _sev(alert.get("severity", "medium")), str(inc.get("id", iid)), entities

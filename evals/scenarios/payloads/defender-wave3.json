@@ -1,0 +1,2320 @@
+{
+ "_note": "Invented Defender tenant for the Phase 3 wave 3 scenarios. All names, ids and figures are made up.",
+ "_now": "2026-12-20T12:00:00Z",
+ "/security/secureScores": [
+  {
+   "currentScore": 412.0,
+   "maxScore": 763.0,
+   "createdDateTime": "2026-12-20T06:00:00Z"
+  }
+ ],
+ "/security/incidents": [
+  {
+   "id": "8812",
+   "displayName": "Multi-stage incident: phishing, credential theft and ransomware",
+   "severity": "high",
+   "status": "active",
+   "createdDateTime": "2026-12-20T09:00:00Z",
+   "alerts": [
+    {
+     "id": "da8812-01",
+     "title": "Phishing email with a malicious attachment opened",
+     "severity": "high",
+     "status": "new",
+     "category": "InitialAccess",
+     "mitreTechniques": [
+      "T1566.001"
+     ],
+     "createdDateTime": "2026-12-18T12:00:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-02",
+     "title": "Phishing email with a malicious attachment opened",
+     "severity": "high",
+     "status": "new",
+     "category": "InitialAccess",
+     "mitreTechniques": [
+      "T1566.001"
+     ],
+     "createdDateTime": "2026-12-18T13:07:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-03",
+     "title": "Phishing email with a malicious attachment opened",
+     "severity": "high",
+     "status": "new",
+     "category": "InitialAccess",
+     "mitreTechniques": [
+      "T1566.001"
+     ],
+     "createdDateTime": "2026-12-18T13:35:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-04",
+     "title": "User ran a macro-enabled document",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1204.002"
+     ],
+     "createdDateTime": "2026-12-18T14:28:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-05",
+     "title": "User ran a macro-enabled document",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1204.002"
+     ],
+     "createdDateTime": "2026-12-18T15:08:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-06",
+     "title": "Suspicious PowerShell command line",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1059.001"
+     ],
+     "createdDateTime": "2026-12-18T15:37:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-07",
+     "title": "Suspicious PowerShell command line",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1059.001"
+     ],
+     "createdDateTime": "2026-12-18T16:46:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-08",
+     "title": "Suspicious PowerShell command line",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1059.001"
+     ],
+     "createdDateTime": "2026-12-18T17:34:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-09",
+     "title": "Suspicious PowerShell command line",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1059.001"
+     ],
+     "createdDateTime": "2026-12-18T18:08:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-10",
+     "title": "Suspicious PowerShell command line",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1059.001"
+     ],
+     "createdDateTime": "2026-12-18T18:47:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-11",
+     "title": "Suspicious PowerShell command line",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1059.001"
+     ],
+     "createdDateTime": "2026-12-18T19:15:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-12",
+     "title": "Suspicious PowerShell command line",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1059.001"
+     ],
+     "createdDateTime": "2026-12-18T20:12:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-13",
+     "title": "Suspicious PowerShell command line",
+     "severity": "high",
+     "status": "new",
+     "category": "Execution",
+     "mitreTechniques": [
+      "T1059.001"
+     ],
+     "createdDateTime": "2026-12-18T20:55:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "ana.diaz",
+        "domainName": "CORP",
+        "userPrincipalName": "ana.diaz@corp.example",
+        "azureAdUserId": "ce5da357-1adb-4132-89cc-273faf40e0f9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-14",
+     "title": "Credential dumping from LSASS memory",
+     "severity": "high",
+     "status": "new",
+     "category": "CredentialAccess",
+     "mitreTechniques": [
+      "T1003.001"
+     ],
+     "createdDateTime": "2026-12-18T21:54:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-15",
+     "title": "Credential dumping from LSASS memory",
+     "severity": "high",
+     "status": "new",
+     "category": "CredentialAccess",
+     "mitreTechniques": [
+      "T1003.001"
+     ],
+     "createdDateTime": "2026-12-18T22:22:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-16",
+     "title": "Credential dumping from LSASS memory",
+     "severity": "high",
+     "status": "new",
+     "category": "CredentialAccess",
+     "mitreTechniques": [
+      "T1003.001"
+     ],
+     "createdDateTime": "2026-12-18T23:23:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-17",
+     "title": "Credential dumping from LSASS memory",
+     "severity": "high",
+     "status": "new",
+     "category": "CredentialAccess",
+     "mitreTechniques": [
+      "T1003.001"
+     ],
+     "createdDateTime": "2026-12-19T00:17:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-18",
+     "title": "Credential dumping from LSASS memory",
+     "severity": "high",
+     "status": "new",
+     "category": "CredentialAccess",
+     "mitreTechniques": [
+      "T1003.001"
+     ],
+     "createdDateTime": "2026-12-19T00:49:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-19",
+     "title": "Credential dumping from LSASS memory",
+     "severity": "high",
+     "status": "new",
+     "category": "CredentialAccess",
+     "mitreTechniques": [
+      "T1003.001"
+     ],
+     "createdDateTime": "2026-12-19T01:45:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "ws-fin-0042.corp.example",
+       "hostName": "ws-fin-0042",
+       "mdeDeviceId": "99bf7b1c8128ce1c89fbf613e55f74a018362fff",
+       "azureAdDeviceId": "ec8cfa20-d636-40a5-8e65-d0cf5b3c76a4"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-20",
+     "title": "Remote service execution over SMB",
+     "severity": "high",
+     "status": "new",
+     "category": "LateralMovement",
+     "mitreTechniques": [
+      "T1021.002"
+     ],
+     "createdDateTime": "2026-12-19T02:18:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "hostName": "lab-07",
+       "mdeDeviceId": "5e4d400f5f6653c337acc1378e60a9fae4a2b0bc"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-21",
+     "title": "Remote service execution over SMB",
+     "severity": "high",
+     "status": "new",
+     "category": "LateralMovement",
+     "mitreTechniques": [
+      "T1021.002"
+     ],
+     "createdDateTime": "2026-12-19T03:22:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "hostName": "lab-07",
+       "mdeDeviceId": "5e4d400f5f6653c337acc1378e60a9fae4a2b0bc"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-22",
+     "title": "Remote service execution over SMB",
+     "severity": "high",
+     "status": "new",
+     "category": "LateralMovement",
+     "mitreTechniques": [
+      "T1021.002"
+     ],
+     "createdDateTime": "2026-12-19T04:25:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "hostName": "lab-07",
+       "mdeDeviceId": "5e4d400f5f6653c337acc1378e60a9fae4a2b0bc"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-23",
+     "title": "Remote service execution over SMB",
+     "severity": "high",
+     "status": "new",
+     "category": "LateralMovement",
+     "mitreTechniques": [
+      "T1021.002"
+     ],
+     "createdDateTime": "2026-12-19T05:28:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "hostName": "lab-07",
+       "mdeDeviceId": "5e4d400f5f6653c337acc1378e60a9fae4a2b0bc"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-24",
+     "title": "Remote service execution over SMB",
+     "severity": "high",
+     "status": "new",
+     "category": "LateralMovement",
+     "mitreTechniques": [
+      "T1021.002"
+     ],
+     "createdDateTime": "2026-12-19T06:30:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "hostName": "lab-07",
+       "mdeDeviceId": "5e4d400f5f6653c337acc1378e60a9fae4a2b0bc"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-25",
+     "title": "Remote service execution over SMB",
+     "severity": "high",
+     "status": "new",
+     "category": "LateralMovement",
+     "mitreTechniques": [
+      "T1021.002"
+     ],
+     "createdDateTime": "2026-12-19T07:24:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "hostName": "lab-07",
+       "mdeDeviceId": "5e4d400f5f6653c337acc1378e60a9fae4a2b0bc"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-26",
+     "title": "Remote service execution over SMB",
+     "severity": "high",
+     "status": "new",
+     "category": "LateralMovement",
+     "mitreTechniques": [
+      "T1021.002"
+     ],
+     "createdDateTime": "2026-12-19T08:17:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "hostName": "lab-07",
+       "mdeDeviceId": "5e4d400f5f6653c337acc1378e60a9fae4a2b0bc"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-27",
+     "title": "Ransomware-like file encryption",
+     "severity": "high",
+     "status": "new",
+     "category": "Impact",
+     "mitreTechniques": [
+      "T1486"
+     ],
+     "createdDateTime": "2026-12-19T08:53:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-28",
+     "title": "Ransomware-like file encryption",
+     "severity": "high",
+     "status": "new",
+     "category": "Impact",
+     "mitreTechniques": [
+      "T1486"
+     ],
+     "createdDateTime": "2026-12-19T09:24:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-29",
+     "title": "Ransomware-like file encryption",
+     "severity": "high",
+     "status": "new",
+     "category": "Impact",
+     "mitreTechniques": [
+      "T1486"
+     ],
+     "createdDateTime": "2026-12-19T10:10:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    },
+    {
+     "id": "da8812-30",
+     "title": "Ransomware-like file encryption",
+     "severity": "high",
+     "status": "new",
+     "category": "Impact",
+     "mitreTechniques": [
+      "T1486"
+     ],
+     "createdDateTime": "2026-12-19T10:39:00Z",
+     "evidence": [
+      {
+       "@odata.type": "#microsoft.graph.security.deviceEvidence",
+       "deviceDnsName": "srv-file-01.corp.example",
+       "hostName": "srv-file-01",
+       "mdeDeviceId": "6363d685f2fbf4dadbb393fb6ef12056c2f05206",
+       "azureAdDeviceId": "3ec2a40d-4865-4007-8003-e162c43360c0"
+      },
+      {
+       "@odata.type": "#microsoft.graph.security.userEvidence",
+       "userAccount": {
+        "accountName": "svc-backup",
+        "domainName": "CORP",
+        "azureAdUserId": "620694b5-6476-43ae-81f9-98f9814d4516"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8814",
+   "displayName": "Lateral movement using SMB",
+   "severity": "high",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-20T02:00:00Z",
+   "alerts": [
+    {
+     "id": "da8814-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    },
+    {
+     "id": "da8814-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8814-2",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    },
+    {
+     "id": "da8814-3",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    },
+    {
+     "id": "da8814-4",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8815",
+   "displayName": "Anomalous file download",
+   "severity": "medium",
+   "status": "active",
+   "createdDateTime": "2026-12-19T03:00:00Z",
+   "alerts": [
+    {
+     "id": "da8815-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    },
+    {
+     "id": "da8815-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8816",
+   "displayName": "Unusual sign-in followed by mailbox access",
+   "severity": "medium",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-18T23:00:00Z",
+   "alerts": [
+    {
+     "id": "da8816-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    },
+    {
+     "id": "da8816-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8817",
+   "displayName": "Unusual sign-in followed by mailbox access",
+   "severity": "medium",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-18T04:00:00Z",
+   "alerts": [
+    {
+     "id": "da8817-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    },
+    {
+     "id": "da8817-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8818",
+   "displayName": "Unwanted software detected",
+   "severity": "low",
+   "status": "active",
+   "createdDateTime": "2026-12-17T22:00:00Z",
+   "alerts": [
+    {
+     "id": "da8818-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8819",
+   "displayName": "Unwanted software detected",
+   "severity": "low",
+   "status": "active",
+   "createdDateTime": "2026-12-17T01:00:00Z",
+   "alerts": [
+    {
+     "id": "da8819-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8820",
+   "displayName": "Ransomware activity on multiple endpoints",
+   "severity": "high",
+   "status": "active",
+   "createdDateTime": "2026-12-16T17:00:00Z",
+   "alerts": [
+    {
+     "id": "da8820-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8820-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8821",
+   "displayName": "Ransomware activity on multiple endpoints",
+   "severity": "high",
+   "status": "active",
+   "createdDateTime": "2026-12-16T11:00:00Z",
+   "alerts": [
+    {
+     "id": "da8821-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    },
+    {
+     "id": "da8821-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8822",
+   "displayName": "Rare process with network activity",
+   "severity": "medium",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-16T03:00:00Z",
+   "alerts": [
+    {
+     "id": "da8822-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8823",
+   "displayName": "Unusual sign-in followed by mailbox access",
+   "severity": "medium",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-15T12:00:00Z",
+   "alerts": [
+    {
+     "id": "da8823-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8824",
+   "displayName": "Rare process with network activity",
+   "severity": "medium",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-12-15T04:00:00Z",
+   "alerts": [
+    {
+     "id": "da8824-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8825",
+   "displayName": "Phishing email delivered to several users",
+   "severity": "medium",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-12-14T07:00:00Z",
+   "alerts": [
+    {
+     "id": "da8825-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8826",
+   "displayName": "DLP policy match",
+   "severity": "informational",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-12-13T03:00:00Z",
+   "alerts": [
+    {
+     "id": "da8826-0",
+     "severity": "informational",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8827",
+   "displayName": "Credential theft from LSASS",
+   "severity": "high",
+   "status": "active",
+   "createdDateTime": "2026-12-12T14:00:00Z",
+   "alerts": [
+    {
+     "id": "da8827-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    },
+    {
+     "id": "da8827-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    },
+    {
+     "id": "da8827-2",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8827-3",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8828",
+   "displayName": "Unusual sign-in followed by mailbox access",
+   "severity": "medium",
+   "status": "active",
+   "createdDateTime": "2026-12-11T20:00:00Z",
+   "alerts": [
+    {
+     "id": "da8828-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    },
+    {
+     "id": "da8828-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8829",
+   "displayName": "Rare process with network activity",
+   "severity": "medium",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-11T00:00:00Z",
+   "alerts": [
+    {
+     "id": "da8829-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    },
+    {
+     "id": "da8829-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8830",
+   "displayName": "Suspicious inbox forwarding rule",
+   "severity": "medium",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-10T15:00:00Z",
+   "alerts": [
+    {
+     "id": "da8830-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    },
+    {
+     "id": "da8830-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8831",
+   "displayName": "Suspicious inbox forwarding rule",
+   "severity": "medium",
+   "status": "active",
+   "createdDateTime": "2026-12-10T00:00:00Z",
+   "alerts": [
+    {
+     "id": "da8831-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    },
+    {
+     "id": "da8831-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8832",
+   "displayName": "Unusual sign-in followed by mailbox access",
+   "severity": "medium",
+   "status": "active",
+   "createdDateTime": "2026-12-09T15:00:00Z",
+   "alerts": [
+    {
+     "id": "da8832-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    },
+    {
+     "id": "da8832-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8833",
+   "displayName": "Unwanted software detected",
+   "severity": "low",
+   "status": "active",
+   "createdDateTime": "2026-12-09T00:00:00Z",
+   "alerts": [
+    {
+     "id": "da8833-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8834",
+   "displayName": "Test alert from a sensor",
+   "severity": "low",
+   "status": "active",
+   "createdDateTime": "2026-12-08T17:00:00Z",
+   "alerts": [
+    {
+     "id": "da8834-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8835",
+   "displayName": "Unwanted software detected",
+   "severity": "low",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-07T21:00:00Z",
+   "alerts": [
+    {
+     "id": "da8835-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8836",
+   "displayName": "Defense evasion: tampering with Defender",
+   "severity": "high",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-12-07T08:00:00Z",
+   "alerts": [
+    {
+     "id": "da8836-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8837",
+   "displayName": "Hands-on-keyboard attack on a server",
+   "severity": "high",
+   "status": "inProgress",
+   "createdDateTime": "2026-12-06T19:00:00Z",
+   "alerts": [
+    {
+     "id": "da8837-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8838",
+   "displayName": "Phishing email delivered to several users",
+   "severity": "medium",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-12-05T16:00:00Z",
+   "alerts": [
+    {
+     "id": "da8838-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8839",
+   "displayName": "Phishing email delivered to several users",
+   "severity": "medium",
+   "status": "active",
+   "createdDateTime": "2026-12-04T15:00:00Z",
+   "alerts": [
+    {
+     "id": "da8839-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8840",
+   "displayName": "Possible password spray",
+   "severity": "medium",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-12-03T13:00:00Z",
+   "alerts": [
+    {
+     "id": "da8840-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8841",
+   "displayName": "Anomalous file download",
+   "severity": "medium",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-12-03T00:00:00Z",
+   "alerts": [
+    {
+     "id": "da8841-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8842",
+   "displayName": "Lateral movement using SMB",
+   "severity": "high",
+   "status": "active",
+   "createdDateTime": "2026-12-02T18:00:00Z",
+   "alerts": [
+    {
+     "id": "da8842-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    },
+    {
+     "id": "da8842-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    },
+    {
+     "id": "da8842-2",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    },
+    {
+     "id": "da8842-3",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    },
+    {
+     "id": "da8842-4",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    },
+    {
+     "id": "da8842-5",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8843",
+   "displayName": "Unwanted software detected",
+   "severity": "low",
+   "status": "active",
+   "createdDateTime": "2026-12-02T00:00:00Z",
+   "alerts": [
+    {
+     "id": "da8843-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8844",
+   "displayName": "Test alert from a sensor",
+   "severity": "low",
+   "status": "active",
+   "createdDateTime": "2026-12-01T17:00:00Z",
+   "alerts": [
+    {
+     "id": "da8844-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8845",
+   "displayName": "Suspicious scheduled task",
+   "severity": "medium",
+   "status": "active",
+   "createdDateTime": "2026-11-30T12:00:00Z",
+   "alerts": [
+    {
+     "id": "da8845-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    },
+    {
+     "id": "da8845-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    },
+    {
+     "id": "da8845-2",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8846",
+   "displayName": "Suspicious scheduled task",
+   "severity": "medium",
+   "status": "active",
+   "createdDateTime": "2026-11-29T14:00:00Z",
+   "alerts": [
+    {
+     "id": "da8846-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8846-1",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8846-2",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8847",
+   "displayName": "Lateral movement using SMB",
+   "severity": "high",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-11-29T03:00:00Z",
+   "alerts": [
+    {
+     "id": "da8847-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8848",
+   "displayName": "Ransomware activity on multiple endpoints",
+   "severity": "high",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-11-28T23:00:00Z",
+   "alerts": [
+    {
+     "id": "da8848-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8849",
+   "displayName": "Informational: device health",
+   "severity": "informational",
+   "status": "inProgress",
+   "createdDateTime": "2026-11-28T09:00:00Z",
+   "alerts": [
+    {
+     "id": "da8849-0",
+     "severity": "informational",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8850",
+   "displayName": "DLP policy match",
+   "severity": "informational",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-11-28T01:00:00Z",
+   "alerts": [
+    {
+     "id": "da8850-0",
+     "severity": "informational",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8851",
+   "displayName": "Anomalous file download",
+   "severity": "medium",
+   "status": "active",
+   "createdDateTime": "2026-11-27T01:00:00Z",
+   "alerts": [
+    {
+     "id": "da8851-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8852",
+   "displayName": "Anomalous file download",
+   "severity": "medium",
+   "status": "inProgress",
+   "createdDateTime": "2026-11-26T21:00:00Z",
+   "alerts": [
+    {
+     "id": "da8852-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8853",
+   "displayName": "Anomalous file download",
+   "severity": "medium",
+   "status": "awaitingAction",
+   "createdDateTime": "2026-11-26T13:00:00Z",
+   "alerts": [
+    {
+     "id": "da8853-0",
+     "severity": "medium",
+     "status": "new",
+     "mitreTechniques": [
+      "T1003.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8854",
+   "displayName": "Defense evasion: tampering with Defender",
+   "severity": "high",
+   "status": "inProgress",
+   "createdDateTime": "2026-11-26T06:00:00Z",
+   "alerts": [
+    {
+     "id": "da8854-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    },
+    {
+     "id": "da8854-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8855",
+   "displayName": "Ransomware activity on multiple endpoints",
+   "severity": "high",
+   "status": "active",
+   "createdDateTime": "2026-11-25T07:00:00Z",
+   "alerts": [
+    {
+     "id": "da8855-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    },
+    {
+     "id": "da8855-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8856",
+   "displayName": "Test alert from a sensor",
+   "severity": "low",
+   "status": "active",
+   "createdDateTime": "2026-11-24T18:00:00Z",
+   "alerts": [
+    {
+     "id": "da8856-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8857",
+   "displayName": "Unwanted software detected",
+   "severity": "low",
+   "status": "active",
+   "createdDateTime": "2026-11-24T08:00:00Z",
+   "alerts": [
+    {
+     "id": "da8857-0",
+     "severity": "low",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8858",
+   "displayName": "Ransomware activity on multiple endpoints",
+   "severity": "high",
+   "status": "active",
+   "createdDateTime": "2026-11-23T06:00:00Z",
+   "alerts": [
+    {
+     "id": "da8858-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8858-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    },
+    {
+     "id": "da8858-2",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8858-3",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8858-4",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8859",
+   "displayName": "Hands-on-keyboard attack on a server",
+   "severity": "high",
+   "status": "active",
+   "createdDateTime": "2026-11-22T11:00:00Z",
+   "alerts": [
+    {
+     "id": "da8859-0",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    },
+    {
+     "id": "da8859-1",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    },
+    {
+     "id": "da8859-2",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    },
+    {
+     "id": "da8859-3",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    },
+    {
+     "id": "da8859-4",
+     "severity": "high",
+     "status": "new",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7600",
+   "displayName": "Informational: device health",
+   "severity": "informational",
+   "status": "redirected",
+   "createdDateTime": "2026-12-11T13:00:00Z",
+   "alerts": [
+    {
+     "id": "da7600-0",
+     "severity": "informational",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7601",
+   "displayName": "Hands-on-keyboard attack on a server",
+   "severity": "high",
+   "status": "resolved",
+   "createdDateTime": "2026-11-17T16:00:00Z",
+   "alerts": [
+    {
+     "id": "da7601-0",
+     "severity": "high",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7602",
+   "displayName": "Malicious OAuth app consent",
+   "severity": "high",
+   "status": "resolved",
+   "createdDateTime": "2026-11-29T20:00:00Z",
+   "alerts": [
+    {
+     "id": "da7602-0",
+     "severity": "high",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7603",
+   "displayName": "Hands-on-keyboard attack on a server",
+   "severity": "high",
+   "status": "resolved",
+   "createdDateTime": "2026-12-15T11:00:00Z",
+   "alerts": [
+    {
+     "id": "da7603-0",
+     "severity": "high",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7604",
+   "displayName": "Unusual sign-in followed by mailbox access",
+   "severity": "medium",
+   "status": "redirected",
+   "createdDateTime": "2026-12-03T02:00:00Z",
+   "alerts": [
+    {
+     "id": "da7604-0",
+     "severity": "medium",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7605",
+   "displayName": "Defense evasion: tampering with Defender",
+   "severity": "high",
+   "status": "resolved",
+   "createdDateTime": "2026-12-02T01:00:00Z",
+   "alerts": [
+    {
+     "id": "da7605-0",
+     "severity": "high",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7606",
+   "displayName": "DLP policy match",
+   "severity": "informational",
+   "status": "resolved",
+   "createdDateTime": "2026-11-15T22:00:00Z",
+   "alerts": [
+    {
+     "id": "da7606-0",
+     "severity": "informational",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7607",
+   "displayName": "Unusual sign-in followed by mailbox access",
+   "severity": "medium",
+   "status": "resolved",
+   "createdDateTime": "2026-11-24T14:00:00Z",
+   "alerts": [
+    {
+     "id": "da7607-0",
+     "severity": "medium",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7608",
+   "displayName": "Suspicious PowerShell download cradle",
+   "severity": "high",
+   "status": "redirected",
+   "createdDateTime": "2026-11-01T00:00:00Z",
+   "alerts": [
+    {
+     "id": "da7608-0",
+     "severity": "high",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7609",
+   "displayName": "DLP policy match",
+   "severity": "informational",
+   "status": "resolved",
+   "createdDateTime": "2026-11-23T06:00:00Z",
+   "alerts": [
+    {
+     "id": "da7609-0",
+     "severity": "informational",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1021.002"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7610",
+   "displayName": "Suspicious URL clicked",
+   "severity": "low",
+   "status": "resolved",
+   "createdDateTime": "2026-12-13T00:00:00Z",
+   "alerts": [
+    {
+     "id": "da7610-0",
+     "severity": "low",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1053.005"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7611",
+   "displayName": "Ransomware activity on multiple endpoints",
+   "severity": "high",
+   "status": "resolved",
+   "createdDateTime": "2026-11-08T23:00:00Z",
+   "alerts": [
+    {
+     "id": "da7611-0",
+     "severity": "high",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7612",
+   "displayName": "Rare process with network activity",
+   "severity": "medium",
+   "status": "redirected",
+   "createdDateTime": "2026-10-30T15:00:00Z",
+   "alerts": [
+    {
+     "id": "da7612-0",
+     "severity": "medium",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1059.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7613",
+   "displayName": "Anomalous file download",
+   "severity": "medium",
+   "status": "resolved",
+   "createdDateTime": "2026-12-02T07:00:00Z",
+   "alerts": [
+    {
+     "id": "da7613-0",
+     "severity": "medium",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7614",
+   "displayName": "DLP policy match",
+   "severity": "informational",
+   "status": "resolved",
+   "createdDateTime": "2026-10-20T20:00:00Z",
+   "alerts": [
+    {
+     "id": "da7614-0",
+     "severity": "informational",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7615",
+   "displayName": "DLP policy match",
+   "severity": "informational",
+   "status": "resolved",
+   "createdDateTime": "2026-11-02T02:00:00Z",
+   "alerts": [
+    {
+     "id": "da7615-0",
+     "severity": "informational",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1566.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7616",
+   "displayName": "Unwanted software detected",
+   "severity": "low",
+   "status": "redirected",
+   "createdDateTime": "2026-11-30T03:00:00Z",
+   "alerts": [
+    {
+     "id": "da7616-0",
+     "severity": "low",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7617",
+   "displayName": "DLP policy match",
+   "severity": "informational",
+   "status": "resolved",
+   "createdDateTime": "2026-10-26T10:00:00Z",
+   "alerts": [
+    {
+     "id": "da7617-0",
+     "severity": "informational",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1071.001"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7618",
+   "displayName": "Unwanted software detected",
+   "severity": "low",
+   "status": "resolved",
+   "createdDateTime": "2026-11-22T08:00:00Z",
+   "alerts": [
+    {
+     "id": "da7618-0",
+     "severity": "low",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7619",
+   "displayName": "Test alert from a sensor",
+   "severity": "low",
+   "status": "resolved",
+   "createdDateTime": "2026-11-20T16:00:00Z",
+   "alerts": [
+    {
+     "id": "da7619-0",
+     "severity": "low",
+     "status": "resolved",
+     "mitreTechniques": [
+      "T1078"
+     ]
+    }
+   ]
+  }
+ ]
+}

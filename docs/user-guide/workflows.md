@@ -12,8 +12,9 @@ write end-to-end).
 > **Prompt:** "As a CISO, give me this morning's security posture."
 
 The agent calls `get_secure_score` and `list_incidents`, then returns a short
-rollup: Secure Score %, open incidents by severity, the top 2–3 exposures, and
-one recommended focus. No IDs or raw JSON.
+rollup: Secure Score %, open incidents by severity (from the summary that leads
+`list_incidents`, not from counting rows), the top 2–3 exposures, and one
+recommended focus. No IDs or raw JSON.
 
 ## Whole-posture risk rollup (CISO) — all platforms
 
@@ -115,8 +116,9 @@ at-a-glance tiles are per-group finding counts rather than headline metrics.
 
 The `triage-defender-incident` skill runs: `list_incidents` (`severity_min:
 high`) → for each, `get_incident` to pull the alerts, hosts and accounts that
-belong to it → a per-incident summary (what happened, entity, evidence, MITRE
-techniques, status) → a recommended next step. Containment is read-only/not available — it says so.
+belong to it, with the incident's MITRE techniques and each host's device id and
+account's Entra object id → a per-incident summary (what happened, entity,
+evidence, MITRE techniques, status) → a recommended next step. Containment is read-only/not available — it says so.
 
 ## Threat hunt (threat hunter)
 

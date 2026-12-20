@@ -33,6 +33,15 @@ devices seen in the last seven days by the TLS their Windows build's built-in TL
 internet-facing count for each; applications that ship their own TLS library are not covered,
 and whether hybrid groups are switched on is not checked.
 
+`list_incidents` leads with a summary of the incidents in the state asked (open by
+default): the total and the count per Defender severity, from Defender's own counts and
+not from the page, so they hold whatever `severity_min` and `limit` the rows use. Defender
+has no critical severity; a row marked critical is a high-severity incident with more than
+three alerts and is counted under high. `get_incident`'s incident finding carries the MITRE
+`techniques` of every alert of the incident, `host_ids` (each host with its Defender device
+id, the id `isolate_host` takes) and `account_ids` (each account with its Entra object id,
+which `get_user_risk` accepts); an account with no sign-in name is marked as such.
+
 Every tool returns `f0_sectools_core` findings and is **permission-aware**: if a
 permission is not granted, the tool returns a posture finding naming the missing
 permission instead of failing.

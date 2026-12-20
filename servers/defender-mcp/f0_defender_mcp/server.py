@@ -76,6 +76,8 @@ async def list_incidents(
 ) -> list[dict[str, Any]]:
     """List unresolved Defender XDR incidents (correlated alert groups), newest first.
 
+    Leads with a summary: how many incidents there are in total and per severity, from
+    Defender's own counts, whatever severity_min and limit are.
     severity_min: one of info|low|medium|high|critical. limit: max incidents.
     Defaults to state="open" — excludes resolved incidents and ones redirected
     into another incident, which Defender retains indefinitely and which are
@@ -95,7 +97,7 @@ async def list_incidents(
 async def get_incident(incident_id: str) -> list[dict[str, Any]]:
     """Get ONE Defender incident with the alerts that belong to it, plus the hosts and accounts those alerts name.
 
-    Use after list_incidents, with an incident id it returned, to triage or explain that incident. This is the only tool that says which alerts, hosts and accounts belong to an incident; list_alerts does not. incident_id: the id from a list_incidents finding. Read-only.
+    Use after list_incidents, with an incident id it returned, to triage or explain that incident. This is the only tool that says which alerts, hosts and accounts belong to an incident; list_alerts does not. It also gives the incident's MITRE techniques, each host's device id and each account's Entra object id. incident_id: the id from a list_incidents finding. Read-only.
     """  # noqa: E501
     cfg = PlatformConfig.from_env("DEFENDER")
     async with GraphClient(cfg) as gc:
