@@ -19,7 +19,8 @@ Used by skills: [`intune-coverage-gap-review`](../../../skills/intune/coverage-g
 
 ## `get_compliance_summary`
 
-Intune device-compliance rollup: how many managed devices are compliant vs not.
+Intune fleet counts: how many managed devices are compliant vs not, unencrypted,
+stale (not synced in 30 days), or have several of those gaps. Counts only, no device rows.
 
 *No parameters.*
 
@@ -38,6 +39,8 @@ Used by skills: [`intune-device-triage`](../../../skills/intune/device-triage/SK
 ## `list_stale_devices`
 
 List Intune devices not synced in the last `days` (coverage drift / abandoned).
+
+Worst first; each row names its gaps (unencrypted, stale, noncompliant).
 
 | Parameter | Type | Default |
 |---|---|---|

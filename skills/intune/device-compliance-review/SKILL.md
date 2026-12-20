@@ -26,9 +26,9 @@ Read-only.
 
 ## Procedure
 
-1. Call `get_compliance_summary` for the fleet rollup: total managed, and counts
-   by state (compliant / noncompliant / in-grace / unknown), plus encrypted and
-   stale counts.
+1. Call `get_compliance_summary` for the fleet rollup: total managed, counts
+   by state (compliant / noncompliant / in-grace / unknown), and the unencrypted
+   and stale counts (`devices_unencrypted`, `devices_stale`).
 2. Call `list_compliance_policies` to state what "compliant" actually enforces
    (the named policies, by platform).
 3. Optionally call `list_managed_devices` with `compliance: noncompliant` (small
@@ -54,6 +54,9 @@ Read-only.
 - A high compliant count does not mean "no risk": report unknown and unencrypted
   too.
 - Numbers must match `get_compliance_summary` exactly; do not round misleadingly.
+  A count that reads `at least N` or `not read` is not a total: say it that way.
+- Linux devices are under `devices_encryption_not_reported` (Intune does not
+  report their encryption); do not add them to the unencrypted count.
 
 ## Verification
 

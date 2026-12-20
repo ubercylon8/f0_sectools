@@ -46,7 +46,9 @@ async def list_managed_devices(
 @mcp.tool()
 @guarded_tool("intune")
 async def get_compliance_summary() -> list[dict[str, Any]]:
-    """Intune device-compliance rollup: how many managed devices are compliant vs not."""
+    """Intune fleet counts: how many managed devices are compliant vs not, unencrypted,
+    stale (not synced in 30 days), or have several of those gaps. Counts only, no device rows.
+    """
     cfg = PlatformConfig.from_env("INTUNE")
     async with GraphClient(cfg) as gc:
         return _render(await tools.get_compliance_summary(gc))
@@ -64,7 +66,10 @@ async def get_managed_device(device_name: str) -> list[dict[str, Any]]:
 @mcp.tool()
 @guarded_tool("intune")
 async def list_stale_devices(days: int = 30, limit: int = 25) -> list[dict[str, Any]]:
-    """List Intune devices not synced in the last `days` (coverage drift / abandoned)."""
+    """List Intune devices not synced in the last `days` (coverage drift / abandoned).
+
+    Worst first; each row names its gaps (unencrypted, stale, noncompliant).
+    """
     cfg = PlatformConfig.from_env("INTUNE")
     async with GraphClient(cfg) as gc:
         return _render(await tools.list_stale_devices(gc, days, limit))
