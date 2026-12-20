@@ -619,3 +619,27 @@ async def test_stale_uses_the_callers_window_for_the_stale_gap():
     assert {e.key: e.value for e in findings[0].evidence}["gaps"] == "stale"
     query = str(route.calls.last.request.url)
     assert "lastSyncDateTime" in query and "orderby" not in query
+
+
+@pytest.mark.asyncio
+async def test_summary_stops_reading_devices_at_the_cap(monkeypatch):
+    # Cap 4 at 2 a request: two list requests and no third, though a next link is offered.
+    monkeypatch.setattr(intune_tools, "_DEVICE_CAP", 4)
+    monkeypatch.setattr(intune_tools, "_DEVICE_PAGE", 2)
+    page2, page3 = DEV + "?$skiptoken=2", DEV + "?$skiptoken=3"
+    with respx.mock as router:
+        _token(router)
+        router.get(SUMMARY).mock(return_value=httpx.Response(200, json=SIX))
+        third = router.get(url=page3).mock(return_value=httpx.Response(
+            200, json={"value": [_dev("W5", encrypted=False)]}))
+        second = router.get(url=page2).mock(return_value=httpx.Response(200, json={
+            "value": [_dev("W3", encrypted=False), _dev("W4")], "@odata.nextLink": page3}))
+        first = router.get(DEV).mock(return_value=httpx.Response(200, json={
+            "value": [_dev("W1", encrypted=False), _dev("W2")], "@odata.nextLink": page2}))
+        async with GraphClient(CFG) as gc:
+            findings = await get_compliance_summary(gc, now=NOW)
+    assert first.call_count == 1 and second.call_count == 1 and third.call_count == 0
+    assert "top=2" in str(first.calls.last.request.url).replace("%24", "")
+    ev = {e.key: e.value for e in findings[0].evidence}
+    assert ev["device_list"] == "cut at 4 devices"
+    assert ev["devices_unencrypted"] == "at least 2"
