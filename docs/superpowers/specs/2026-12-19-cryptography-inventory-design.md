@@ -146,19 +146,29 @@ required): one that summarises, one that lists.
 
 ### `view="certificates"`
 
-Source: `DeviceTvmCertificateInfo` (a preview table; `KeySize` and
-`ExpirationDate` are strings and are converted in the query). It needs the
+Source: `DeviceTvmCertificateInfo` (a preview table; the documentation gives
+`KeySize` and `ExpirationDate` as strings, the probe found a number and a date, so
+the query converts both and works either way). It needs the
 vulnerability-management add-on and holds only the local-machine store of Windows
 devices; the summary says so in one evidence line (`scope`).
 
 A certificate is **self-signed** when its subject equals its issuer (the two
-dynamic columns compared as text, as the hand run did), otherwise **issued**. Counts are of distinct certificates (by thumbprint) unless they say
-records or devices.
+dynamic columns compared as text, as the hand run did), otherwise **issued**. A
+certificate with no subject is issued. Counts are of distinct certificates (by
+thumbprint) unless they say records or devices.
+
+**The Disallowed store is left out.** The probe found the table holds every
+local-machine store, among them `Disallowed`: certificates Windows has been told
+never to trust, many of them old and weak by design. Counting them as weak
+certificates in use would be the inflation the anti-goals name. They are counted
+once, on their own line (`disallowed_store_records`), and take no part in any
+other count.
 
 Summary evidence:
 
-- `devices_reporting`, `certificate_records`, `distinct_certificates`
-- `self_signed`, `issued`
+- `scope`, `devices_reporting`, `certificate_records`, `distinct_certificates`,
+  `disallowed_store_records`
+- `self_signed`, `issued`, `key_size_not_reported`
 - of the issued: `issued_weak` (an MD2/MD4/MD5 signature, or a short RSA key), `issued_sha1`, `issued_expired`, `issued_valid_past_2030`,
   `issued_valid_past_2035`
 - of the self-signed: `self_signed_weak`, `self_signed_sha1`
@@ -167,13 +177,20 @@ Summary evidence:
 - `algorithm_1` … `algorithm_5`: the commonest signature algorithm and key size
   among issued certificates, as "name size: count"
 
-**A short RSA key.** The table has a key size and no key-algorithm column, and the
-signature algorithm describes the issuer's key. A bare "under 2048" would count
-every elliptic-curve certificate (256, 384 or 521 bits) as weak; the hand run made
-that mistake. The rule: a key is short when its size is under 2048 and is not one
-of the elliptic-curve sizes 256, 384 and 521. Elliptic-curve certificates are
-counted on their own line, `issued_elliptic_curve`. The probe (see Live check)
-lists the distinct sizes and algorithm names before this rule is fixed in code.
+**A short key.** The table has a key size and no key-algorithm column, and the
+signature algorithm describes the issuer's key. The probe found that
+elliptic-curve certificates carry a key size of 0, not 256 or 384, so a bare
+"under 2048" counts every one of them as weak; the hand run made that mistake.
+The rule: a key is short when its size is from 1 to 2047 and is not one of the
+elliptic-curve sizes 256, 384 and 521 (kept out in case another tenant reports
+them). A size of 0 is "not reported" and is counted on its own line,
+`key_size_not_reported`, never as weak.
+
+Signature algorithm names seen by the probe, all lower-cased by the query:
+`md2rsa`, `md5rsa`, `sha1dsa`, `sha1rsa`, `sha256rsa`, `sha384rsa`, `sha512rsa`,
+`sha256ecdsa`, `sha384ecdsa`. Weak hash: the name starts with `md`. SHA-1: the
+name starts with `sha1`. Key sizes seen: 0, 512, 1024, 1536, 2048, 3072, 4096,
+8192, 16384.
 
 The 2030 and 2035 lines are NIST's transition dates for today's public-key
 algorithms (NIST IR 8547: deprecated after 2030, disallowed after 2035). The
@@ -189,19 +206,35 @@ Source: `DeviceTvmSoftwareInventory` for the per-device count,
 
 OpenSSL versions fall in three classes, fixed in code: **1.x and older** (out of
 support; no TLS 1.3 hybrid groups), **3.0 to 3.4** (current; no post-quantum
-groups), **3.5 and later** (ML-KEM hybrid groups available). A device counts once
-per class it has a copy in.
+groups), **3.5 and later** (ML-KEM hybrid groups available; the probe found 4.x
+in use, which belongs here). A device counts once per class it has a copy in.
+
+The probe found Linux package versions with an epoch in front (`1:3.5.x-…`,
+`1:1.1.1k-…`). The query drops a leading `digits:` before it reads the major and
+minor numbers; without that, a 3.5 package reads as version 1. A version it
+cannot read is counted in `devices_with_unread_version`, in no class.
 
 Summary evidence: `devices_with_openssl`, `devices_with_1x`,
 `devices_with_3_0_to_3_4`, `devices_with_3_5_or_later`, `devices_only_3_5_or_later`,
-and `platform_1` … `platform_5` as "OS platform: devices with OpenSSL, of them
-with 1.x".
+`devices_with_unread_version`, `devices_with_1x_and_no_path`, and `platform_1` …
+`platform_5` as "OS platform: devices with OpenSSL, of them with 1.x".
 
 Rows: one per product folder that holds a 1.x copy, most devices first, with
-devices and files, on every operating system. The folder is taken as the hand run
-took it: on Windows the first one or two segments under Program Files, Program
-Files (x86) or ProgramData, else the first two segments of the path; elsewhere the
-first two segments. So the row names the product that ships the copy.
+devices and files. The probe found disk paths on Windows only; a Linux package
+has none, so those devices are counted in `devices_with_1x_and_no_path` and get
+no row. The folder, fixed in code:
+
+- under Program Files, Program Files (x86) or ProgramData: that directory and the
+  one or two segments below it (the hand run's rule);
+- under a user profile: `user profile` and the two segments after `AppData\Local`
+  or `AppData\Roaming`, or the first segment after the profile. **The account
+  name in the path is never returned**;
+- under the Windows directory: `Windows` and the next segment;
+- anything else on a drive: the first two segments;
+- a path that fits none of these: `path not classified`.
+
+So the row names the product that ships the copy, and no row carries a person's
+name.
 
 OpenSSL is the software named `openssl` or `openssl_for_linux` in the inventory.
 
@@ -216,6 +249,19 @@ documentation: **no TLS 1.3** (Windows 10, Windows Server 2019 and earlier),
 off by default and need a cumulative update the inventory does not check). Every
 other operating system is **not classified**: what it can negotiate depends on its
 libraries.
+
+How the class is read, from what the probe found in `OSPlatform` and `OSBuild`:
+
+| `OSPlatform` | Class |
+|---|---|
+| `Windows10`, `WindowsServer2016`, `WindowsServer2019`, and any older Windows name (`Windows7`, `Windows8`, `Windows8.1`, `WindowsServer2008`, `WindowsServer2008R2`, `WindowsServer2012`, `WindowsServer2012R2`) | no TLS 1.3 |
+| `WindowsServer2022` | TLS 1.3, no hybrid groups |
+| `Windows11` (and `Windows11WVD`) with a build under 26100 | TLS 1.3, no hybrid groups |
+| `Windows11` (and `Windows11WVD`) with a build of 26100 or more | hybrid-capable |
+| `WindowsServer2025` | hybrid-capable |
+| `Windows11` with no build, the bare name `Windows`, and every other platform (Linux, macOS, Android, iOS, network devices) | not classified |
+
+A Windows name that is in no row is not classified; the tool does not guess.
 
 Summary evidence: `devices_seen`, `no_tls13`, `tls13_no_hybrid`, `hybrid_capable`,
 `not_classified`, and the same four counted again for internet-facing devices
@@ -242,8 +288,11 @@ devices and internet-facing devices.
 - `max_age_days`: a host counts for a check only when that check was last seen on
   it within this many days, 1 to 365, default 30. The date is the one the plugin's
   own list carries for the host, so a host can be fresh for one check and stale
-  for another; a result Tenable marks fixed does not count. The probe confirms
-  which date the list carries and whether fixed results appear in it.
+  for another. The probe confirmed it: every host on a list carries a `last_seen`
+  date, and the same host carries different dates on different lists. A host can
+  appear several times on one list (one entry per port and state); its date for
+  that check is the latest of them. The states the probe saw are `active`, `new`
+  and `resurfaced`; a state named `fixed` is skipped if it ever appears.
 - `limit`: rows after the summary, 1 to 100, default 25.
 
 A fixed table of checks, each a Tenable plugin whose host list the tool reads in
@@ -276,8 +325,16 @@ naming the checks it fails and when it was last seen.
 
 Seven requests a call, one after another.
 
+The list's shape, confirmed by the probe: `outputs[]` (each with `plugin_output`
+and `states[]`) → `states[]` (`name`, `results[]`) → `results[]` (`port`,
+`transport_protocol`, `application_protocol`, `severity`, `assets[]`) →
+`assets[]` (`id`, `uuid`, `hostname`, `fqdn`, `ipv4`, `ipv6`, `netbios_name`,
+`first_seen`, `last_seen`). The scanner's free text in `plugin_output` is never
+returned. A row names its host by `hostname`, else `fqdn`, else `ipv4`.
+
 **A list that is not complete.** The per-plugin list is recorded as capped (5,000
-hosts, 450 days) in the design of 2026-07-14. When a list comes back at the cap,
+hosts, 450 days) in the design of 2026-07-14. No list in the probe was near the
+cap. A list with 5,000 or more hosts is treated as cut. When a list is cut,
 its count reads "at least N", and any count worked out from it by comparing lists
 (`tls12_without_tls13`, `hosts_with_any_weak`, `hosts_with_tls`) reads "not
 computed: the <check> list is cut", because a difference of cut lists is wrong.
@@ -327,6 +384,11 @@ go-ahead, both printing shapes only (no title, host name, account name or count)
    is at the cap.
 2. **A smoke run of the finished tools,** as for the Entra tools.
 
+The probe ran on 2026-12-19 on the operator's go-ahead. Its findings are written
+into the sections above. Two things it did not settle and the smoke run checks:
+whether OpenSSL appears in the inventory under any name besides the two, and what
+the few disk paths that fit no rule look like.
+
 ## Left to the builder
 
 - The exact KQL. The hand run's rules that matter are written into this document;
@@ -351,4 +413,10 @@ go-ahead, both printing shapes only (no title, host name, account name or count)
 8. Build now and keep the Defender half small, with Microsoft's own inventory
    announced for early 2027.
 9. A cut Tenable list makes the compared counts "not computed", with no second API.
-10. The short-key rule leaves elliptic-curve sizes out, pending the probe.
+10. A key size of 0 is "not reported", not weak; the elliptic-curve sizes stay
+    excluded although the probe did not see them.
+11. The Disallowed certificate store is left out of every count but its own.
+12. A path under a user profile never returns the account name.
+13. A Linux package's epoch is dropped before its version is read.
+14. The Windows class table above, including "not classified" for a Windows 11
+    record with no build.
