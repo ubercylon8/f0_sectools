@@ -2033,6 +2033,47 @@ async def test_changes_modified_properties_are_cut_and_counted():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("op", [
+    "Reset user password", "Change user password", "Reset password (self-service)",
+    "Update device local administrator password",
+])
+async def test_changes_a_password_operation_shows_no_old_or_new_value(op):
+    props = [("AnyProperty", "old-value-9c1", "new-value-7f2")]
+    findings, _ = await _changes(records=[_change(op=op, targets=[_target(props=props)])])
+    row = _rows(findings)[0]
+    assert _ev(row)["changed_1"] == "AnyProperty: values withheld"
+    assert "old-value-9c1" not in row.model_dump_json()
+    assert "new-value-7f2" not in row.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_changes_a_property_named_like_a_secret_shows_no_value_and_its_neighbour_does():
+    props = [("PasswordProfile", "old-value-9c1", "new-value-7f2"),
+             ("ClientSecret", "", "new-value-3aa"), ("DisplayName", "Old app", "New app")]
+    findings, _ = await _changes(records=[_change(
+        op="Update application", category="ApplicationManagement",
+        targets=[_target(name="Payroll app", upn=None, kind="Application", props=props)])])
+    row = _rows(findings)[0]
+    ev = _ev(row)
+    assert ev["changed_1"] == "PasswordProfile: values withheld"
+    assert ev["changed_2"] == "ClientSecret: values withheld"
+    assert ev["changed_3"] == "DisplayName: Old app -> New app"
+    for leaked in ("old-value-9c1", "new-value-7f2", "new-value-3aa"):
+        assert leaked not in row.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_changes_a_new_application_credential_still_shows_which_key_was_added():
+    # The key's id, type and name are what an investigator needs, and none is a secret.
+    props = [("KeyDescription", "[]", "[KeyIdentifier=k-1,KeyType=Password,DisplayName=ci]")]
+    findings, _ = await _changes(records=[_change(
+        op="Add service principal credentials", category="ApplicationManagement",
+        targets=[_target(name="Payroll app", upn=None, kind="ServicePrincipal", props=props)])])
+    assert _ev(_rows(findings)[0])["changed_1"] == (
+        "KeyDescription: [] -> [KeyIdentifier=k-1,KeyType=Password,DisplayName=ci]")
+
+
+@pytest.mark.asyncio
 async def test_changes_quote_in_a_target_is_doubled():
     _, calls = await _changes(target="O'Brien Group")
     assert _audit_filter(calls).endswith(

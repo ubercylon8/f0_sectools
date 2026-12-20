@@ -832,6 +832,9 @@ in this repository). Every tool read its counts. What the mocks could not settle
   classify them.
 - Whether a tenant's log names the redirect-URI property `AppAddress` was not
   checked live (the shape mode prints no property names).
+- A row carries the log's old and new values for a changed property. They are
+  withheld on a password operation and for a property named like a secret; any
+  other value (a phone number, an address) reaches the model as the log wrote it.
 - The Qwen4 device-logon collision above.
 - Not measured: a Purview-side confuser, and an answer scenario over a scan that
   stopped at the cap.

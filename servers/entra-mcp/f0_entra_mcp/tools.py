@@ -20,6 +20,7 @@ from f0_sectools_core.paging import (
     more_available_finding,
     summary_finding,
 )
+from f0_sectools_core.redaction.redact import names_secret
 from f0_sectools_core.schema.findings import (
     Entity,
     EntityKind,
@@ -1056,6 +1057,7 @@ _SENSITIVE_OPERATIONS = frozenset({
 # AppAddress), and "Add member to group" when the group can hold a directory role.
 _REDIRECT_URIS = "Update application (redirect URIs)"
 _ROLE_GROUP_ADD = "Add member to group (role-assignable)"
+_VALUES_WITHHELD = "values withheld"
 # Services that log under the Policy category without changing a policy.
 _NOT_POLICY_CHANGES = frozenset({"access reviews", "terms of use"})
 
@@ -1190,12 +1192,17 @@ def _change_finding(record: dict[str, Any], sensitive: bool) -> Finding:
     evidence.append(Evidence(key="target", value=str(target or "none")))
     evidence.append(Evidence(key="target_type", value=str(first.get("type") or "none")))
     changed = [m for m in (first.get("modifiedProperties") or []) if isinstance(m, dict)]
+    # The log's old and new values go to the model as written, with two exceptions
+    # where a value could be a credential: any password operation, and a property
+    # whose name core redaction would treat as a secret's.
+    password_operation = "password" in _op_key(operation)
     for n, m in enumerate(changed[:3], start=1):
-        evidence.append(Evidence(
-            key=f"changed_{n}",
-            value=f"{_cut(m.get('displayName'), 80)}: {_cut(m.get('oldValue'))} -> "
-            f"{_cut(m.get('newValue'))}",
-        ))
+        name = _cut(m.get("displayName"), 80)
+        if password_operation or names_secret(name):
+            shown = _VALUES_WITHHELD
+        else:
+            shown = f"{_cut(m.get('oldValue'))} -> {_cut(m.get('newValue'))}"
+        evidence.append(Evidence(key=f"changed_{n}", value=f"{name}: {shown}"))
     if len(changed) > 3:
         evidence.append(Evidence(key="changes_omitted", value=str(len(changed) - 3)))
     return Finding(

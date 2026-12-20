@@ -29,7 +29,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     are raised only in part: an application update that changes redirect URIs, and
     an addition to a group that can hold a directory role. `category="policy"`
     covers conditional access edits and leaves out access-review and terms-of-use
-    traffic. A user
+    traffic. A row shows up to three changed properties with their old and new
+    values, except where a value could be a credential: on any password operation,
+    and for a property whose name redaction would treat as a secret's, the row
+    reads "values withheld". A user
     `actor` is matched by the tool over the records it read, and the summary says so:
     the platform accepts a filter on the initiating user and does not apply it. Any
     other `actor` is read as an application's name, and the summary says that too.
