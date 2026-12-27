@@ -16,7 +16,7 @@ jobs:
         with:
           # zizmor[artipacked]: the checkout's credentials are not needed past this step.
           persist-credentials: false
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d  # v10.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - name: Export resolved deps
         run: uv export --frozen --format requirements-txt --no-hashes --all-packages > requirements-audit.txt
       # Pinning the tool does not freeze what it knows: pip-audit fetches the advisory
@@ -43,7 +43,7 @@ jobs:
         with:
           # zizmor[artipacked]: the checkout's credentials are not needed past this step.
           persist-credentials: false
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294  # v5.0.0
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
         with:
           fail-on-severity: high
           comment-summary-in-pr: on-failure
